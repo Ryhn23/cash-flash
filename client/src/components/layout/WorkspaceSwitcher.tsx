@@ -50,10 +50,10 @@ export const WorkspaceSwitcher: React.FC = () => {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="h-7 px-2 rounded-[3px] hover:bg-[#ECEEF2] text-xs font-medium text-[#374151] inline-flex items-center gap-1.5 transition-colors focus:outline-none"
+        className="h-9 md:h-7 px-2 rounded-[3px] hover:bg-[#ECEEF2] text-xs font-medium text-[#374151] inline-flex items-center gap-1.5 transition-colors focus:outline-none"
         title={t('nav.selectGroup')}
       >
-        <span className="truncate max-w-[140px] sm:max-w-[220px]">
+        <span className="truncate max-w-[115px] sm:max-w-[220px]">
           {activeGroup?.name || (isLoading ? t('nav.loadingGroup') : t('nav.selectGroup'))}
         </span>
         <i
@@ -68,7 +68,7 @@ export const WorkspaceSwitcher: React.FC = () => {
         {isOpen && (
           <>
             <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-            <DropdownMotion className="absolute left-0 top-full mt-1 w-64 bg-white border border-[#C4CBD4] rounded-[3px] z-50 py-1 overflow-hidden shadow-md">
+            <DropdownMotion className="absolute left-0 top-full mt-1 w-[min(17rem,calc(100vw-1.5rem))] bg-white border border-[#C4CBD4] rounded-[3px] z-50 py-1 overflow-hidden shadow-md">
               <div className="px-3 py-1.5 border-b border-[#DFE3E8] bg-[#F7F8FA]">
                 <span className="text-[10px] font-semibold text-[#6B7280] uppercase tracking-[0.04em]">
                   {t('nav.financialGroups')}

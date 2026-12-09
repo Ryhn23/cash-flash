@@ -106,7 +106,7 @@ export const HelpPage: React.FC = () => {
     <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 space-y-4">
       {/* Toolbar: Section Tabs + Search */}
       <div className="bg-white border border-[#DFE3E8] rounded-md p-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
           {sectionTabs.map((tab) => {
             const isActive = section === tab.id;
             return (
@@ -115,7 +115,7 @@ export const HelpPage: React.FC = () => {
                 type="button"
                 onClick={() => setSection(tab.id)}
                 className={clsx(
-                  'h-8 px-3 rounded text-xs font-medium transition-colors border',
+                  'h-9 sm:h-8 px-3 rounded text-xs font-medium transition-colors border whitespace-nowrap shrink-0',
                   isActive
                     ? 'bg-[#1F2937] text-white border-[#1F2937]'
                     : 'bg-white text-[#4B5563] border-[#DFE3E8] hover:bg-[#F7F8FA] hover:text-[#111827]'

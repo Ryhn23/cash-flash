@@ -465,4 +465,6 @@ export const enTranslations: Record<TranslationKey, string> = {
   'settings.brandReset': 'Reset Default',
   'footer.madePrefix': 'Made with',
   'footer.madeSuffix': 'by Ray',
+  'nav.more': 'Menu',
+  'ledger.filtersToggle': 'Filters',
 };

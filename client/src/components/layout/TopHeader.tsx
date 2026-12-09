@@ -50,18 +50,18 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   };
 
   return (
-    <header className="no-print sticky top-0 z-20 h-11 bg-white border-b border-[#DFE3E8] px-3 sm:px-4 flex items-center justify-between gap-2 no-gradient">
+    <header className="no-print sticky top-0 z-20 min-h-[48px] md:min-h-[44px] md:h-11 bg-white border-b border-[#DFE3E8] px-2.5 sm:px-4 flex items-center justify-between gap-2 no-gradient">
       {/* Left: Sidebar toggle & Enterprise Breadcrumb */}
-      <div className="flex items-center gap-1.5 min-w-0">
+      <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 flex-1">
         {/* Mobile sidebar trigger */}
         <button
           type="button"
           onClick={onOpenMobileSidebar}
-          className="md:hidden w-7 h-7 rounded-[3px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center transition-colors shrink-0"
+          className="md:hidden w-9 h-9 rounded-[3px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center transition-colors shrink-0"
           aria-label={t('nav.openNav')}
           title={t('nav.openNav')}
         >
-          <i className="fa-solid fa-bars text-xs" />
+          <i className="fa-solid fa-bars text-sm" />
         </button>
 
         {/* Desktop sidebar toggle */}

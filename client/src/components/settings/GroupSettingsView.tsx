@@ -363,7 +363,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
     <div className="flex flex-col">
       {/* Top Control & Sub-Tab Strip */}
       <div className="bg-[#F7F8FA] border-b border-[#DFE3E8] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center bg-white p-0.5 rounded-[3px] border border-[#C4CBD4] text-xs overflow-x-auto">
+        <div className="inline-flex items-center bg-white p-0.5 rounded-[3px] border border-[#C4CBD4] text-xs max-w-full overflow-x-auto no-scrollbar">
           {tabs.map((tab) => {
             const isActive = activeSubTab === tab.id;
             return (
@@ -372,7 +372,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                 type="button"
                 onClick={() => setActiveSubTab(tab.id)}
                 className={clsx(
-                  'px-2.5 py-1 rounded-[2px] font-medium transition-colors whitespace-nowrap',
+                  'px-2.5 py-1.5 sm:py-1 rounded-[2px] font-medium transition-colors whitespace-nowrap shrink-0',
                   isActive
                     ? 'bg-[#1F2937] text-white'
                     : 'text-[#4B5563] hover:text-[#111827] hover:bg-[#F7F8FA]'

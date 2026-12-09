@@ -36,7 +36,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
   return (
     <div
       className={clsx(
-        'no-print px-3 py-2 bg-[#F7F8FA] border-t border-[#DFE3E8] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B7280]',
+        'no-print px-3 py-2 bg-[#F7F8FA] border-t border-[#DFE3E8] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6B7280]',
         className
       )}
     >
@@ -68,7 +68,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(0)}
           disabled={!canPrev}
-          className="h-7 w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
+          className="h-8 w-8 sm:h-7 sm:w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
           aria-label="First page"
         >
           <i className="fa-solid fa-angles-left text-[10px]" />
@@ -77,7 +77,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(safePageIndex - 1)}
           disabled={!canPrev}
-          className="h-7 w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
+          className="h-8 w-8 sm:h-7 sm:w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
           aria-label="Previous page"
         >
           <i className="fa-solid fa-angle-left text-[10px]" />
@@ -94,7 +94,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(safePageIndex + 1)}
           disabled={!canNext}
-          className="h-7 w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
+          className="h-8 w-8 sm:h-7 sm:w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
           aria-label="Next page"
         >
           <i className="fa-solid fa-angle-right text-[10px]" />
@@ -103,7 +103,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
           type="button"
           onClick={() => onPageChange(pageCount - 1)}
           disabled={!canNext}
-          className="h-7 w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
+          className="h-8 w-8 sm:h-7 sm:w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
           aria-label="Last page"
         >
           <i className="fa-solid fa-angles-right text-[10px]" />

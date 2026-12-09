@@ -73,6 +73,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
   const [endDate, setEndDate] = useState('');
   const [groupBy, setGroupBy] = useState<GroupByMode>('NONE');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [sorting, setSorting] = useState<SortingState>([{ id: 'txDate', desc: true }]);
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -521,34 +522,226 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
     setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const activeFilterCount = [
+    selectedCategory !== 'ALL',
+    selectedAccount !== 'ALL',
+    selectedStatus !== 'ALL',
+    selectedApproval !== 'ALL',
+    selectedType !== 'ALL',
+    Boolean(startDate),
+    Boolean(endDate),
+  ].filter(Boolean).length;
+
+  const renderMobileTxCard = (tx: Transaction) => {
+    const isLocked = closedPeriodsSet.has(tx.txDate.slice(0, 7));
+    const isIncome = tx.type === 'INCOME';
+    const isTransfer = tx.type === 'TRANSFER';
+    const statusDotColor =
+      tx.dataStatus === 'INCOMPLETE'
+        ? 'bg-[#C92A2A]'
+        : tx.dataStatus === 'POTENTIAL_DUPLICATE'
+        ? 'bg-[#B45309]'
+        : 'bg-[#15803D]';
+    const statusLabel =
+      tx.dataStatus === 'INCOMPLETE'
+        ? t('status.INCOMPLETE')
+        : tx.dataStatus === 'POTENTIAL_DUPLICATE'
+        ? t('status.POTENTIAL_DUPLICATE')
+        : t('status.OK');
+
+    return (
+      <div key={tx.id} className="p-3 bg-white border-b border-[#ECEFF2] last:border-b-0 space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center flex-wrap gap-1.5 text-[11px] text-[#6B7280] tabular-data">
+            <span className="font-medium text-[#374151]">{tx.txDate}</span>
+            <span>&bull;</span>
+            <span>
+              {isTransfer
+                ? t('accounts.typeTransfer')
+                : isIncome
+                ? t('ledger.typeIncome')
+                : t('ledger.typeExpense')}
+            </span>
+            <span>&bull;</span>
+            <span className="inline-flex items-center gap-1 text-[#374151]">
+              <span className={clsx('w-1.5 h-1.5 rounded-full', statusDotColor)} />
+              <span>{statusLabel}</span>
+            </span>
+          </div>
+
+          <div
+            className={clsx(
+              'text-sm font-semibold tabular-data shrink-0',
+              isIncome ? 'text-[#15803D]' : 'text-[#111827]'
+            )}
+          >
+            {isIncome ? '+' : ''}
+            {formatRupiah(tx.totalPrice)}
+          </div>
+        </div>
+
+        <div>
+          <div className="text-[13px] font-medium text-[#111827] leading-snug break-words">
+            {tx.description}
+          </div>
+          {tx.verificationNote && (
+            <div className="text-[11px] text-[#6B7280] mt-0.5 break-words">
+              {tx.verificationNote}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-[11px] text-[#6B7280] tabular-data">
+          <span>{tx.categoryName || t('ledger.uncategorized')}</span>
+          <span>&bull;</span>
+          <span>{tx.accountName || '-'}</span>
+          <span>&bull;</span>
+          <span>
+            {formatQuantity(tx.quantity, lang)} {tx.unit} &times; {formatRupiah(tx.unitPrice)}
+          </span>
+        </div>
+
+        <div className="pt-2 border-t border-[#F3F4F6] flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => onManageReceipt(tx)}
+            className="h-8 px-2.5 rounded-[3px] border border-[#DFE3E8] bg-[#F7F8FA] text-xs font-medium text-[#374151] hover:text-[#111827] inline-flex items-center gap-1.5"
+          >
+            <i className="fa-regular fa-file-lines text-xs" />
+            <span>{t('ledger.colReceipt')}</span>
+            {(tx.attachmentCount ?? (tx.receiptPath ? 1 : 0)) > 0 && (
+              <span className="px-1.5 py-0.2 bg-[#1F2937] text-white rounded-[2px] text-[10px] tabular-data">
+                {tx.attachmentCount ?? 1}
+              </span>
+            )}
+          </button>
+
+          <div className="flex items-center gap-1.5">
+            {isLocked ? (
+              <span className="h-8 px-2 inline-flex items-center gap-1 text-[11px] text-[#6B7280]">
+                <i className="fa-solid fa-lock text-[10px]" />
+                <span>{t('periods.statusClosed')}</span>
+              </span>
+            ) : (
+              <>
+                {tx.approvalStatus === 'PENDING' && canManage && onApproveTransaction && onRejectTransaction && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onApproveTransaction(tx)}
+                      className="h-8 px-2.5 text-xs font-medium text-[#111827] bg-white hover:bg-[#ECEEF2] border border-[#C4CBD4] rounded-[3px] inline-flex items-center gap-1"
+                    >
+                      <i className="fa-solid fa-check text-[10px] text-[#15803D]" />
+                      <span>{t('approval.approve')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRejectTransaction(tx)}
+                      className="h-8 px-2.5 text-xs font-medium text-[#111827] bg-white hover:bg-[#ECEEF2] border border-[#C4CBD4] rounded-[3px] inline-flex items-center gap-1"
+                    >
+                      <i className="fa-solid fa-xmark text-[10px] text-[#C92A2A]" />
+                      <span>{t('approval.reject')}</span>
+                    </button>
+                  </>
+                )}
+
+                {tx.dataStatus === 'POTENTIAL_DUPLICATE' && canManage && (
+                  <button
+                    type="button"
+                    onClick={() => onVerifyDuplicate(tx)}
+                    className="h-8 px-2.5 text-xs font-medium text-[#111827] bg-white hover:bg-[#ECEEF2] border border-[#C4CBD4] rounded-[3px] inline-flex items-center gap-1"
+                  >
+                    <i className="fa-solid fa-check text-[10px]" />
+                    <span>{t('ledger.notDuplicate')}</span>
+                  </button>
+                )}
+
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onEditTransaction(tx)}
+                    aria-label={t('ledger.editTx')}
+                    className="w-8 h-8 rounded-[3px] border border-[#DFE3E8] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
+                  >
+                    <i className="fa-solid fa-pen text-xs" />
+                  </button>
+                )}
+
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteTransaction(tx)}
+                    aria-label={t('ledger.deleteTx')}
+                    className="w-8 h-8 rounded-[3px] border border-[#DFE3E8] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
+                  >
+                    <i className="fa-regular fa-trash-can text-xs" />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="flex flex-col">
       {/* Top Control & Filter Strip */}
       <div className="bg-[#F7F8FA] border-b border-[#DFE3E8] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
         {/* Left: Search & Facet Filters */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="relative w-full sm:w-56">
-            <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#6B7280]">
-              <i className="fa-solid fa-magnifying-glass text-[11px]" />
+        <div className="w-full md:w-auto flex flex-wrap items-center gap-1.5">
+          <div className="w-full sm:w-56 flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#6B7280]">
+                <i className="fa-solid fa-magnifying-glass text-[11px]" />
+              </div>
+              <input
+                type="text"
+                placeholder={t('ledger.searchPlaceholder')}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full h-9 md:h-7 pl-7 pr-6 rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#1F2937]"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute inset-y-0 right-0 pr-2 flex items-center text-[#9CA3AF] hover:text-[#111827]"
+                  aria-label="Hapus pencarian"
+                >
+                  <i className="fa-solid fa-xmark text-[11px]" />
+                </button>
+              )}
             </div>
-            <input
-              type="text"
-              placeholder={t('ledger.searchPlaceholder')}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-7 pl-7 pr-6 rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#1F2937]"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch('')}
-                className="absolute inset-y-0 right-0 pr-2 flex items-center text-[#9CA3AF] hover:text-[#111827]"
-                aria-label="Hapus pencarian"
-              >
-                <i className="fa-solid fa-xmark text-[11px]" />
-              </button>
-            )}
+
+            <button
+              type="button"
+              onClick={() => setShowMobileFilters((v) => !v)}
+              aria-expanded={showMobileFilters}
+              className={clsx(
+                'md:hidden h-9 px-2.5 rounded-[3px] border text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition-colors',
+                showMobileFilters || activeFilterCount > 0
+                  ? 'bg-[#1F2937] text-white border-[#1F2937]'
+                  : 'bg-white text-[#374151] border-[#C4CBD4]'
+              )}
+            >
+              <i className="fa-solid fa-sliders text-[11px]" />
+              <span>{t('ledger.filtersToggle')}</span>
+              {activeFilterCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] tabular-data">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
           </div>
+
+          <div
+            className={clsx(
+              'w-full md:w-auto flex-wrap items-center gap-1.5',
+              showMobileFilters ? 'flex' : 'hidden md:flex'
+            )}
+          >
 
           <div className="inline-flex items-center h-7 px-2 rounded-[3px] bg-white border border-[#C4CBD4] text-xs gap-1">
             <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">{t('ledger.filterType')}</span>
@@ -663,10 +856,11 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               <span>{t('common.reset')}</span>
             </button>
           )}
+          </div>
         </div>
 
         {/* Right: Grouping, Export/Import & Primary Action */}
-        <div className="flex items-center flex-wrap gap-1.5">
+        <div className="w-full md:w-auto flex items-center flex-wrap gap-1.5">
           <div className="inline-flex items-center h-7 px-2 rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#374151] gap-1.5">
             <i className="fa-solid fa-layer-group text-[10px] text-[#6B7280]" />
             <select
@@ -729,9 +923,9 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
       <div className="bg-[#F4F5F7] p-3 sm:p-4 space-y-3 min-h-[calc(100vh-88px)]">
         {/* Row 1: 4-Column Ledger Telemetry Tiles */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-3 sm:px-4 py-3">
             <span className="label-sm">{t('ledger.tileTotalTx')}</span>
-            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
+            <div className="text-base sm:text-xl font-semibold tabular-data text-[#111827] mt-1 break-words">
               {filteredData.length}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
@@ -739,9 +933,9 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             </div>
           </div>
 
-          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-3 sm:px-4 py-3">
             <span className="label-sm">{t('ledger.tileTotalExpense')}</span>
-            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
+            <div className="text-base sm:text-xl font-semibold tabular-data text-[#111827] mt-1 break-words">
               {formatRupiah(telemetry.expenseTotal)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
@@ -749,9 +943,9 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             </div>
           </div>
 
-          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-3 sm:px-4 py-3">
             <span className="label-sm">{t('ledger.tileTotalIncome')}</span>
-            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
+            <div className="text-base sm:text-xl font-semibold tabular-data text-[#111827] mt-1 break-words">
               {formatRupiah(telemetry.incomeTotal)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
@@ -824,7 +1018,57 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto bg-white">
+          {/* Mobile Card List (< md) */}
+          <div className="md:hidden bg-white">
+            {groupBy === 'NONE' ? (
+              table.getRowModel().rows.length > 0 ? (
+                table.getRowModel().rows.map((row) => renderMobileTxCard(row.original))
+              ) : (
+                <div className="py-12 text-center text-[#6B7280] text-xs px-4">
+                  {t('ledger.noMatchingRows')}
+                </div>
+              )
+            ) : groupedSections.length > 0 ? (
+              groupedSections.map((group) => {
+                const isCollapsed = !!collapsedGroups[group.key];
+                return (
+                  <div key={group.key} className="border-b border-[#DFE3E8] last:border-b-0">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroupExpand(group.key)}
+                      className="w-full px-3 py-2.5 bg-[#F7F8FA] flex items-center justify-between gap-2 text-left text-xs font-semibold text-[#111827]"
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <i
+                          className={clsx(
+                            'fa-solid text-[10px] text-[#4B5563] w-3',
+                            isCollapsed ? 'fa-chevron-right' : 'fa-chevron-down'
+                          )}
+                        />
+                        <span className="truncate">{group.label}</span>
+                        <span className="text-[11px] font-normal text-[#6B7280] tabular-data">
+                          ({group.rows.length})
+                        </span>
+                      </span>
+                      <span className="tabular-data shrink-0">{formatRupiah(group.totalExpense)}</span>
+                    </button>
+                    {!isCollapsed && group.rows.map((row) => renderMobileTxCard(row.original))}
+                  </div>
+                );
+              })
+            ) : (
+              <div className="py-12 text-center text-[#6B7280] text-xs px-4">
+                {t('ledger.noMatchingRows')}
+              </div>
+            )}
+          </div>
+
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label={t('ledger.tableTitle')}
+            className="hidden md:block overflow-x-auto bg-white"
+          >
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 {table.getHeaderGroups().map((headerGroup) => (
@@ -977,7 +1221,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                   type="button"
                   onClick={() => table.setPageIndex(0)}
                   disabled={!table.getCanPreviousPage()}
-                  className="h-7 w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
+                  className="h-8 w-8 sm:h-7 sm:w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
                   title="Halaman Pertama"
                   aria-label="Halaman Pertama"
                 >
@@ -987,7 +1231,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                   type="button"
                   onClick={() => table.previousPage()}
                   disabled={!table.getCanPreviousPage()}
-                  className="h-7 w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
+                  className="h-8 w-8 sm:h-7 sm:w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
                   title="Sebelumnya"
                   aria-label="Sebelumnya"
                 >
@@ -1005,7 +1249,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                   type="button"
                   onClick={() => table.nextPage()}
                   disabled={!table.getCanNextPage()}
-                  className="h-7 w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
+                  className="h-8 w-8 sm:h-7 sm:w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
                   title="Selanjutnya"
                   aria-label="Selanjutnya"
                 >
@@ -1015,7 +1259,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                   type="button"
                   onClick={() => table.setPageIndex(table.getPageCount() - 1)}
                   disabled={!table.getCanNextPage()}
-                  className="h-7 w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
+                  className="h-8 w-8 sm:h-7 sm:w-7 rounded-[3px] bg-white border border-[#C4CBD4] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#ECEEF2] transition-colors"
                   title="Halaman Terakhir"
                   aria-label="Halaman Terakhir"
                 >

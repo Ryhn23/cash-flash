@@ -463,6 +463,8 @@ export const idTranslations = {
   'settings.brandReset': 'Reset Default',
   'footer.madePrefix': 'Dibuat dengan',
   'footer.madeSuffix': 'oleh Ray',
+  'nav.more': 'Menu',
+  'ledger.filtersToggle': 'Filter',
 } as const;
 
 export type TranslationKey = keyof typeof idTranslations;

@@ -145,7 +145,7 @@ export const ReportsPage: React.FC = () => {
     <div className="flex flex-col">
       {/* Control Toolbar (Hidden on Print) */}
       <div className="no-print bg-[#F7F8FA] border-b border-[#DFE3E8] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+        <div className="w-full sm:w-auto flex items-center flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => setSelectedMonth(shiftMonth(activePeriod, -1))}
@@ -185,7 +185,7 @@ export const ReportsPage: React.FC = () => {
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-1.5">
           <Button
             variant="ghost"
             size="sm"

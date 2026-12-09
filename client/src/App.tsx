@@ -6,6 +6,7 @@ import { api } from './api/client.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { Sidebar } from './components/layout/Sidebar.js';
 import { TopHeader } from './components/layout/TopHeader.js';
+import { MobileBottomNav } from './components/layout/MobileBottomNav.js';
 import type { AnalyticsReport } from './types/index.js';
 import { PageTransition } from './utils/motion.js';
 import clsx from 'clsx';
@@ -191,7 +192,7 @@ export const App: React.FC = () => {
           </Suspense>
         </main>
 
-        <footer className="no-print border-t border-[#DFE3E8] bg-white px-4 py-2 text-[11px] text-[#6B7280] flex items-center justify-between">
+        <footer className="no-print border-t border-[#DFE3E8] bg-white px-4 py-2 pb-16 md:pb-2 text-[11px] text-[#6B7280] flex items-center justify-between">
           <span className="font-medium text-[#4B5563]">{brandName}</span>
           <span className="inline-flex items-center gap-1">
             <span>{t('footer.madePrefix')}</span>
@@ -200,6 +201,12 @@ export const App: React.FC = () => {
           </span>
         </footer>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <MobileBottomNav
+        onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+        anomalyCount={anomalyCount}
+      />
 
       {/* Slide-over Activity Feed and Audit Trail Drawer */}
       <Suspense fallback={null}>

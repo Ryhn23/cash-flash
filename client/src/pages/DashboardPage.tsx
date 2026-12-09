@@ -110,15 +110,15 @@ export const DashboardPage: React.FC = () => {
     <div className="flex flex-col">
       {/* Top Control & Period Filter Strip */}
       <div className="bg-[#F7F8FA] border-b border-[#DFE3E8] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center flex-wrap gap-2">
-          <div className="inline-flex items-center bg-white p-0.5 rounded-[3px] border border-[#C4CBD4] text-xs">
+        <div className="w-full sm:w-auto flex items-center gap-2 min-w-0">
+          <div className="inline-flex items-center bg-white p-0.5 rounded-[3px] border border-[#C4CBD4] text-xs max-w-full overflow-x-auto no-scrollbar">
             {periodOptions.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => setPeriod(opt.id)}
                 className={clsx(
-                  'px-2.5 py-1 rounded-[2px] font-medium transition-colors',
+                  'px-2.5 py-1.5 sm:py-1 rounded-[2px] font-medium transition-colors whitespace-nowrap shrink-0',
                   period === opt.id
                     ? 'bg-[#1F2937] text-white'
                     : 'text-[#4B5563] hover:text-[#111827] hover:bg-[#F7F8FA]'
@@ -136,7 +136,7 @@ export const DashboardPage: React.FC = () => {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end flex-wrap gap-1.5">
           <Button
             variant="ghost"
             size="sm"

@@ -252,8 +252,8 @@ export const DocumentsPage: React.FC = () => {
     <div className="flex flex-col">
       {/* Control Strip */}
       <div className="bg-[#F7F8FA] border-b border-[#DFE3E8] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center flex-wrap gap-1.5">
-          <div className="relative w-56">
+        <div className="w-full md:w-auto flex items-center flex-wrap gap-1.5">
+          <div className="relative w-full sm:w-56">
             <i className="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-[#9CA3AF]" />
             <input
               type="text"
@@ -263,7 +263,7 @@ export const DocumentsPage: React.FC = () => {
                 setSearch(e.target.value);
                 setPageIndex(0);
               }}
-              className="w-full h-7 pl-7 pr-6 rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#1F2937]"
+              className="w-full h-9 md:h-7 pl-7 pr-6 rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#1F2937]"
             />
           </div>
 
@@ -393,8 +393,90 @@ export const DocumentsPage: React.FC = () => {
           ) : visibleDocs.length === 0 ? (
             <div className="py-16 text-center text-xs text-[#6B7280]">{t('docs.empty')}</div>
           ) : viewMode === 'TABLE' ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+            <>
+              {/* Mobile Document Card List (< md) */}
+              <div className="md:hidden divide-y divide-[#ECEFF2]">
+                {visibleDocs.map((doc) => (
+                  <div key={doc.id} className="p-3 bg-white space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDetail(doc)}
+                        className="text-left font-medium text-[13px] text-[#111827] hover:underline break-words flex-1"
+                      >
+                        {doc.title}
+                      </button>
+                      <span className="px-1.5 py-0.5 rounded-[2px] bg-[#F7F8FA] border border-[#DFE3E8] text-[10px] font-semibold text-[#4B5563] tabular-data shrink-0">
+                        {formatMimeShort(doc.mimeType)} &bull; {formatBytes(doc.fileSize)}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-[#6B7280] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span>{doc.uploaderName || '-'}</span>
+                      <span>&bull;</span>
+                      <span>{formatDateIndo(doc.createdAt, lang)}</span>
+                    </div>
+
+                    <div className="text-xs">
+                      {doc.transactionId ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('ledger')}
+                          className="text-left text-[#111827] hover:underline break-words"
+                        >
+                          {doc.txDate} &bull; {doc.txDescription}
+                        </button>
+                      ) : (
+                        <span className="text-[#6B7280]">{t('docs.unlinkedLabel')}</span>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-[#F3F4F6] flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        {!doc.transactionId && canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setCreateTxDoc(doc)}
+                            className="h-8 px-2.5 text-xs font-medium text-[#111827] bg-white hover:bg-[#ECEEF2] border border-[#C4CBD4] rounded-[3px] transition-colors"
+                          >
+                            {t('docs.createTxFromDoc')}
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDetail(doc)}
+                          aria-label={t('docs.previewTitle')}
+                          className="w-8 h-8 rounded-[3px] border border-[#DFE3E8] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
+                        >
+                          <i className="fa-solid fa-eye text-xs" />
+                        </button>
+                        <a
+                          href={`/uploads/${doc.filePath}?download=1`}
+                          aria-label={t('docs.downloadBtn')}
+                          className="w-8 h-8 rounded-[3px] border border-[#DFE3E8] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
+                        >
+                          <i className="fa-solid fa-download text-xs" />
+                        </a>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDoc(doc)}
+                            aria-label={t('common.delete')}
+                            className="w-8 h-8 rounded-[3px] border border-[#DFE3E8] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
+                          >
+                            <i className="fa-regular fa-trash-can text-xs" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div tabIndex={0} role="region" aria-label={t('nav.documentsTitle')} className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
                     <th className="px-3 w-10 text-center label-sm whitespace-nowrap">#</th>
@@ -488,7 +570,8 @@ export const DocumentsPage: React.FC = () => {
                   ))}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           ) : (
             <div className="p-3 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
               {visibleDocs.map((doc) => {

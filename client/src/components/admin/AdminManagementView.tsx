@@ -313,7 +313,7 @@ export const AdminManagementView: React.FC = () => {
     <div className="flex flex-col">
       {/* Top Control & Sub-Tab Strip */}
       <div className="bg-[#F7F8FA] border-b border-[#DFE3E8] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center bg-white p-0.5 rounded-[3px] border border-[#C4CBD4] text-xs overflow-x-auto">
+        <div className="inline-flex items-center bg-white p-0.5 rounded-[3px] border border-[#C4CBD4] text-xs max-w-full overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => {
