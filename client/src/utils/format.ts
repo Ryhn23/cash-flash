@@ -43,6 +43,25 @@ export function formatDateIndo(dateStr: string | null | undefined): string {
 }
 
 /**
+ * Format compact Rupiah for chart axes and donut center labels
+ */
+export function formatCompactRupiah(amount: number | null | undefined): string {
+  if (amount === null || amount === undefined || isNaN(amount)) return 'Rp 0';
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? '-' : '';
+  if (abs >= 1_000_000_000) {
+    return `${sign}Rp ${(abs / 1_000_000_000).toFixed(1).replace(/\.0$/, '')} M`;
+  }
+  if (abs >= 1_000_000) {
+    return `${sign}Rp ${(abs / 1_000_000).toFixed(1).replace(/\.0$/, '')} Jt`;
+  }
+  if (abs >= 1_000) {
+    return `${sign}Rp ${Math.round(abs / 1_000)} Rb`;
+  }
+  return formatRupiah(amount);
+}
+
+/**
  * Parse raw string to positive integer Rupiah
  */
 export function parseRupiahInput(value: string): number {

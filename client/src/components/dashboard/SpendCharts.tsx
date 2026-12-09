@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BarChart,
   Bar,
@@ -6,43 +6,59 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
-  LineChart,
-  Line,
   CartesianGrid,
   Legend,
+  PieChart,
+  Pie,
+  Cell,
 } from 'recharts';
 import type { CategoryBreakdownItem, TimelineItem, TopExpenseItem } from '../../types/index.js';
-import { formatRupiah, formatDateIndo } from '../../utils/format.js';
+import { formatRupiah, formatCompactRupiah, formatDateIndo } from '../../utils/format.js';
 import { Badge } from '../ui/Badge.js';
+import clsx from 'clsx';
+
+const CHART_PALETTE = [
+  '#2C5282',
+  '#4A7C59',
+  '#64748B',
+  '#B7791F',
+  '#6B5B95',
+  '#2B6CB0',
+  '#4A5568',
+  '#9B2C2C',
+];
 
 export interface SpendChartsProps {
   categories: CategoryBreakdownItem[];
   timeline: TimelineItem[];
-  topExpenses: TopExpenseItem[];
+  totalExpense: number;
 }
 
 export const SpendCharts: React.FC<SpendChartsProps> = ({
   categories,
   timeline,
-  topExpenses,
+  totalExpense,
 }) => {
-  const sortedCategories = [...categories]
-    .filter((c) => c.total > 0)
-    .sort((a, b) => b.total - a.total)
-    .slice(0, 6);
+  const [barMode, setBarMode] = useState<'CATEGORY' | 'CASHFLOW'>('CATEGORY');
 
-  // Floating precision tooltip per DESIGN.md
-  const CustomBarTooltip = ({ active, payload }: any) => {
+  const activeCategories = [...categories]
+    .filter((c) => c.total > 0)
+    .sort((a, b) => b.total - a.total);
+
+  const topBarCategories = activeCategories.slice(0, 7);
+  const hasAllocations = topBarCategories.some((c) => c.allocation > 0);
+
+  const DonutTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
       return (
-        <div className="floating-overlay p-2.5 rounded text-xs no-gradient">
-          <div className="font-semibold text-slate-900 font-heading">{data.name}</div>
-          <div className="text-[#1E1B4B] font-bold font-mono tabular-data mt-0.5">
+        <div className="floating-overlay p-2.5 rounded-[3px] text-xs no-gradient">
+          <div className="font-semibold text-[#111827]">{data.name}</div>
+          <div className="font-semibold text-[#111827] tabular-data mt-0.5">
             {formatRupiah(data.total)}
           </div>
-          <div className="text-[#64748B] text-[11px] mt-0.5 font-sans">
-            {data.count} Transaksi ({data.percentage}%)
+          <div className="text-[#6B7280] text-[11px] mt-0.5 tabular-data">
+            {data.count} transaksi ({data.percentage}%)
           </div>
         </div>
       );
@@ -50,16 +66,22 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
     return null;
   };
 
-  const CustomLineTooltip = ({ active, payload, label }: any) => {
+  const BarTooltip = ({ active, payload, label }: any) => {
     if (active && payload && payload.length) {
       return (
-        <div className="floating-overlay p-2.5 rounded text-xs no-gradient">
-          <div className="font-semibold text-slate-900 mb-1 font-heading">{formatDateIndo(label)}</div>
+        <div className="floating-overlay p-2.5 rounded-[3px] text-xs no-gradient">
+          <div className="font-semibold text-[#111827] mb-1">
+            {barMode === 'CASHFLOW' ? formatDateIndo(label) : label}
+          </div>
           {payload.map((p: any, i: number) => (
-            <div key={i} className="flex items-center gap-2 text-slate-700">
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }} />
-              <span className="font-sans text-xs">{p.name}:</span>
-              <span className="font-bold font-mono tabular-data">{formatRupiah(p.value)}</span>
+            <div key={i} className="flex items-center justify-between gap-3 text-[#374151]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }} />
+                <span>{p.name}</span>
+              </span>
+              <span className="font-semibold tabular-data text-[#111827]">
+                {formatRupiah(p.value)}
+              </span>
             </div>
           ))}
         </div>
@@ -69,155 +91,276 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      {/* 1. Category Spend Horizontal Bar Chart */}
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 no-gradient">
-        <div className="flex items-center justify-between mb-3 border-b border-[#E2E8F0] pb-2.5">
-          <h4 className="text-sm font-semibold text-slate-900 font-heading">Alokasi Belanja</h4>
-          <span className="label-sm px-2 py-0.5 bg-[#F1F5F9] rounded text-slate-600 font-mono">
-            6 Pos Teratas
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+      {/* Left: Category Distribution Donut + Legend */}
+      <div className="lg:col-span-5 bg-white border border-[#DFE3E8] rounded-[4px] p-4 flex flex-col">
+        <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#ECEFF2]">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+            Distribusi per Kategori
+          </h3>
+          <span className="text-[11px] text-[#6B7280] tabular-data">
+            {activeCategories.length} pos aktif
           </span>
         </div>
 
-        <div className="h-64 w-full">
-          {sortedCategories.length > 0 ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={sortedCategories}
-                layout="vertical"
-                margin={{ top: 5, right: 20, left: 20, bottom: 5 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#F1F5F9" />
-                <XAxis
-                  type="number"
-                  tickFormatter={(val) => `Rp ${(val / 1000000).toFixed(0)}Jt`}
-                  tick={{ fontSize: 10, fill: '#64748B', fontFamily: 'Geist Mono' }}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  tick={{ fontSize: 11, fill: '#0F172A', fontWeight: 500, fontFamily: 'Inter' }}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                  width={90}
-                />
-                <Tooltip content={<CustomBarTooltip />} />
-                <Bar dataKey="total" fill="#1E1B4B" radius={[0, 2, 2, 0]} barSize={14} />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="h-full flex items-center justify-center text-xs text-slate-400">
-              Belum ada data pengeluaran
+        {activeCategories.length > 0 ? (
+          <div className="flex flex-col sm:flex-row items-center gap-4 flex-1">
+            <div className="relative w-48 h-48 shrink-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={activeCategories}
+                    dataKey="total"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius="58%"
+                    outerRadius="86%"
+                    paddingAngle={1.5}
+                    isAnimationActive={false}
+                  >
+                    {activeCategories.map((entry, idx) => (
+                      <Cell
+                        key={entry.id || `cat-${idx}`}
+                        fill={CHART_PALETTE[idx % CHART_PALETTE.length]}
+                        stroke="#FFFFFF"
+                        strokeWidth={1}
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip content={<DonutTooltip />} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4 text-center">
+                <span className="text-[10px] uppercase tracking-wider text-[#6B7280] font-semibold">
+                  Belanja
+                </span>
+                <span className="text-sm font-semibold text-[#111827] tabular-data leading-tight mt-0.5">
+                  {formatCompactRupiah(totalExpense)}
+                </span>
+              </div>
             </div>
-          )}
-        </div>
+
+            {/* Clean Legend */}
+            <div className="flex-1 w-full space-y-1.5 max-h-48 overflow-y-auto pr-1">
+              {activeCategories.map((cat, idx) => (
+                <div
+                  key={cat.id || `leg-${idx}`}
+                  className="flex items-center justify-between gap-2 text-xs py-0.5"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-[2px] shrink-0"
+                      style={{ backgroundColor: CHART_PALETTE[idx % CHART_PALETTE.length] }}
+                    />
+                    <span className="text-[#374151] truncate" title={cat.name}>
+                      {cat.name}
+                    </span>
+                  </div>
+                  <span className="tabular-data font-medium text-[#111827] shrink-0">
+                    {cat.percentage}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="h-48 flex items-center justify-center text-xs text-[#6B7280]">
+            Belum ada data pengeluaran pada periode ini
+          </div>
+        )}
       </div>
 
-      {/* 2. Daily Spend vs Income Trend Line Chart */}
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-4 no-gradient">
-        <div className="flex items-center justify-between mb-3 border-b border-[#E2E8F0] pb-2.5">
-          <h4 className="text-sm font-semibold text-slate-900 font-heading">Tren Arus Kas</h4>
-          <span className="label-sm px-2 py-0.5 bg-[#F1F5F9] rounded text-slate-600 font-mono">
-            Harian
-          </span>
+      {/* Right: Bar Analytics (Per Kategori vs Arus Kas Harian) */}
+      <div className="lg:col-span-7 bg-white border border-[#DFE3E8] rounded-[4px] p-4 flex flex-col">
+        <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-[#ECEFF2]">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+            {barMode === 'CATEGORY' ? 'Realisasi Belanja per Pos' : 'Arus Kas Harian'}
+          </h3>
+
+          <div className="inline-flex items-center bg-[#F7F8FA] p-0.5 rounded-[3px] border border-[#DFE3E8] text-[11px]">
+            <button
+              type="button"
+              onClick={() => setBarMode('CATEGORY')}
+              className={clsx(
+                'px-2 py-0.5 rounded-[2px] font-medium transition-colors',
+                barMode === 'CATEGORY'
+                  ? 'bg-white text-[#111827] font-semibold shadow-2xs'
+                  : 'text-[#6B7280] hover:text-[#111827]'
+              )}
+            >
+              Per Kategori
+            </button>
+            <button
+              type="button"
+              onClick={() => setBarMode('CASHFLOW')}
+              className={clsx(
+                'px-2 py-0.5 rounded-[2px] font-medium transition-colors',
+                barMode === 'CASHFLOW'
+                  ? 'bg-white text-[#111827] font-semibold shadow-2xs'
+                  : 'text-[#6B7280] hover:text-[#111827]'
+              )}
+            >
+              Arus Kas Harian
+            </button>
+          </div>
         </div>
 
-        <div className="h-64 w-full">
-          {timeline.length > 0 ? (
+        <div className="h-52 w-full">
+          {barMode === 'CATEGORY' ? (
+            topBarCategories.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={topBarCategories} margin={{ top: 6, right: 12, left: 6, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#ECEFF2" />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fontSize: 10, fill: '#4B5563', fontFamily: 'IBM Plex Sans' }}
+                    axisLine={{ stroke: '#DFE3E8' }}
+                    tickLine={false}
+                    interval={0}
+                    tickFormatter={(v: string) => (v.length > 12 ? `${v.slice(0, 11)}…` : v)}
+                  />
+                  <YAxis
+                    tickFormatter={(val) => formatCompactRupiah(val)}
+                    tick={{ fontSize: 10, fill: '#6B7280', fontFamily: 'IBM Plex Sans' }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={64}
+                  />
+                  <Tooltip content={<BarTooltip />} />
+                  <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'IBM Plex Sans' }} />
+                  <Bar
+                    dataKey="total"
+                    name="Realisasi"
+                    fill="#2C5282"
+                    radius={[2, 2, 0, 0]}
+                    barSize={26}
+                    isAnimationActive={false}
+                  />
+                  {hasAllocations && (
+                    <Bar
+                      dataKey="allocation"
+                      name="Alokasi"
+                      fill="#CBD5E1"
+                      radius={[2, 2, 0, 0]}
+                      barSize={26}
+                      isAnimationActive={false}
+                    />
+                  )}
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-xs text-[#6B7280]">
+                Belum ada data pengeluaran
+              </div>
+            )
+          ) : timeline.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart
-                data={timeline}
-                margin={{ top: 5, right: 20, left: 20, bottom: 5 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+              <BarChart data={timeline} margin={{ top: 6, right: 12, left: 6, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#ECEFF2" />
                 <XAxis
                   dataKey="date"
                   tickFormatter={formatDateIndo}
-                  tick={{ fontSize: 10, fill: '#64748B', fontFamily: 'Geist Mono' }}
-                  axisLine={{ stroke: '#E2E8F0' }}
+                  tick={{ fontSize: 10, fill: '#6B7280', fontFamily: 'IBM Plex Sans' }}
+                  axisLine={{ stroke: '#DFE3E8' }}
+                  tickLine={false}
                 />
                 <YAxis
-                  tickFormatter={(val) => `${(val / 1000000).toFixed(0)}M`}
-                  tick={{ fontSize: 10, fill: '#64748B', fontFamily: 'Geist Mono' }}
-                  axisLine={{ stroke: '#E2E8F0' }}
+                  tickFormatter={(val) => formatCompactRupiah(val)}
+                  tick={{ fontSize: 10, fill: '#6B7280', fontFamily: 'IBM Plex Sans' }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={64}
                 />
-                <Tooltip content={<CustomLineTooltip />} />
-                <Legend
-                  wrapperStyle={{ fontSize: 11, paddingTop: 10 }}
-                  iconType="circle"
-                />
-                <Line
-                  type="monotone"
+                <Tooltip content={<BarTooltip />} />
+                <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'IBM Plex Sans' }} />
+                <Bar
                   dataKey="expense"
-                  name="Pengeluaran (Rp)"
-                  stroke="#1E1B4B"
-                  strokeWidth={2}
-                  dot={{ fill: '#1E1B4B', r: 3, strokeWidth: 0 }}
-                  activeDot={{ r: 4, fill: '#3730A3' }}
+                  name="Pengeluaran"
+                  fill="#1F2937"
+                  radius={[2, 2, 0, 0]}
+                  barSize={18}
+                  isAnimationActive={false}
                 />
-                <Line
-                  type="monotone"
+                <Bar
                   dataKey="income"
-                  name="Pemasukan (Rp)"
-                  stroke="#0D9488"
-                  strokeWidth={1.5}
-                  strokeDasharray="4 4"
-                  dot={{ fill: '#0D9488', r: 3, strokeWidth: 0 }}
+                  name="Pemasukan"
+                  fill="#15803D"
+                  radius={[2, 2, 0, 0]}
+                  barSize={18}
+                  isAnimationActive={false}
                 />
-              </LineChart>
+              </BarChart>
             </ResponsiveContainer>
           ) : (
-            <div className="h-full flex items-center justify-center text-xs text-slate-400">
-              Belum ada riwayat transaksi
+            <div className="h-full flex items-center justify-center text-xs text-[#6B7280]">
+              Belum ada riwayat transaksi pada periode ini
             </div>
           )}
         </div>
       </div>
+    </div>
+  );
+};
 
-      {/* 3. Top Expense Items List */}
-      <div className="lg:col-span-2 bg-white border border-[#E2E8F0] rounded-lg p-4 no-gradient">
-        <div className="flex items-center justify-between mb-3 border-b border-[#E2E8F0] pb-2.5">
-          <h4 className="text-sm font-semibold text-slate-900 font-heading">Top 5 Pengeluaran</h4>
-          <span className="label-sm px-2 py-0.5 bg-[#F1F5F9] rounded text-slate-600 font-mono">
-            Nominal Tertinggi
-          </span>
-        </div>
+export interface TopExpensesPanelProps {
+  topExpenses: TopExpenseItem[];
+  onOpenLedger: () => void;
+}
 
-        <div className="divide-y divide-[#E2E8F0] border border-[#E2E8F0] rounded overflow-hidden">
-          {topExpenses.map((tx, idx) => (
-            <div
-              key={tx.id}
-              className="h-11 px-4 flex items-center justify-between hover:bg-[#F8FAFC] transition-colors gap-4"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="font-mono text-xs text-slate-400 w-4 text-center">
-                  {idx + 1}
-                </span>
-                <div className="truncate">
-                  <span className="text-xs font-medium text-slate-900 truncate">
-                    {tx.description}
-                  </span>
-                  <span className="text-[11px] text-slate-400 ml-2 font-mono">
-                    {formatDateIndo(tx.txDate)} &bull; {tx.categoryName}
-                  </span>
+export const TopExpensesPanel: React.FC<TopExpensesPanelProps> = ({
+  topExpenses,
+  onOpenLedger,
+}) => {
+  return (
+    <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden flex flex-col">
+      <div className="px-4 py-2.5 border-b border-[#DFE3E8] flex items-center justify-between bg-white">
+        <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+          Transaksi Nominal Tertinggi
+        </h3>
+        <button
+          type="button"
+          onClick={onOpenLedger}
+          className="text-[11px] font-medium text-[#1F2937] hover:underline"
+        >
+          Lihat Semua &rarr;
+        </button>
+      </div>
+
+      <div className="divide-y divide-[#ECEFF2] flex-1">
+        {topExpenses.map((tx, idx) => (
+          <div
+            key={tx.id}
+            className="px-4 py-2 flex items-center justify-between gap-3 hover:bg-[#F7F8FA] transition-colors"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="tabular-data text-[11px] text-[#6B7280] w-4 text-center shrink-0">
+                {idx + 1}
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-[#111827] truncate" title={tx.description}>
+                  {tx.description}
+                </div>
+                <div className="text-[11px] text-[#6B7280] tabular-data truncate">
+                  {formatDateIndo(tx.txDate)} &bull; {tx.categoryName}
                 </div>
               </div>
-
-              <div className="flex items-center gap-4 shrink-0">
-                <div className="text-right font-mono tabular-data text-xs font-bold text-[#0F172A]">
-                  {formatRupiah(tx.totalPrice)}
-                </div>
-                <Badge status={tx.dataStatus} size="sm" />
-              </div>
             </div>
-          ))}
 
-          {topExpenses.length === 0 && (
-            <div className="p-8 text-center text-xs text-slate-400">
-              Belum ada data pengeluaran dicatat.
+            <div className="flex items-center gap-3 shrink-0">
+              <span className="tabular-data text-xs font-semibold text-[#111827]">
+                {formatRupiah(tx.totalPrice)}
+              </span>
+              <Badge status={tx.dataStatus} />
             </div>
-          )}
-        </div>
+          </div>
+        ))}
+
+        {topExpenses.length === 0 && (
+          <div className="py-10 text-center text-xs text-[#6B7280]">
+            Belum ada data pengeluaran dicatat.
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,8 +1,7 @@
 import { Hono } from 'hono';
-import { eq, and, desc, sql } from 'drizzle-orm';
+import { eq, and, desc, gte, lte, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
-  financialGroups,
   groupCategories,
   transactions,
   type FinancialGroup,
@@ -15,26 +14,52 @@ export const analyticsRouter = new Hono<AppEnv>();
 
 analyticsRouter.use('*', authMiddleware);
 
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
 // GET /api/groups/:groupId/analytics - Fast SQL-aggregated telemetry
 analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (c) => {
   const groupId = c.req.param('groupId');
   const group = c.get('group') as FinancialGroup;
 
-  // 1. Compute KPI metrics using native SQLite aggregations
+  const rawStart = c.req.query('startDate');
+  const rawEnd = c.req.query('endDate');
+  const startDate = rawStart && DATE_REGEX.test(rawStart) ? rawStart : undefined;
+  const endDate = rawEnd && DATE_REGEX.test(rawEnd) ? rawEnd : undefined;
+
+  const baseFilters: SQL[] = [eq(transactions.groupId, groupId)];
+  if (startDate) baseFilters.push(gte(transactions.txDate, startDate));
+  if (endDate) baseFilters.push(lte(transactions.txDate, endDate));
+  const whereClause = and(...baseFilters);
+
+  // 1. Compute KPI & statistical metrics using native SQLite aggregations
   const [kpiRow] = db
     .select({
       totalExpense: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
       totalIncome: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'INCOME' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
       totalTransactions: sql<number>`COUNT(*)`,
+      expenseCount: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'EXPENSE' THEN 1 ELSE 0 END), 0)`,
+      incomeCount: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'INCOME' THEN 1 ELSE 0 END), 0)`,
+      maxExpense: sql<number>`COALESCE(MAX(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE NULL END), 0)`,
+      avgExpense: sql<number>`COALESCE(AVG(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE NULL END), 0)`,
+      minExpense: sql<number>`COALESCE(MIN(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE NULL END), 0)`,
+      receiptCount: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.receiptPath} IS NOT NULL AND ${transactions.receiptPath} != '' THEN 1 ELSE 0 END), 0)`,
       needsReviewCount: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.dataStatus} IN ('POTENTIAL_DUPLICATE', 'INCOMPLETE') THEN 1 ELSE 0 END), 0)`,
     })
     .from(transactions)
-    .where(eq(transactions.groupId, groupId))
+    .where(whereClause)
     .all();
 
   const totalExpense = Number(kpiRow?.totalExpense || 0);
   const totalIncome = Number(kpiRow?.totalIncome || 0);
   const totalTransactions = Number(kpiRow?.totalTransactions || 0);
+  const expenseCount = Number(kpiRow?.expenseCount || 0);
+  const incomeCount = Number(kpiRow?.incomeCount || 0);
+  const maxExpense = Number(kpiRow?.maxExpense || 0);
+  const avgExpense = Math.round(Number(kpiRow?.avgExpense || 0));
+  const minExpense = Number(kpiRow?.minExpense || 0);
+  const receiptCount = Number(kpiRow?.receiptCount || 0);
+  const receiptCoveragePct =
+    totalTransactions > 0 ? Math.round((receiptCount / totalTransactions) * 100) : 0;
   const needsReviewCount = Number(kpiRow?.needsReviewCount || 0);
 
   // 2. Fetch group categories
@@ -56,6 +81,8 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
   const remainingBalance = budgetEffective - totalExpense;
   const remainingPercentage =
     budgetEffective > 0 ? Math.max(0, Math.round((remainingBalance / budgetEffective) * 100)) : 0;
+  const budgetUtilizationPct =
+    budgetEffective > 0 ? Number(((totalExpense / budgetEffective) * 100).toFixed(1)) : 0;
 
   // 3. Category Breakdown aggregated directly via SQL GROUP BY
   const catAggRows = db
@@ -65,7 +92,7 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       total: sql<number>`COALESCE(SUM(${transactions.totalPrice}), 0)`,
     })
     .from(transactions)
-    .where(and(eq(transactions.groupId, groupId), eq(transactions.type, 'EXPENSE')))
+    .where(and(...baseFilters, eq(transactions.type, 'EXPENSE')))
     .groupBy(transactions.categoryId)
     .all();
 
@@ -132,18 +159,28 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       date: transactions.txDate,
       expense: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
       income: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'INCOME' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+      count: sql<number>`COUNT(*)`,
     })
     .from(transactions)
-    .where(eq(transactions.groupId, groupId))
+    .where(whereClause)
     .groupBy(transactions.txDate)
     .orderBy(transactions.txDate)
     .all();
 
-  const timeline = timelineRows.map((r) => ({
-    date: r.date,
-    expense: Number(r.expense),
-    income: Number(r.income),
-  }));
+  let cumulativeExpense = 0;
+  const timeline = timelineRows.map((r) => {
+    const expense = Number(r.expense);
+    const income = Number(r.income);
+    cumulativeExpense += expense;
+    return {
+      date: r.date,
+      expense,
+      income,
+      count: Number(r.count),
+      cumulativeExpense,
+      runningBalance: budgetEffective - cumulativeExpense,
+    };
+  });
 
   // 6. Top 7 Expense Items via SQL ORDER BY total_price DESC LIMIT 7
   const topExpensesRows = db
@@ -156,7 +193,7 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       dataStatus: transactions.dataStatus,
     })
     .from(transactions)
-    .where(and(eq(transactions.groupId, groupId), eq(transactions.type, 'EXPENSE')))
+    .where(and(...baseFilters, eq(transactions.type, 'EXPENSE')))
     .orderBy(desc(transactions.totalPrice))
     .limit(7)
     .all();
@@ -179,6 +216,14 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       remainingBalance,
       remainingPercentage,
       totalTransactions,
+      expenseCount,
+      incomeCount,
+      maxExpense,
+      avgExpense,
+      minExpense,
+      receiptCount,
+      receiptCoveragePct,
+      budgetUtilizationPct,
       needsReviewCount,
       reconciliationStatus,
       sumFromLedger,

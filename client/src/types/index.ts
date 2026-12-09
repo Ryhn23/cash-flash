@@ -77,6 +77,14 @@ export interface AnalyticsKpis {
   remainingBalance: number;
   remainingPercentage: number;
   totalTransactions: number;
+  expenseCount?: number;
+  incomeCount?: number;
+  maxExpense?: number;
+  avgExpense?: number;
+  minExpense?: number;
+  receiptCount?: number;
+  receiptCoveragePct?: number;
+  budgetUtilizationPct?: number;
   needsReviewCount: number;
   reconciliationStatus: 'OK - Sama' | 'Selisih';
   sumFromLedger: number;
@@ -96,6 +104,9 @@ export interface TimelineItem {
   date: string;
   expense: number;
   income: number;
+  count?: number;
+  cumulativeExpense?: number;
+  runningBalance?: number;
 }
 
 export interface TopExpenseItem {

@@ -18,32 +18,26 @@ export const Button: React.FC<ButtonProps> = ({
   disabled,
   ...props
 }) => {
-  // Soft architectural geometry: 0.25rem (4px)
   const baseClasses =
-    'inline-flex items-center justify-center font-medium rounded transition-all select-none no-gradient focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99]';
+    'inline-flex items-center justify-center font-medium rounded-[3px] transition-colors select-none no-gradient focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap';
 
-  // Compact 32px (h-8), Default 38px (h-[38px])
   const sizeClasses = {
-    sm: 'h-8 text-xs px-2.5 gap-1.5 font-medium',
-    md: 'h-[38px] text-xs px-3.5 gap-2 font-medium',
-    lg: 'h-11 text-sm px-5 gap-2.5 font-semibold',
+    sm: 'h-7 text-xs px-2.5 gap-1.5',
+    md: 'h-8 text-xs px-3 gap-1.5',
+    lg: 'h-9 text-[13px] px-4 gap-2 font-semibold',
   }[size];
 
-  // Colors per Sovereign Operations DESIGN.md:
-  // Primary: #1E1B4B, hover #3730A3, 1px border #1E1B4B
-  // Secondary / Outline: #FFFFFF, 1px border #E2E8F0, label #1E293B, hover #F8FAFC & border #CBD5E1
-  // Ghost / Utility: transparent, label #64748B, hover #0F172A & #F1F5F9
   const variantClasses = {
     primary:
-      'bg-[#1E1B4B] text-white border border-[#1E1B4B] hover:bg-[#3730A3] hover:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/20 shadow-none',
+      'bg-[#1F2937] text-white border border-[#1F2937] hover:bg-[#111827] hover:border-[#111827] focus:ring-2 focus:ring-[#1F2937]/20',
     secondary:
-      'bg-white text-slate-700 border border-[#CBD5E1] hover:bg-[#F8FAFC] hover:border-slate-400 hover:text-slate-900 focus:ring-2 focus:ring-slate-200 shadow-none',
+      'bg-white text-[#1F2937] border border-[#C4CBD4] hover:bg-[#F7F8FA] hover:border-[#9CA3AF] focus:ring-2 focus:ring-[#1F2937]/10',
     danger:
-      'bg-[#BE123C] text-white border border-[#BE123C] hover:bg-[#9F1239] hover:border-[#9F1239] focus:ring-2 focus:ring-rose-200 shadow-none',
+      'bg-[#C92A2A] text-white border border-[#C92A2A] hover:bg-[#A61E1E] hover:border-[#A61E1E] focus:ring-2 focus:ring-rose-200',
     outline:
-      'bg-white text-slate-700 border border-[#CBD5E1] hover:bg-[#F8FAFC] hover:border-slate-400 hover:text-slate-900 focus:ring-2 focus:ring-slate-200 shadow-none',
+      'bg-white text-[#1F2937] border border-[#C4CBD4] hover:bg-[#F7F8FA] hover:border-[#9CA3AF] focus:ring-2 focus:ring-[#1F2937]/10',
     ghost:
-      'bg-transparent text-slate-600 hover:bg-[#F1F5F9] hover:text-[#0F172A] border border-transparent shadow-none',
+      'bg-transparent text-[#4B5563] border border-transparent hover:bg-[#ECEEF2] hover:text-[#111827]',
   }[variant];
 
   return (
@@ -53,9 +47,9 @@ export const Button: React.FC<ButtonProps> = ({
       {...props}
     >
       {isLoading ? (
-        <i className="fa-solid fa-circle-notch fa-spin text-current text-xs" />
+        <i className="fa-solid fa-circle-notch fa-spin text-current text-[11px]" />
       ) : icon ? (
-        <i className={clsx(icon, 'text-current text-xs')} />
+        <i className={clsx(icon, 'text-current text-[11px]')} />
       ) : null}
       {children}
     </button>

@@ -7,7 +7,7 @@ test.describe('E2E Stage 3: GROUP_MANAGER User Workflow (Anomaly Resolution & Gr
     await page.getByLabel('Alamat Email').fill('bendahara@safir.org');
     await page.getByLabel('Kata Sandi').fill('SafirPassword123!');
     await page.getByRole('button', { name: /Masuk/i }).click();
-    await expect(page.locator('aside')).toContainText('Fathir Bendahara');
+    await expect(page.locator('header')).toContainText('Fathir Bendahara');
   });
 
   test('MANAGER can review Dashboard KPIs and Category Breakdown', async ({ page }) => {

@@ -30,8 +30,8 @@ test.describe('E2E Stage 1: Authentication & Session Gatekeeping', () => {
 
     // Verify workspace loaded
     await expect(page.getByRole('heading', { name: 'Ringkasan Keuangan' })).toBeVisible();
-    await expect(page.locator('aside')).toContainText('BELANJA SAFIR');
-    await expect(page.locator('aside')).toContainText('Ahmad Staf Pencatat');
+    await expect(page.locator('header')).toContainText('BELANJA SAFIR');
+    await expect(page.locator('header')).toContainText('Ahmad Staf Pencatat');
 
     // Logout
     await page.locator('button[title="Keluar Akun"]').click();

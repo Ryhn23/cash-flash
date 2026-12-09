@@ -1,6 +1,5 @@
 import React from 'react';
 import { useAppStore } from '../../store/useAppStore.js';
-import { WorkspaceSwitcher } from './WorkspaceSwitcher.js';
 import { api } from '../../api/client.js';
 import clsx from 'clsx';
 
@@ -15,11 +14,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
     user,
     activeTab,
     setActiveTab,
-    activeGroup,
     toggleActivityDrawer,
     logout,
     isSidebarVisible,
-    toggleSidebar,
   } = useAppStore();
 
   const handleLogout = async () => {
@@ -34,19 +31,21 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
   const navItems = [
     {
       id: 'dashboard',
-      label: 'Ringkasan',
+      shortLabel: 'Ringkasan',
+      title: 'Ringkasan',
       icon: 'fa-solid fa-chart-pie',
     },
     {
       id: 'ledger',
-      label: 'Buku Kas Belanja',
+      shortLabel: 'Buku Kas',
+      title: 'Buku Kas Belanja',
       icon: 'fa-solid fa-table-list',
-      badge: anomalyCount > 0 ? `${anomalyCount}` : undefined,
-      badgeColor: 'text-amber-600 font-mono text-xs font-semibold',
+      badge: anomalyCount > 0 ? anomalyCount : undefined,
     },
     {
       id: 'settings',
-      label: 'Pengaturan Grup',
+      shortLabel: 'Pengaturan',
+      title: 'Pengaturan Grup',
       icon: 'fa-solid fa-sliders',
     },
   ];
@@ -54,160 +53,138 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
   if (user?.systemRole === 'SUPER_ADMIN') {
     navItems.push({
       id: 'admin',
-      label: 'Konsol Admin',
+      shortLabel: 'Admin',
+      title: 'Konsol Admin',
       icon: 'fa-solid fa-shield-halved',
     });
   }
 
-  const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-[#E2E8F0]">
-      {/* 1. Terminal Header */}
-      <div className="h-14 px-4 border-b border-[#E2E8F0] flex items-center justify-between bg-white shrink-0">
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded bg-[#1E1B4B] text-white flex items-center justify-center font-bold no-gradient shadow-none">
+  const railContent = (isMobileDrawer = false) => (
+    <div className="flex flex-col h-full bg-[#F7F8FA] border-r border-[#DFE3E8] select-none">
+      {/* Brand Mark */}
+      <div className="h-11 border-b border-[#DFE3E8] flex items-center justify-between px-3 shrink-0 bg-[#F7F8FA]">
+        <div className={clsx('flex items-center gap-2', !isMobileDrawer && 'mx-auto')}>
+          <div className="w-7 h-7 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center">
             <i className="fa-solid fa-receipt text-xs" />
           </div>
-          <div className="hidden lg:flex items-center gap-1.5">
-            <span className="font-heading font-bold text-sm tracking-tight text-[#0F172A]">
-              Next<span className="text-[#3730A3]">-Cash</span>
-            </span>
-          </div>
+          {isMobileDrawer && (
+            <span className="font-bold text-xs tracking-tight text-[#111827]">Next-Cash</span>
+          )}
         </div>
-
-        <div className="flex items-center gap-1">
-          {/* Desktop collapse button */}
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            className="hidden lg:flex p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors"
-            title="Sembunyikan Sidebar"
-            aria-label="Sembunyikan Sidebar"
-          >
-            <i className="fa-solid fa-chevron-left text-xs" />
-          </button>
-
-          {/* Mobile close button */}
+        {isMobileDrawer && (
           <button
             type="button"
             onClick={onCloseMobile}
-            className="lg:hidden p-1.5 text-slate-400 hover:text-slate-700 rounded"
+            className="p-1 text-[#6B7280] hover:text-[#111827] rounded-[3px]"
+            aria-label="Tutup Menu"
           >
             <i className="fa-solid fa-xmark text-sm" />
           </button>
-        </div>
+        )}
       </div>
 
-      {/* 2. Workspace Selector */}
-      <div className="p-3 border-b border-[#E2E8F0] bg-[#FAFAFA]">
-        <div className="hidden lg:block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5 px-1 label-sm">
-          Grup Keuangan
-        </div>
-        <WorkspaceSwitcher />
-      </div>
-
-      {/* 3. Navigation Links */}
-      <nav className="flex-1 p-2.5 space-y-1 overflow-y-auto">
-        <div className="hidden lg:block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-2 px-2.5 label-sm">
-          Menu
-        </div>
-
+      {/* Navigation Links */}
+      <nav className="flex-1 py-1.5 overflow-y-auto">
         {navItems.map((item) => {
           const isActive = activeTab === item.id;
           return (
             <button
               key={item.id}
+              type="button"
               onClick={() => {
                 setActiveTab(item.id as any);
                 onCloseMobile();
               }}
+              title={item.title}
               className={clsx(
-                'w-full flex items-center gap-2.5 px-3 py-2 rounded transition-all text-left text-xs font-medium select-none group',
+                'relative w-full transition-colors cursor-pointer',
+                isMobileDrawer
+                  ? 'flex items-center gap-2.5 px-3.5 py-2.5 text-left text-xs'
+                  : 'flex flex-col items-center justify-center py-3 px-1 gap-1',
                 isActive
-                  ? 'bg-[#1E1B4B] text-white shadow-none font-semibold'
-                  : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                  ? 'bg-[#ECEEF2] text-[#111827] font-semibold before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#1F2937]'
+                  : 'text-[#4B5563] hover:bg-[#ECEEF2]/60 hover:text-[#111827]'
               )}
-              title={item.label}
             >
-              <i
-                className={clsx(
-                  item.icon,
-                  'text-xs w-4 text-center shrink-0',
-                  isActive ? 'text-white' : 'text-[#64748B] group-hover:text-[#0F172A]'
-                )}
-              />
-              <div className="hidden lg:flex flex-1 items-center justify-between min-w-0">
-                <span className="truncate">{item.label}</span>
-                {item.badge && (
-                  <span className={clsx('shrink-0 ml-1', item.badgeColor)}>
+              <div className="relative flex items-center justify-center">
+                <i className={clsx(item.icon, isMobileDrawer ? 'text-xs w-4 text-center' : 'text-[15px]')} />
+                {!isMobileDrawer && item.badge && (
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[14px] h-[14px] px-1 rounded-full bg-[#B45309] text-white text-[9px] font-semibold leading-[14px] text-center tabular-data">
                     {item.badge}
                   </span>
                 )}
               </div>
+              <span className={clsx(isMobileDrawer ? 'flex-1 truncate' : 'text-[10px] leading-tight tracking-tight text-center')}>
+                {isMobileDrawer ? item.title : item.shortLabel}
+              </span>
+              {isMobileDrawer && item.badge && (
+                <span className="px-1.5 py-0.5 rounded-[3px] bg-amber-100 text-[#B45309] text-[10px] font-semibold tabular-data">
+                  {item.badge}
+                </span>
+              )}
             </button>
           );
         })}
       </nav>
 
-      {/* 4. Telemetry & User Footer */}
-      <div className="p-3 border-t border-[#E2E8F0] bg-[#FAFAFA] shrink-0 space-y-2">
-        {/* Activity Feed launcher */}
+      {/* Bottom Utility Actions */}
+      <div className="border-t border-[#DFE3E8] py-1.5 shrink-0 bg-[#F7F8FA]">
         <button
           type="button"
-          onClick={toggleActivityDrawer}
-          className="w-full flex items-center gap-2 px-2.5 py-2 rounded border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-[#1E293B] text-xs transition-colors"
-          title="Buka Riwayat Aktivitas"
+          onClick={() => {
+            toggleActivityDrawer();
+            onCloseMobile();
+          }}
+          title="Riwayat Aktivitas"
+          className={clsx(
+            'w-full text-[#4B5563] hover:bg-[#ECEEF2]/70 hover:text-[#111827] transition-colors',
+            isMobileDrawer
+              ? 'flex items-center gap-2.5 px-3.5 py-2 text-xs'
+              : 'flex flex-col items-center justify-center py-2.5 px-1 gap-1'
+          )}
         >
-          <i className="fa-solid fa-clock-rotate-left text-xs text-[#64748B]" />
-          <span className="hidden lg:inline font-medium">Riwayat Aktivitas</span>
+          <i className="fa-solid fa-clock-rotate-left text-xs" />
+          <span className={clsx(isMobileDrawer ? '' : 'text-[10px] leading-tight')}>
+            {isMobileDrawer ? 'Riwayat Aktivitas' : 'Log'}
+          </span>
         </button>
 
-        {/* User Card */}
-        <div className="pt-1 flex items-center justify-between px-1">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 rounded bg-[#1E1B4B] text-white flex items-center justify-center font-bold text-xs shrink-0">
-              {user?.name?.charAt(0).toUpperCase() || 'U'}
-            </div>
-            <div className="hidden lg:block min-w-0">
-              <div className="text-xs font-semibold text-slate-900 truncate leading-tight">
-                {user?.name}
-              </div>
-              <div className="text-[10px] text-slate-500 font-sans truncate leading-none mt-0.5">
-                {user?.systemRole === 'SUPER_ADMIN' ? 'Admin Utama' : 'Anggota'}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="p-1.5 text-slate-400 hover:text-[#BE123C] rounded hover:bg-rose-50 transition-colors"
-            title="Keluar Akun"
-          >
-            <i className="fa-solid fa-arrow-right-from-bracket text-xs" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          title="Keluar Akun"
+          className={clsx(
+            'w-full text-[#4B5563] hover:bg-rose-50 hover:text-[#C92A2A] transition-colors',
+            isMobileDrawer
+              ? 'flex items-center gap-2.5 px-3.5 py-2 text-xs'
+              : 'flex flex-col items-center justify-center py-2.5 px-1 gap-1'
+          )}
+        >
+          <i className="fa-solid fa-arrow-right-from-bracket text-xs" />
+          <span className={clsx(isMobileDrawer ? '' : 'text-[10px] leading-tight')}>Keluar</span>
+        </button>
       </div>
     </div>
   );
 
   return (
     <>
-      {/* Desktop Collapsible Sidebar (260px) & Tablet Icon Rail (64px) */}
+      {/* Desktop Collapsible 72px Icon Rail */}
       <aside
         className={clsx(
-          'hidden md:block fixed inset-y-0 left-0 z-30 w-16 lg:w-[260px] transition-transform duration-200 ease-in-out',
+          'hidden md:block fixed inset-y-0 left-0 z-30 w-[72px] transition-transform duration-150 ease-in-out',
           !isSidebarVisible && '-translate-x-full pointer-events-none'
         )}
       >
-        {sidebarContent}
+        {railContent(false)}
       </aside>
 
       {/* Mobile Off-Canvas Drawer */}
       {isMobileOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex">
-          <div className="fixed inset-0 bg-[#070235]/60" onClick={onCloseMobile} />
-          <div className="relative w-72 max-w-[80vw] h-full z-10">
-            {sidebarContent}
+          <div className="fixed inset-0 bg-black/45" onClick={onCloseMobile} />
+          <div className="relative w-56 max-w-[80vw] h-full z-10">
+            {railContent(true)}
           </div>
         </div>
       )}

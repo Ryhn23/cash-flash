@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal } from '../ui/Modal.js';
 import { Button } from '../ui/Button.js';
 import type { Transaction } from '../../types/index.js';
-import { formatRupiah, formatDateIndo } from '../../utils/format.js';
+import { formatRupiah } from '../../utils/format.js';
 
 export interface DuplicateResolutionModalProps {
   isOpen: boolean;
@@ -17,7 +17,6 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
   onClose,
   onConfirm,
   transaction,
-  matchingDuplicates = [],
 }) => {
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -54,37 +53,37 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
     >
       <form onSubmit={handleSubmit} className="space-y-3">
         {error && (
-          <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+          <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
             <i className="fa-solid fa-triangle-exclamation" />
             <span>{error}</span>
           </div>
         )}
 
-        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs space-y-2">
-          <div className="font-semibold flex items-center gap-1.5 text-amber-900 font-heading">
-            <i className="fa-solid fa-triangle-exclamation text-amber-600" />
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-[3px] text-xs space-y-2">
+          <div className="font-semibold flex items-center gap-1.5 text-[#B45309]">
+            <i className="fa-solid fa-triangle-exclamation" />
             <span>Terdeteksi Transaksi Serupa</span>
           </div>
-          <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-slate-800 pt-1 border-t border-amber-200/60">
+          <div className="grid grid-cols-2 gap-2 text-xs text-[#111827] pt-1.5 border-t border-amber-200/70">
             <div>
-              <span className="text-slate-500 font-sans block text-[10px]">Tanggal:</span>
-              <span className="font-bold">{transaction.txDate}</span>
+              <span className="text-[#6B7280] block text-[10px] uppercase">Tanggal</span>
+              <span className="font-semibold tabular-data">{transaction.txDate}</span>
             </div>
             <div>
-              <span className="text-slate-500 font-sans block text-[10px]">Total Nominal:</span>
-              <span className="font-bold text-[#1E1B4B]">{formatRupiah(transaction.totalPrice)}</span>
+              <span className="text-[#6B7280] block text-[10px] uppercase">Total Nominal</span>
+              <span className="font-semibold tabular-data">{formatRupiah(transaction.totalPrice)}</span>
             </div>
             <div className="col-span-2">
-              <span className="text-slate-500 font-sans block text-[10px]">Uraian:</span>
-              <span className="font-medium text-slate-900">{transaction.description}</span>
+              <span className="text-[#6B7280] block text-[10px] uppercase">Uraian</span>
+              <span className="font-medium text-[#111827]">{transaction.description}</span>
             </div>
           </div>
         </div>
 
         {/* Mandatory Verification Note */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1">
-            Alasan Verifikasi <span className="text-rose-600">*</span>
+          <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+            Alasan Verifikasi <span className="text-[#C92A2A]">*</span>
           </label>
           <div className="flex flex-wrap gap-1.5 mb-2">
             {['Transaksi terpisah & sah', 'Nota berbeda', 'Pembelian bertahap'].map((preset) => (
@@ -92,7 +91,7 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
                 key={preset}
                 type="button"
                 onClick={() => setNote(preset)}
-                className="px-2 py-0.5 text-[11px] rounded bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 border border-slate-200 text-slate-600 transition-colors"
+                className="px-2 py-0.5 text-[11px] rounded-[3px] bg-[#F7F8FA] hover:bg-[#ECEEF2] border border-[#C4CBD4] text-[#374151] transition-colors"
               >
                 + {preset}
               </button>
@@ -100,7 +99,7 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
           </div>
           <textarea
             rows={2}
-            className="w-full p-2 text-xs font-sans rounded border border-[#CBD5E1] bg-white text-slate-900 focus:outline-none focus:border-[#3730A3] focus:ring-1 focus:ring-[#3730A3]"
+            className="w-full p-2 text-xs rounded-[3px] border border-[#C4CBD4] bg-white text-[#111827] focus:outline-none focus:border-[#1F2937]"
             placeholder="Tulis alasan singkat atau klik pilihan di atas..."
             value={note}
             onChange={(e) => setNote(e.target.value)}
@@ -109,7 +108,7 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
           />
         </div>
 
-        <div className="pt-2 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+        <div className="pt-2 border-t border-[#DFE3E8] flex items-center justify-end gap-2">
           <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
             Batal
           </Button>

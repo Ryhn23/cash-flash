@@ -31,28 +31,27 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-center py-12 sm:px-6 lg:px-8 no-gradient">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        {/* Brand Header */}
-        <div className="flex justify-center mb-3">
-          <div className="w-10 h-10 rounded bg-[#1E1B4B] text-white flex items-center justify-center font-bold shadow-none no-gradient">
-            <i className="fa-solid fa-receipt text-base" />
+    <div className="min-h-screen bg-[#F7F8FA] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 no-gradient">
+      <div className="sm:mx-auto sm:w-full sm:max-w-sm">
+        <div className="bg-white py-7 px-6 border border-[#DFE3E8] rounded-[4px] sm:px-8">
+          {/* Brand Header */}
+          <div className="flex items-center gap-2.5 pb-5 mb-5 border-b border-[#ECEFF2]">
+            <div className="w-8 h-8 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center shrink-0">
+              <i className="fa-solid fa-receipt text-sm" />
+            </div>
+            <div>
+              <h1 className="text-base font-bold text-[#111827] tracking-tight leading-tight">
+                Next-Cash
+              </h1>
+              <p className="text-[11px] text-[#6B7280]">
+                Sistem Pembukuan &amp; Manajemen Kas
+              </p>
+            </div>
           </div>
-        </div>
 
-        <h1 className="text-center text-2xl font-bold text-[#0F172A] tracking-tight font-heading">
-          Next<span className="text-[#3730A3]">-Cash</span>
-        </h1>
-        <p className="mt-1 text-center text-xs font-medium text-[#475569] font-sans">
-          Sistem Pembukuan &amp; Manajemen Kas Bersama
-        </p>
-      </div>
-
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4">
-        <div className="bg-white py-8 px-6 shadow-none border border-[#E2E8F0] rounded-lg sm:px-10 no-gradient">
           <form className="space-y-4" onSubmit={handleLogin}>
             {error && (
-              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+              <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
                 <i className="fa-solid fa-triangle-exclamation" />
                 <span>{error}</span>
               </div>

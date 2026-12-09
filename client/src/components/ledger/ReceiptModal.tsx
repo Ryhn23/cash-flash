@@ -61,56 +61,56 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     >
       <div className="space-y-3">
         {error && (
-          <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+          <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
             <i className="fa-solid fa-triangle-exclamation" />
             <span>{error}</span>
           </div>
         )}
 
-        <div className="text-xs text-slate-600 font-medium pb-1.5 border-b border-[#F1F5F9] flex items-center justify-between">
-          <span className="truncate max-w-[280px] font-sans text-slate-800">{transaction.description}</span>
-          <span className="font-mono font-bold text-[#1E1B4B] tabular-nums">{formatRupiah(transaction.totalPrice)}</span>
+        <div className="text-xs pb-2 border-b border-[#ECEFF2] flex items-center justify-between">
+          <span className="truncate max-w-[300px] text-[#111827] font-medium">{transaction.description}</span>
+          <span className="tabular-data font-semibold text-[#111827]">{formatRupiah(transaction.totalPrice)}</span>
         </div>
 
         {/* Existing Receipt Preview */}
         {hasExistingReceipt && receiptUrl ? (
-          <div className="border border-[#E2E8F0] rounded overflow-hidden bg-[#F8FAFC] p-2 shadow-none">
-            <div className="flex items-center justify-between pb-1.5 px-1 text-xs text-slate-500 font-sans">
-              <span className="font-semibold text-slate-700">Berkas Terlampir</span>
+          <div className="border border-[#DFE3E8] rounded-[3px] overflow-hidden bg-[#F7F8FA] p-2">
+            <div className="flex items-center justify-between pb-1.5 px-1 text-xs text-[#6B7280]">
+              <span className="font-medium text-[#374151]">Berkas Terlampir</span>
               <a
                 href={receiptUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-[#3730A3] hover:underline font-semibold flex items-center gap-1 active:scale-[0.99] text-[11px]"
+                className="text-[#1F2937] hover:underline font-medium flex items-center gap-1 text-[11px]"
               >
                 <i className="fa-solid fa-arrow-up-right-from-square text-[10px]" />
                 <span>Buka Penuh</span>
               </a>
             </div>
 
-            <div className="max-h-72 overflow-auto flex items-center justify-center bg-white rounded border border-[#E2E8F0]">
+            <div className="max-h-72 overflow-auto flex items-center justify-center bg-white rounded-[3px] border border-[#DFE3E8]">
               {isPdf ? (
                 <iframe src={receiptUrl} title="Nota PDF" className="w-full h-72 border-none" />
               ) : (
                 <img
                   src={receiptUrl}
                   alt="Bukti Nota"
-                  className="max-h-72 object-contain rounded"
+                  className="max-h-72 object-contain"
                 />
               )}
             </div>
           </div>
         ) : (
-          <div className="p-4 border-2 border-dashed border-[#CBD5E1] rounded text-center text-xs text-slate-400 bg-[#F8FAFC]">
-            <i className="fa-solid fa-receipt text-xl text-slate-300 mb-1" />
-            <p className="font-sans">Belum ada berkas nota yang dilampirkan.</p>
+          <div className="p-4 border border-dashed border-[#C4CBD4] rounded-[3px] text-center text-xs text-[#6B7280] bg-[#F7F8FA]">
+            <i className="fa-solid fa-receipt text-lg text-[#9CA3AF] mb-1" />
+            <p>Belum ada berkas nota yang dilampirkan.</p>
           </div>
         )}
 
         {/* Upload Form */}
-        <form onSubmit={handleUpload} className="pt-2 border-t border-[#E2E8F0] space-y-3 font-sans">
-          <label className="block text-xs font-semibold text-slate-700">
-            {hasExistingReceipt ? 'Ganti Nota dengan Berkas Baru:' : 'Unggah Nota (JPG, PNG, PDF, atau WEBP):'}
+        <form onSubmit={handleUpload} className="pt-2 border-t border-[#DFE3E8] space-y-2.5">
+          <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em]">
+            {hasExistingReceipt ? 'Ganti Nota (JPG, PNG, PDF, WEBP)' : 'Unggah Nota (JPG, PNG, PDF, WEBP)'}
           </label>
 
           <input
@@ -121,7 +121,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             className="hidden"
           />
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <Button
               type="button"
               variant="secondary"
@@ -129,7 +129,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               onClick={() => fileInputRef.current?.click()}
               icon="fa-solid fa-paperclip"
             >
-              {file ? file.name : 'Pilih Berkas Lampiran...'}
+              {file ? file.name : 'Pilih Berkas...'}
             </Button>
 
             {file && (
@@ -140,7 +140,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
         </form>
 
-        <div className="pt-3 border-t border-[#E2E8F0] flex justify-end">
+        <div className="pt-2.5 border-t border-[#DFE3E8] flex justify-end">
           <Button variant="secondary" size="sm" onClick={onClose}>
             Tutup
           </Button>
@@ -149,4 +149,3 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     </Modal>
   );
 };
-

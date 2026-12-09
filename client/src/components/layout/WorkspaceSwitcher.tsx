@@ -7,7 +7,7 @@ import clsx from 'clsx';
 
 export const WorkspaceSwitcher: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
-  const { activeGroup, setActiveGroup, user } = useAppStore();
+  const { activeGroup, setActiveGroup } = useAppStore();
 
   const { data: groupsData, isLoading } = useQuery<{ success: boolean; groups: FinancialGroup[] }>({
     queryKey: ['groups'],
@@ -28,76 +28,73 @@ export const WorkspaceSwitcher: React.FC = () => {
     setIsOpen(false);
   };
 
-  const getRoleLabel = (role?: string) => {
+  const getRoleShort = (role?: string) => {
     switch (role) {
       case 'GROUP_MANAGER':
-        return 'Ketua / Bendahara Utama';
+        return 'Ketua';
       case 'EDITOR':
-        return 'Staf Pencatat / Panitia';
+        return 'Pencatat';
       case 'VIEWER':
-        return 'Auditor / Pengawas';
+        return 'Auditor';
       default:
         return 'Anggota';
     }
   };
 
   return (
-    <div className="relative w-full">
+    <div className="relative inline-flex items-center">
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded border border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] text-left transition-colors focus:outline-none focus:border-[#3730A3] focus:ring-2 focus:ring-[#3730A3]/10 active:scale-[0.99]"
+        className="h-7 px-2 rounded-[3px] hover:bg-[#ECEEF2] text-xs font-medium text-[#374151] inline-flex items-center gap-1.5 transition-colors focus:outline-none"
+        title="Pilih Grup Keuangan"
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-6 h-6 rounded bg-[#1E1B4B] text-white flex items-center justify-center text-xs font-bold shrink-0 no-gradient">
-            <i className="fa-solid fa-layer-group text-[10px]" />
-          </div>
-          <div className="hidden lg:flex flex-col min-w-0">
-            <span className="text-xs font-bold text-[#0F172A] leading-tight truncate font-heading">
-              {activeGroup?.name || (isLoading ? 'Memuat...' : 'Pilih Grup')}
-            </span>
-            <span className="text-[10px] text-[#475569] leading-none truncate font-sans">
-              {getRoleLabel(activeGroup?.userRole)}
-            </span>
-          </div>
-        </div>
-        <i className={clsx('hidden lg:block fa-solid fa-chevron-down text-[10px] text-slate-400 shrink-0 transition-transform', isOpen && 'rotate-180')} />
+        <span className="truncate max-w-[140px] sm:max-w-[220px]">
+          {activeGroup?.name || (isLoading ? 'Memuat...' : 'Pilih Grup')}
+        </span>
+        <i
+          className={clsx(
+            'fa-solid fa-chevron-down text-[9px] text-[#6B7280] transition-transform',
+            isOpen && 'rotate-180'
+          )}
+        />
       </button>
 
       {isOpen && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-          <div className="absolute left-0 top-full mt-1.5 w-64 bg-white border border-[#CBD5E1] rounded-lg z-50 py-1 overflow-hidden no-gradient shadow-[0_4px_12px_-2px_rgba(15,23,42,0.06),0_2px_4px_-1px_rgba(15,23,42,0.04)]">
-            <div className="px-3 py-1.5 border-b border-[#E2E8F0] bg-[#FAFAFA]">
-              <span className="text-[11px] font-semibold text-[#475569] uppercase tracking-[0.04em] font-sans">
-                Daftar Grup Keuangan
+          <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-[#C4CBD4] rounded-[3px] z-50 py-1 overflow-hidden shadow-md">
+            <div className="px-3 py-1.5 border-b border-[#DFE3E8] bg-[#F7F8FA]">
+              <span className="text-[10px] font-semibold text-[#6B7280] uppercase tracking-[0.04em]">
+                Grup Keuangan
               </span>
             </div>
-            <div className="max-h-60 overflow-y-auto">
+            <div className="max-h-60 overflow-y-auto divide-y divide-[#ECEFF2]">
               {groups.map((g) => {
                 const isSelected = activeGroup?.id === g.id;
                 return (
                   <button
                     key={g.id}
+                    type="button"
                     onClick={() => handleSelect(g)}
                     className={clsx(
-                      'w-full text-left px-3 py-2 flex items-center justify-between text-xs hover:bg-[#F8FAFC] transition-colors',
-                      isSelected && 'bg-[#EEF2FF] font-semibold text-[#1E1B4B]'
+                      'w-full text-left px-3 py-2 flex items-center justify-between text-xs hover:bg-[#F7F8FA] transition-colors',
+                      isSelected && 'bg-[#ECEEF2] font-semibold text-[#111827]'
                     )}
                   >
                     <div className="min-w-0">
-                      <div className="text-slate-900 font-medium truncate font-sans">{g.name}</div>
-                      <div className="text-[10px] text-slate-500 font-mono">
-                        {g.transactionCount || 0} transaksi &bull; {getRoleLabel(g.userRole)}
+                      <div className="text-[#111827] font-medium truncate">{g.name}</div>
+                      <div className="text-[11px] text-[#6B7280] tabular-data">
+                        {g.transactionCount || 0} transaksi &bull; {getRoleShort(g.userRole)}
                       </div>
                     </div>
-                    {isSelected && <i className="fa-solid fa-check text-xs text-[#1E1B4B] shrink-0 ml-2" />}
+                    {isSelected && <i className="fa-solid fa-check text-[11px] text-[#111827] shrink-0 ml-2" />}
                   </button>
                 );
               })}
               {groups.length === 0 && !isLoading && (
-                <div className="px-3 py-3 text-center text-xs text-slate-400 font-sans">
-                  Tidak ada grup yang tersedia
+                <div className="px-3 py-3 text-center text-xs text-[#6B7280]">
+                  Tidak ada grup tersedia
                 </div>
               )}
             </div>
@@ -107,4 +104,3 @@ export const WorkspaceSwitcher: React.FC = () => {
     </div>
   );
 };
-

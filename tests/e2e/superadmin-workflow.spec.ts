@@ -7,7 +7,7 @@ test.describe('E2E Stage 5: SUPER_ADMIN User Workflow (System Governance & Unive
     await page.getByLabel('Alamat Email').fill('admin@nextcash.io');
     await page.getByLabel('Kata Sandi').fill('AdminPassword123!');
     await page.getByRole('button', { name: /Masuk/i }).click();
-    await expect(page.locator('aside')).toContainText('Administrator Utama');
+    await expect(page.locator('header')).toContainText('Administrator Utama');
   });
 
   test('SUPER_ADMIN can access Admin Panel tab in sidebar', async ({ page }) => {

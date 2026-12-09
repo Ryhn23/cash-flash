@@ -1,114 +1,215 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client.js';
 import { useAppStore } from '../store/useAppStore.js';
 import type { AnalyticsReport } from '../types/index.js';
 import { KpiCards } from '../components/dashboard/KpiCards.js';
 import { CategoryBreakdownTable } from '../components/dashboard/CategoryBreakdownTable.js';
-import { PageHeader } from '../components/layout/PageHeader.js';
+import { SpendCharts, TopExpensesPanel } from '../components/dashboard/SpendCharts.js';
 import { Button } from '../components/ui/Button.js';
-import { formatRupiah } from '../utils/format.js';
+import { formatRupiah, formatDateIndo } from '../utils/format.js';
+import clsx from 'clsx';
+
+type PeriodPreset = 'ALL' | '7D' | '30D' | '90D' | 'THIS_MONTH';
+
+function toIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 export const DashboardPage: React.FC = () => {
   const { user, activeGroup, setActiveTab } = useAppStore();
+  const [period, setPeriod] = useState<PeriodPreset>('ALL');
+
+  const { startDate, endDate } = useMemo(() => {
+    if (period === 'ALL') return { startDate: undefined, endDate: undefined };
+    const now = new Date();
+    const end = toIsoDate(now);
+    const startObj = new Date(now);
+    if (period === '7D') startObj.setDate(now.getDate() - 6);
+    else if (period === '30D') startObj.setDate(now.getDate() - 29);
+    else if (period === '90D') startObj.setDate(now.getDate() - 89);
+    else if (period === 'THIS_MONTH') startObj.setDate(1);
+    return { startDate: toIsoDate(startObj), endDate: end };
+  }, [period]);
 
   const { data, isLoading, refetch } = useQuery<{ success: boolean } & AnalyticsReport>({
-    queryKey: ['analytics', activeGroup?.id],
-    queryFn: () => (activeGroup ? api.get(`/api/groups/${activeGroup.id}/analytics`) : Promise.reject('No group')),
+    queryKey: ['analytics', activeGroup?.id, startDate, endDate],
+    queryFn: () => {
+      if (!activeGroup) return Promise.reject('No group');
+      const params = new URLSearchParams();
+      if (startDate) params.set('startDate', startDate);
+      if (endDate) params.set('endDate', endDate);
+      const qs = params.toString();
+      return api.get(`/api/groups/${activeGroup.id}/analytics${qs ? `?${qs}` : ''}`);
+    },
     enabled: !!activeGroup,
   });
 
   if (!activeGroup) {
     return (
-      <div className="py-20 text-center max-w-md mx-auto px-4">
-        <div className="w-12 h-12 rounded bg-slate-100 text-slate-400 mx-auto flex items-center justify-center text-xl mb-3">
-          <i className="fa-solid fa-layer-group" />
+      <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex items-center justify-center">
+        <div className="bg-white border border-[#DFE3E8] rounded-[4px] p-6 text-center max-w-sm w-full">
+          <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
+            <i className="fa-solid fa-layer-group" />
+          </div>
+          <h3 className="text-sm font-semibold text-[#111827]">Belum Ada Grup Keuangan Aktif</h3>
+          <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">
+            {user?.systemRole === 'SUPER_ADMIN'
+              ? 'Buat grup keuangan pertama melalui Konsol Admin.'
+              : 'Hubungi Administrator untuk mendapatkan akses grup pembukuan.'}
+          </p>
+          {user?.systemRole === 'SUPER_ADMIN' && (
+            <Button
+              variant="primary"
+              size="sm"
+              className="mt-4"
+              onClick={() => setActiveTab('admin')}
+              icon="fa-solid fa-shield-halved"
+            >
+              Buka Konsol Admin
+            </Button>
+          )}
         </div>
-        <h3 className="text-base font-bold text-slate-800 font-heading">Belum Ada Grup Keuangan Aktif</h3>
-        <p className="text-xs text-slate-500 mt-1.5 font-sans leading-relaxed">
-          {user?.systemRole === 'SUPER_ADMIN'
-            ? 'Database siap dan bersih. Buat grup keuangan atau buku kas pertama Anda melalui Konsol Admin.'
-            : 'Akun Anda belum terdaftar di grup pembukuan mana pun. Silakan hubungi Administrator untuk mendapatkan akses ke grup.'}
-        </p>
-        {user?.systemRole === 'SUPER_ADMIN' && (
-          <Button
-            variant="primary"
-            size="sm"
-            className="mt-4"
-            onClick={() => setActiveTab('admin')}
-            icon="fa-solid fa-shield-halved"
-          >
-            Buka Konsol Admin & Buat Grup
-          </Button>
-        )}
       </div>
     );
   }
 
   if (isLoading) {
     return (
-      <div className="py-24 text-center text-slate-400">
-        <i className="fa-solid fa-circle-notch fa-spin text-3xl mb-3 text-[#1E1B4B]" />
-        <p className="text-xs font-medium font-sans">Memuat data keuangan {activeGroup.name}...</p>
+      <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex flex-col items-center justify-center text-[#6B7280]">
+        <i className="fa-solid fa-circle-notch fa-spin text-xl mb-2 text-[#1F2937]" />
+        <p className="text-xs font-medium">Memuat ringkasan {activeGroup.name}...</p>
       </div>
     );
   }
 
   const kpis = data?.kpis;
   const categories = data?.categoryBreakdown || [];
+  const timeline = data?.timeline || [];
+  const topExpenses = data?.topExpenses || [];
+
+  const periodOptions: Array<{ id: PeriodPreset; label: string }> = [
+    { id: 'ALL', label: 'Semua' },
+    { id: '7D', label: '7 Hari' },
+    { id: '30D', label: '30 Hari' },
+    { id: '90D', label: '90 Hari' },
+    { id: 'THIS_MONTH', label: 'Bulan Ini' },
+  ];
+
+  const handleExportExcel = () => {
+    window.location.href = `/api/groups/${activeGroup.id}/export`;
+  };
 
   return (
-    <div className="space-y-5">
-      {/* Page Header */}
-      <PageHeader
-        title="Ringkasan Keuangan"
-        description="Gambaran menyeluruh arus kas masuk, realisasi belanja, dan status batas anggaran."
-        icon="fa-solid fa-chart-pie"
-        actions={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => refetch()}
-              icon="fa-solid fa-arrows-rotate"
-            >
-              Segarkan
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => setActiveTab('ledger')}
-              icon="fa-solid fa-table-list"
-            >
-              Buka Buku Kas Belanja
-            </Button>
-          </>
-        }
-      />
+    <div className="flex flex-col">
+      {/* Top Control & Period Filter Strip */}
+      <div className="bg-[#F7F8FA] border-b border-[#DFE3E8] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center flex-wrap gap-2">
+          <div className="inline-flex items-center bg-white p-0.5 rounded-[3px] border border-[#C4CBD4] text-xs">
+            {periodOptions.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPeriod(opt.id)}
+                className={clsx(
+                  'px-2.5 py-1 rounded-[2px] font-medium transition-colors',
+                  period === opt.id
+                    ? 'bg-[#1F2937] text-white'
+                    : 'text-[#4B5563] hover:text-[#111827] hover:bg-[#F7F8FA]'
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
 
-      {/* Discrepancy Alert only if Selisih exists */}
+          {startDate && endDate && (
+            <span className="text-[11px] text-[#6B7280] tabular-data hidden sm:inline">
+              {formatDateIndo(startDate)} &ndash; {formatDateIndo(endDate)}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => refetch()}
+            icon="fa-solid fa-arrows-rotate"
+          >
+            Segarkan
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleExportExcel}
+            icon="fa-solid fa-file-excel"
+          >
+            Unduh Excel
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setActiveTab('ledger')}
+            icon="fa-solid fa-table-list"
+          >
+            Buka Buku Kas
+          </Button>
+        </div>
+      </div>
+
+      {/* Discrepancy Alert Banner if Selisih exists */}
       {kpis && kpis.reconciliationStatus !== 'OK - Sama' && (
-        <div className="p-3.5 rounded-lg border bg-[#FFF1F2] border-[#FFE4E6] text-[#BE123C] flex items-center justify-between gap-3 text-xs shadow-none">
-          <div className="flex items-center gap-2.5">
-            <i className="fa-solid fa-triangle-exclamation text-sm shrink-0" />
-            <div>
-              <span className="font-bold">Selisih Rekonsiliasi Terdeteksi: </span>
-              <span className="font-mono tabular-nums">
+        <div className="px-4 py-2.5 border-b border-rose-200 bg-[#FEF2F2] text-[#C92A2A] flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <i className="fa-solid fa-triangle-exclamation text-xs shrink-0" />
+            <span>
+              <strong>Selisih Rekonsiliasi:</strong>{' '}
+              <span className="tabular-data">
                 Total Kas ({formatRupiah(kpis.sumFromLedger)}) &ne; Total Rincian ({formatRupiah(kpis.sumFromCategoryBreakdown)})
               </span>
-            </div>
+            </span>
           </div>
-          <span className="font-mono font-bold px-2 py-0.5 rounded bg-white border border-[#FFE4E6]">
+          <span className="tabular-data font-semibold px-2 py-0.5 rounded-[3px] bg-white border border-rose-200">
             Selisih {formatRupiah(Math.abs(kpis.sumFromLedger - kpis.sumFromCategoryBreakdown))}
           </span>
         </div>
       )}
 
-      {/* 1. Executive Summary: Minimalist KPI Cards */}
-      {kpis && <KpiCards kpis={kpis} onFilterAnomalies={() => setActiveTab('ledger')} />}
+      {/* Main Executive CMS Dashboard Grid */}
+      {kpis && (
+        <div className="bg-[#F4F5F7] p-3 sm:p-4 space-y-3 min-h-[calc(100vh-88px)]">
+          {/* Row 1: Hero Cash Position + 3 Statistical Tiles + Transaction Activity */}
+          <KpiCards
+            kpis={kpis}
+            timeline={timeline}
+            onFilterAnomalies={() => setActiveTab('ledger')}
+          />
 
-      {/* 2. Breakdown Pengeluaran per Kategori */}
-      {kpis && <CategoryBreakdownTable categories={categories} totalExpense={kpis.totalExpense} />}
+          {/* Row 2: Category Distribution Donut & Cash Flow Bar Analytics */}
+          <SpendCharts
+            categories={categories}
+            timeline={timeline}
+            totalExpense={kpis.totalExpense}
+          />
+
+          {/* Row 3: Category Breakdown Table (7 cols) + Top Expenses Panel (5 cols) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+            <div className="lg:col-span-7">
+              <CategoryBreakdownTable categories={categories} totalExpense={kpis.totalExpense} />
+            </div>
+            <div className="lg:col-span-5">
+              <TopExpensesPanel
+                topExpenses={topExpenses}
+                onOpenLedger={() => setActiveTab('ledger')}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

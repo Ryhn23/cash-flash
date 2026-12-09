@@ -7,7 +7,7 @@ test.describe('E2E Stage 4: VIEWER User Workflow (Read-Only Enforcement)', () =>
     await page.getByLabel('Alamat Email').fill('auditor@safir.org');
     await page.getByLabel('Kata Sandi').fill('SafirPassword123!');
     await page.getByRole('button', { name: /Masuk/i }).click();
-    await expect(page.locator('aside')).toContainText('Dewi Auditor');
+    await expect(page.locator('header')).toContainText('Dewi Auditor');
   });
 
   test('VIEWER can view ledger data but mutation buttons are completely hidden', async ({ page }) => {

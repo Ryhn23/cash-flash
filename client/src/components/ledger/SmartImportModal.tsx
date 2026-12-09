@@ -31,11 +31,9 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
   const [scanError, setScanError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Scanned / Extracted Data
   const [receiptPath, setReceiptPath] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
-  // Form Fields
   const [calcMode, setCalcMode] = useState<'FORWARD' | 'REVERSE'>('FORWARD');
   const [txDate, setTxDate] = useState('');
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
@@ -126,7 +124,6 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
       const scanned = res.data.scanned;
       setReceiptPath(res.data.receiptPath);
 
-      // Populate extracted values with safe fallbacks
       setTxDate(scanned.txDate || new Date().toISOString().split('T')[0]);
       setDescription(scanned.description || '');
 
@@ -169,7 +166,6 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
     }
   };
 
-  // Dual-Direction Auto-Calculation
   const handleQuantityChange = (val: number) => {
     const qty = Math.max(0.001, val);
     setQuantity(qty);
@@ -255,23 +251,17 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Pindai Faktur &amp; Nota Otomatis"
+      title="Pindai Faktur &amp; Nota"
       maxWidth={step === 'REVIEW' ? '2xl' : 'lg'}
     >
       {step === 'UPLOAD' ? (
-        <div className="space-y-4">
-          <div className="bg-[#EEF2FF] border border-[#C7D2FE] p-3 rounded text-xs text-[#1E1B4B]">
-            <p className="font-semibold mb-1 flex items-center gap-1.5">
-              <i className="fa-solid fa-receipt text-[#3730A3]" />
-              Ekstraksi Cepat Tanpa AI Cloud
-            </p>
-            <p className="text-slate-600">
-              Unggah foto nota, kuitansi, atau faktur pembelian. Sistem membaca teks secara lokal (OCR) dan mendeteksi tanggal, uraian barang, kuantitas, serta nominal harga secara terstruktur.
-            </p>
-          </div>
+        <div className="space-y-3">
+          <p className="text-xs text-[#4B5563]">
+            Unggah foto nota atau faktur (JPG, PNG, WEBP) untuk ekstraksi teks otomatis secara lokal.
+          </p>
 
           {scanError && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+            <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
               <i className="fa-solid fa-triangle-exclamation" />
               <span>{scanError}</span>
             </div>
@@ -288,8 +278,8 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
               }
             }}
             className={clsx(
-              'border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors',
-              file ? 'border-[#3730A3] bg-indigo-50/30' : 'border-[#CBD5E1] hover:border-[#3730A3] bg-[#F8FAFC]'
+              'border border-dashed rounded-[3px] p-6 text-center cursor-pointer transition-colors',
+              file ? 'border-[#1F2937] bg-[#ECEEF2]/40' : 'border-[#C4CBD4] hover:border-[#1F2937] bg-[#F7F8FA]'
             )}
           >
             <input
@@ -304,57 +294,58 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
               className="hidden"
             />
             {file ? (
-              <div className="space-y-2">
-                <i className="fa-solid fa-file-image text-3xl text-[#3730A3]" />
-                <p className="text-sm font-semibold text-slate-800">{file.name}</p>
-                <p className="text-xs text-slate-500">{(file.size / 1024).toFixed(1)} KB • Klik untuk ganti file</p>
+              <div className="space-y-1.5">
+                <i className="fa-solid fa-file-image text-2xl text-[#1F2937]" />
+                <p className="text-xs font-semibold text-[#111827]">{file.name}</p>
+                <p className="text-[11px] text-[#6B7280] tabular-data">
+                  {(file.size / 1024).toFixed(1)} KB &bull; Klik untuk ganti file
+                </p>
               </div>
             ) : (
-              <div className="space-y-2">
-                <i className="fa-solid fa-cloud-arrow-up text-3xl text-slate-400" />
-                <p className="text-sm font-semibold text-slate-700">Pilih atau seret gambar faktur ke sini</p>
-                <p className="text-xs text-slate-500">Format yang didukung: JPG, PNG, atau WEBP (Maksimal 15 MB)</p>
+              <div className="space-y-1.5">
+                <i className="fa-solid fa-cloud-arrow-up text-2xl text-[#9CA3AF]" />
+                <p className="text-xs font-semibold text-[#111827]">Pilih atau seret gambar faktur ke sini</p>
+                <p className="text-[11px] text-[#6B7280]">JPG, PNG, atau WEBP (Maks. 15 MB)</p>
               </div>
             )}
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={handleClose} disabled={isScanning}>
+          <div className="flex justify-end gap-2 pt-2 border-t border-[#DFE3E8]">
+            <Button type="button" variant="secondary" size="sm" onClick={handleClose} disabled={isScanning}>
               Batal
             </Button>
             <Button
               type="button"
               variant="primary"
+              size="sm"
               onClick={handleStartScan}
               disabled={!file || isScanning}
               isLoading={isScanning}
-              icon="fa-solid fa-wand-magic-sparkles"
+              icon="fa-solid fa-magnifying-glass"
             >
-              {isScanning ? 'Memindai Teks...' : 'Mulai Pindai Faktur'}
+              {isScanning ? 'Memindai...' : 'Mulai Pindai'}
             </Button>
           </div>
         </div>
       ) : (
         /* Review Step */
-        <form onSubmit={handleSaveTransaction} className="space-y-4">
-          <div className="bg-emerald-50 border border-emerald-200 p-2.5 rounded text-xs text-emerald-900 flex items-center justify-between">
+        <form onSubmit={handleSaveTransaction} className="space-y-3">
+          <div className="bg-[#F0FDF4] border border-emerald-200 px-3 py-2 rounded-[3px] text-xs text-[#15803D] flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <i className="fa-solid fa-circle-check text-emerald-600 text-sm" />
-              <span>
-                <strong>Berhasil Dipindai!</strong> Silakan periksa atau sesuaikan data di bawah sebelum disimpan.
-              </span>
+              <i className="fa-solid fa-circle-check text-xs" />
+              <span>Periksa hasil ekstraksi di bawah sebelum menyimpan.</span>
             </div>
             <button
               type="button"
               onClick={() => setStep('UPLOAD')}
-              className="text-xs font-semibold text-emerald-800 underline hover:text-emerald-950"
+              className="text-xs font-semibold underline hover:text-emerald-900"
             >
               Ganti Gambar
             </button>
           </div>
 
           {saveError && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+            <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
               <i className="fa-solid fa-triangle-exclamation" />
               <span>{saveError}</span>
             </div>
@@ -362,25 +353,25 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Left: Receipt Preview */}
-            <div className="border border-[#E2E8F0] rounded p-2 bg-[#F8FAFC] flex flex-col items-center justify-center min-h-[300px] max-h-[460px] overflow-hidden">
-              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2 self-start">
+            <div className="border border-[#DFE3E8] rounded-[3px] p-2 bg-[#F7F8FA] flex flex-col items-center justify-center min-h-[280px] max-h-[440px] overflow-hidden">
+              <span className="text-[10px] font-semibold text-[#6B7280] uppercase tracking-wider mb-2 self-start">
                 Pratinjau Nota
               </span>
               {previewUrl ? (
-                <div className="relative w-full h-full flex items-center justify-center overflow-auto max-h-[400px]">
+                <div className="relative w-full h-full flex items-center justify-center overflow-auto max-h-[380px]">
                   <img
                     src={previewUrl}
                     alt="Lampiran Faktur"
-                    className="max-h-[380px] max-w-full object-contain rounded border border-slate-200"
+                    className="max-h-[360px] max-w-full object-contain rounded-[3px] border border-[#DFE3E8]"
                   />
                 </div>
               ) : (
-                <p className="text-xs text-slate-400">Tidak ada gambar pratinjau</p>
+                <p className="text-xs text-[#6B7280]">Tidak ada gambar pratinjau</p>
               )}
             </div>
 
             {/* Right: Editable Transaction Details */}
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="grid grid-cols-2 gap-2">
                 <Input
                   label="Tanggal Transaksi"
@@ -394,25 +385,23 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                   value={type}
                   onChange={(e) => setType(e.target.value as 'EXPENSE' | 'INCOME')}
                 >
-                  <option value="EXPENSE">Pengeluaran (Kas Keluar)</option>
-                  <option value="INCOME">Pemasukan (Kas Masuk)</option>
+                  <option value="EXPENSE">Pengeluaran</option>
+                  <option value="INCOME">Pemasukan</option>
                 </Select>
               </div>
 
-              <div>
-                <Select
-                  label="Kategori Anggaran"
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                >
-                  <option value="">-- Tanpa Kategori --</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
+              <Select
+                label="Kategori Anggaran"
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+              >
+                <option value="">-- Tanpa Kategori --</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
 
               <Input
                 label="Uraian / Nama Barang"
@@ -424,7 +413,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <Input
-                  label="Jumlah (Kuantitas)"
+                  label="Jumlah (Qty)"
                   type="number"
                   step="any"
                   min="0.01"
@@ -462,40 +451,40 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
               )}
 
               {/* Mode switch & Pricing */}
-              <div className="bg-slate-50 p-2.5 rounded border border-slate-200 space-y-2">
+              <div className="bg-[#F7F8FA] p-2.5 rounded-[3px] border border-[#DFE3E8] space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-700">Perhitungan Harga:</span>
+                  <span className="font-semibold text-[#374151]">Perhitungan:</span>
                   <div className="flex gap-1 text-[11px]">
                     <button
                       type="button"
                       onClick={() => handleModeSwitch('FORWARD')}
                       className={clsx(
-                        'px-2 py-0.5 rounded font-medium transition-colors',
+                        'px-2 py-0.5 rounded-[2px] font-medium transition-colors',
                         calcMode === 'FORWARD'
-                          ? 'bg-[#1E1B4B] text-white'
-                          : 'bg-white text-slate-600 border border-slate-300'
+                          ? 'bg-[#1F2937] text-white'
+                          : 'bg-white text-[#4B5563] border border-[#C4CBD4]'
                       )}
                     >
-                      Kuantitas &times; Satuan
+                      Qty &times; Satuan
                     </button>
                     <button
                       type="button"
                       onClick={() => handleModeSwitch('REVERSE')}
                       className={clsx(
-                        'px-2 py-0.5 rounded font-medium transition-colors',
+                        'px-2 py-0.5 rounded-[2px] font-medium transition-colors',
                         calcMode === 'REVERSE'
-                          ? 'bg-[#1E1B4B] text-white'
-                          : 'bg-white text-slate-600 border border-slate-300'
+                          ? 'bg-[#1F2937] text-white'
+                          : 'bg-white text-[#4B5563] border border-[#C4CBD4]'
                       )}
                     >
-                      Bagi dari Total
+                      Bagi Total
                     </button>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    <label className="block text-[10px] font-semibold text-[#374151] uppercase mb-1">
                       Harga Satuan (Rp)
                     </label>
                     <input
@@ -504,14 +493,14 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                       value={formatRupiah(unitPrice)}
                       onChange={(e) => handleUnitPriceChange(parseRupiahInput(e.target.value))}
                       className={clsx(
-                        'w-full input-base font-mono text-xs',
-                        calcMode === 'REVERSE' && 'bg-slate-100 text-slate-600 cursor-not-allowed'
+                        'w-full input-base tabular-data',
+                        calcMode === 'REVERSE' && 'bg-[#ECEEF2] text-[#4B5563] cursor-not-allowed'
                       )}
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    <label className="block text-[10px] font-semibold text-[#374151] uppercase mb-1">
                       Total Harga (Rp) *
                     </label>
                     <input
@@ -520,8 +509,8 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                       value={formatRupiah(totalPrice)}
                       onChange={(e) => handleTotalPriceChange(parseRupiahInput(e.target.value))}
                       className={clsx(
-                        'w-full input-base font-mono text-xs font-bold text-[#1E1B4B]',
-                        calcMode === 'FORWARD' && 'bg-slate-100 cursor-not-allowed'
+                        'w-full input-base tabular-data font-semibold text-[#111827]',
+                        calcMode === 'FORWARD' && 'bg-[#ECEEF2] cursor-not-allowed'
                       )}
                     />
                   </div>
@@ -529,7 +518,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
               </div>
 
               <Input
-                label="Catatan Verifikasi / No Faktur"
+                label="Catatan / No Faktur"
                 value={verificationNote}
                 onChange={(e) => setVerificationNote(e.target.value)}
                 placeholder="Nomor faktur atau catatan toko"
@@ -537,13 +526,14 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
-            <Button type="button" variant="secondary" onClick={handleClose} disabled={isSaving}>
+          <div className="flex justify-end gap-2 pt-2.5 border-t border-[#DFE3E8]">
+            <Button type="button" variant="secondary" size="sm" onClick={handleClose} disabled={isSaving}>
               Batal
             </Button>
             <Button
               type="submit"
               variant="primary"
+              size="sm"
               isLoading={isSaving}
               icon="fa-solid fa-check"
             >
@@ -555,4 +545,3 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
     </Modal>
   );
 };
-

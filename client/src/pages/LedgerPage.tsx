@@ -9,7 +9,6 @@ import { DuplicateResolutionModal } from '../components/ledger/DuplicateResoluti
 import { ExcelImportModal } from '../components/ledger/ExcelImportModal.js';
 import { ReceiptModal } from '../components/ledger/ReceiptModal.js';
 import { SmartImportModal } from '../components/ledger/SmartImportModal.js';
-import { PageHeader } from '../components/layout/PageHeader.js';
 import { Button } from '../components/ui/Button.js';
 
 export const LedgerPage: React.FC = () => {
@@ -29,7 +28,7 @@ export const LedgerPage: React.FC = () => {
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
 
   // Fetch group transactions
-  const { data: txData, isLoading: isLoadingTx } = useQuery<{ success: boolean; transactions: Transaction[] }>({
+  const { data: txData, isLoading: isLoadingTx, refetch } = useQuery<{ success: boolean; transactions: Transaction[] }>({
     queryKey: ['transactions', activeGroup?.id],
     queryFn: () => (activeGroup ? api.get(`/api/groups/${activeGroup.id}/transactions`) : Promise.resolve({ success: true, transactions: [] })),
     enabled: !!activeGroup,
@@ -54,25 +53,27 @@ export const LedgerPage: React.FC = () => {
 
   if (!activeGroup) {
     return (
-      <div className="py-20 text-center max-w-md mx-auto px-4">
-        <div className="w-12 h-12 rounded bg-slate-100 text-slate-400 mx-auto flex items-center justify-center text-xl mb-3">
-          <i className="fa-solid fa-table-list" />
+      <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex items-center justify-center">
+        <div className="bg-white border border-[#DFE3E8] rounded-[4px] p-6 text-center max-w-sm w-full">
+          <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
+            <i className="fa-solid fa-table-list" />
+          </div>
+          <h3 className="text-sm font-semibold text-[#111827]">Belum Ada Grup Keuangan Aktif</h3>
+          <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">
+            Pilih atau buat grup keuangan terlebih dahulu untuk mencatat transaksi.
+          </p>
+          {user?.systemRole === 'SUPER_ADMIN' && (
+            <Button
+              variant="primary"
+              size="sm"
+              className="mt-4"
+              onClick={() => setActiveTab('admin')}
+              icon="fa-solid fa-shield-halved"
+            >
+              Buka Konsol Admin
+            </Button>
+          )}
         </div>
-        <h3 className="text-base font-bold text-slate-800 font-heading">Belum Ada Grup Keuangan Aktif</h3>
-        <p className="text-xs text-slate-500 mt-1.5 font-sans leading-relaxed">
-          Pilih atau buat grup keuangan terlebih dahulu untuk mulai mencatat transaksi belanja.
-        </p>
-        {user?.systemRole === 'SUPER_ADMIN' && (
-          <Button
-            variant="primary"
-            size="sm"
-            className="mt-4"
-            onClick={() => setActiveTab('admin')}
-            icon="fa-solid fa-shield-halved"
-          >
-            Buka Konsol Admin & Buat Grup
-          </Button>
-        )}
       </div>
     );
   }
@@ -80,10 +81,8 @@ export const LedgerPage: React.FC = () => {
   // Handle Create or Update Transaction
   const handleSubmitTransaction = async (data: any) => {
     if (selectedTx) {
-      // Edit
       await api.patch(`/api/groups/${activeGroup.id}/transactions/${selectedTx.id}`, data);
     } else {
-      // Create
       await api.post(`/api/groups/${activeGroup.id}/transactions`, data);
     }
     queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
@@ -117,23 +116,11 @@ export const LedgerPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Unified Page Header */}
-      <PageHeader
-        title="Buku Kas Belanja"
-        description="Pencatatan mutasi transaksi belanja, lampiran nota faktur, dan status rekonsiliasi kas."
-        icon="fa-solid fa-table-list"
-        badge={
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
-            {transactions.length} Transaksi
-          </span>
-        }
-      />
-
+    <div>
       {isLoadingTx ? (
-        <div className="py-24 text-center text-slate-400">
-          <i className="fa-solid fa-circle-notch fa-spin text-3xl mb-3 text-[#1E1B4B]" />
-          <p className="text-xs font-medium font-sans">Memuat buku kas transaksi...</p>
+        <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex flex-col items-center justify-center text-[#6B7280]">
+          <i className="fa-solid fa-circle-notch fa-spin text-xl mb-2 text-[#1F2937]" />
+          <p className="text-xs font-medium">Memuat buku kas transaksi...</p>
         </div>
       ) : (
         <TransactionTable
@@ -161,6 +148,7 @@ export const LedgerPage: React.FC = () => {
           onExportExcel={handleExportExcel}
           onImportExcel={() => setIsImportOpen(true)}
           onSmartImport={() => setIsSmartImportOpen(true)}
+          onRefresh={() => refetch()}
         />
       )}
 

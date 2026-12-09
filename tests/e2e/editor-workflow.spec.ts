@@ -7,7 +7,7 @@ test.describe('E2E Stage 2: EDITOR User Workflow (Ledger Operations & Dual-Calc)
     await page.getByLabel('Alamat Email').fill('staf@safir.org');
     await page.getByLabel('Kata Sandi').fill('SafirPassword123!');
     await page.getByRole('button', { name: /Masuk/i }).click();
-    await expect(page.locator('aside')).toContainText('Ahmad Staf Pencatat');
+    await expect(page.locator('header')).toContainText('Ahmad Staf Pencatat');
   });
 
   test('EDITOR can create transaction in Forward Mode (Qty * UnitPrice)', async ({ page }) => {

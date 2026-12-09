@@ -26,7 +26,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 }) => {
   const isEditing = !!transaction;
 
-  // Calculation mode: 'FORWARD' (Qty * UnitPrice = Total) vs 'REVERSE' (Total / Qty = UnitPrice)
   const [calcMode, setCalcMode] = useState<'FORWARD' | 'REVERSE'>('FORWARD');
 
   const [txDate, setTxDate] = useState('');
@@ -44,7 +43,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Initialize form state
   useEffect(() => {
     if (transaction) {
       setTxDate(transaction.txDate);
@@ -65,7 +63,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         setIsCustomUnit(true);
       }
     } else {
-      // Default new transaction
       setTxDate(new Date().toISOString().split('T')[0]);
       setType('EXPENSE');
       setDescription('');
@@ -82,7 +79,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     setError(null);
   }, [transaction, isOpen, categories, units]);
 
-  // Dual-Direction Auto-Calculation
   const handleQuantityChange = (val: number) => {
     const qty = Math.max(0.001, val);
     setQuantity(qty);
@@ -174,7 +170,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     >
       <form onSubmit={handleSubmit} className="space-y-3">
         {error && (
-          <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+          <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
             <i className="fa-solid fa-triangle-exclamation" />
             <span>{error}</span>
           </div>
@@ -191,34 +187,34 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           />
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Tipe Transaksi <span className="text-rose-600">*</span>
+            <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+              Tipe Transaksi <span className="text-[#C92A2A]">*</span>
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setType('EXPENSE')}
                 className={clsx(
-                  'h-[38px] px-3 text-xs font-semibold rounded border flex items-center justify-center gap-1.5 transition-colors active:scale-[0.99]',
+                  'h-8 px-3 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1.5 transition-colors',
                   type === 'EXPENSE'
-                    ? 'bg-[#FFF1F2] border-[#FFE4E6] text-[#BE123C] font-bold'
-                    : 'bg-white border-[#E2E8F0] text-slate-600 hover:bg-[#F8FAFC]'
+                    ? 'bg-[#FEF2F2] border-rose-300 text-[#C92A2A] font-semibold'
+                    : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
                 )}
               >
-                <i className="fa-solid fa-arrow-down text-rose-600 text-xs" />
+                <i className="fa-solid fa-arrow-down text-[10px]" />
                 <span>Pengeluaran</span>
               </button>
               <button
                 type="button"
                 onClick={() => setType('INCOME')}
                 className={clsx(
-                  'h-[38px] px-3 text-xs font-semibold rounded border flex items-center justify-center gap-1.5 transition-colors active:scale-[0.99]',
+                  'h-8 px-3 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1.5 transition-colors',
                   type === 'INCOME'
-                    ? 'bg-[#F0FDF4] border-[#DCFCE7] text-[#15803D] font-bold'
-                    : 'bg-white border-[#E2E8F0] text-slate-600 hover:bg-[#F8FAFC]'
+                    ? 'bg-[#F0FDF4] border-emerald-300 text-[#15803D] font-semibold'
+                    : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
                 )}
               >
-                <i className="fa-solid fa-arrow-up text-emerald-600 text-xs" />
+                <i className="fa-solid fa-arrow-up text-[10px]" />
                 <span>Pemasukan</span>
               </button>
             </div>
@@ -235,37 +231,35 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         />
 
         {/* Row 3: Kategori */}
-        <div>
-          <Select
-            label="Kategori Pengeluaran"
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            required
-          >
-            <option value="">-- Pilih Kategori --</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </div>
+        <Select
+          label="Kategori Pengeluaran"
+          value={categoryId}
+          onChange={(e) => setCategoryId(e.target.value)}
+          required
+        >
+          <option value="">-- Pilih Kategori --</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </Select>
 
         {/* Dual-Direction Calculation Mode Selector */}
-        <div className="flex items-center justify-between p-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg">
-          <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5 font-heading">
-            <i className="fa-solid fa-calculator text-[#1E1B4B]" />
+        <div className="flex items-center justify-between p-2 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px]">
+          <span className="text-xs font-semibold text-[#374151] flex items-center gap-1.5">
+            <i className="fa-solid fa-calculator text-[#4B5563]" />
             <span>Metode Perhitungan:</span>
           </span>
-          <div className="flex items-center gap-1 bg-white p-0.5 border border-[#CBD5E1] rounded">
+          <div className="flex items-center gap-1 bg-white p-0.5 border border-[#C4CBD4] rounded-[3px]">
             <button
               type="button"
               onClick={() => handleModeSwitch('FORWARD')}
               className={clsx(
-                'px-2 py-0.5 text-[11px] font-medium rounded transition-colors active:scale-[0.99]',
+                'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
                 calcMode === 'FORWARD'
-                  ? 'bg-[#1E1B4B] text-white'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#1F2937] text-white'
+                  : 'text-[#4B5563] hover:text-[#111827]'
               )}
             >
               Mode A: Qty &times; Satuan
@@ -274,10 +268,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               type="button"
               onClick={() => handleModeSwitch('REVERSE')}
               className={clsx(
-                'px-2 py-0.5 text-[11px] font-medium rounded transition-colors active:scale-[0.99]',
+                'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
                 calcMode === 'REVERSE'
-                  ? 'bg-[#1E1B4B] text-white'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#1F2937] text-white'
+                  : 'text-[#4B5563] hover:text-[#111827]'
               )}
             >
               Mode B: Split dari Total Nota
@@ -286,24 +280,20 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         </div>
 
         {/* Row 4: Jumlah, Satuan, Harga Satuan, Total Harga */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          {/* Jumlah */}
-          <div>
-            <Input
-              label="Jumlah (Qty)"
-              type="number"
-              step="any"
-              min="0.001"
-              value={quantity}
-              onChange={(e) => handleQuantityChange(parseFloat(e.target.value) || 0)}
-              required
-            />
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+          <Input
+            label="Jumlah (Qty)"
+            type="number"
+            step="any"
+            min="0.001"
+            value={quantity}
+            onChange={(e) => handleQuantityChange(parseFloat(e.target.value) || 0)}
+            required
+          />
 
-          {/* Satuan */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Satuan <span className="text-rose-600">*</span>
+            <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+              Satuan <span className="text-[#C92A2A]">*</span>
             </label>
             {!isCustomUnit ? (
               <select
@@ -337,7 +327,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsCustomUnit(false)}
-                  className="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-800"
+                  className="px-2 py-1.5 text-xs text-[#6B7280] hover:text-[#111827]"
                   title="Kembali ke daftar satuan"
                 >
                   <i className="fa-solid fa-rotate-left" />
@@ -346,15 +336,17 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             )}
           </div>
 
-          {/* Harga Satuan */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Harga Satuan (Rp)
-              {calcMode === 'REVERSE' && <span className="text-indigo-600 font-normal"> (Auto)</span>}
+            <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+              Harga Satuan
+              {calcMode === 'REVERSE' && <span className="text-[#6B7280] font-normal"> (Auto)</span>}
             </label>
             <input
               type="text"
-              className={clsx('w-full input-base font-mono', calcMode === 'REVERSE' && 'bg-slate-50 text-slate-700')}
+              className={clsx(
+                'w-full input-base tabular-data',
+                calcMode === 'REVERSE' && 'bg-[#F7F8FA] text-[#4B5563]'
+              )}
               value={calcMode === 'REVERSE' ? unitPrice.toFixed(2) : unitPrice ? unitPrice.toString() : ''}
               onChange={(e) => {
                 if (calcMode === 'FORWARD') {
@@ -366,17 +358,16 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             />
           </div>
 
-          {/* Total Harga */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Total Harga (Rp) <span className="text-rose-600">*</span>
-              {calcMode === 'FORWARD' && <span className="text-indigo-600 font-normal"> (Auto)</span>}
+            <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+              Total Harga <span className="text-[#C92A2A]">*</span>
+              {calcMode === 'FORWARD' && <span className="text-[#6B7280] font-normal"> (Auto)</span>}
             </label>
             <input
               type="text"
               className={clsx(
-                'w-full input-base font-mono font-bold',
-                calcMode === 'FORWARD' ? 'bg-[#EEF2FF] text-[#1E1B4B]' : 'bg-white text-slate-900'
+                'w-full input-base tabular-data font-semibold',
+                calcMode === 'FORWARD' ? 'bg-[#ECEEF2] text-[#111827]' : 'bg-white text-[#111827]'
               )}
               value={totalPrice ? formatRupiah(totalPrice) : ''}
               onChange={(e) => {
@@ -393,12 +384,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
         {/* Row 5: Catatan / Keterangan */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+          <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
             Catatan Tambahan
           </label>
           <textarea
             rows={2}
-            className="w-full input-base"
+            className="w-full p-2 text-xs rounded-[3px] border border-[#C4CBD4] bg-white text-[#111827] focus:outline-none focus:border-[#1F2937]"
             placeholder="Nomor nota, spesifikasi item, atau catatan tambahan..."
             value={verificationNote}
             onChange={(e) => setVerificationNote(e.target.value)}
@@ -406,11 +397,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         </div>
 
         {/* Actions Footer */}
-        <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-3">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={isSubmitting}>
+        <div className="pt-2.5 border-t border-[#DFE3E8] flex items-center justify-end gap-2">
+          <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
             Batal
           </Button>
-          <Button type="submit" variant="primary" isLoading={isSubmitting}>
+          <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting}>
             {isEditing ? 'Perbarui Transaksi' : 'Simpan Transaksi'}
           </Button>
         </div>
@@ -418,4 +409,3 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     </Modal>
   );
 };
-

@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client.js';
 import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { Select } from '../ui/Select.js';
 import { Modal } from '../ui/Modal.js';
-import { PageHeader } from '../layout/PageHeader.js';
 import { formatRupiah, formatDateIndo, parseRupiahInput } from '../../utils/format.js';
+import { formatAuditEntry } from '../../utils/auditFormat.js';
 import type { User, FinancialGroup, AuditLogItem } from '../../types/index.js';
 import { useAppStore } from '../../store/useAppStore.js';
 import clsx from 'clsx';
@@ -15,6 +15,7 @@ export const AdminManagementView: React.FC = () => {
   const queryClient = useQueryClient();
   const { user: currentUser, activeGroup, setActiveGroup, setActiveTab } = useAppStore();
   const [activeAdminTab, setActiveAdminTab] = useState<'users' | 'groups' | 'audit'>('users');
+  const [adminSearch, setAdminSearch] = useState('');
 
   // Create User Modal State
   const [isCreateUserOpen, setIsCreateUserOpen] = useState(false);
@@ -58,26 +59,72 @@ export const AdminManagementView: React.FC = () => {
   const [deleteGroupError, setDeleteGroupError] = useState<string | null>(null);
 
   // Fetch Users
-  const { data: usersData, isLoading: isLoadingUsers } = useQuery<{ success: boolean; users: User[] }>({
+  const { data: usersData, refetch: refetchUsers } = useQuery<{ success: boolean; users: User[] }>({
     queryKey: ['admin-users'],
     queryFn: () => api.get('/api/users'),
   });
   const users = usersData?.users || [];
 
   // Fetch Groups
-  const { data: groupsData, isLoading: isLoadingGroups } = useQuery<{ success: boolean; groups: FinancialGroup[] }>({
+  const { data: groupsData, isLoading: isLoadingGroups, refetch: refetchGroups } = useQuery<{
+    success: boolean;
+    groups: FinancialGroup[];
+  }>({
     queryKey: ['admin-groups'],
     queryFn: () => api.get('/api/groups'),
   });
   const groups = groupsData?.groups || [];
 
   // Fetch System Audit Logs
-  const { data: auditData, isLoading: isLoadingAudit } = useQuery<{ success: boolean; logs: AuditLogItem[] }>({
+  const { data: auditData, refetch: refetchAudit } = useQuery<{ success: boolean; logs: AuditLogItem[] }>({
     queryKey: ['admin-audit'],
     queryFn: () => api.get('/api/audit'),
     enabled: activeAdminTab === 'audit',
   });
   const auditLogs = auditData?.logs || [];
+
+  // System Telemetry Metrics
+  const activeUsersCount = users.filter((u) => u.isActive === 1).length;
+  const superAdminCount = users.filter((u) => u.systemRole === 'SUPER_ADMIN').length;
+  const activeGroupsCount = groups.filter((g) => g.isArchived !== 1).length;
+  const archivedGroupsCount = groups.filter((g) => g.isArchived === 1).length;
+  const totalGlobalTransactions = groups.reduce((sum, g) => sum + (g.transactionCount || 0), 0);
+  const totalGlobalBudget = groups.reduce((sum, g) => sum + (g.budgetLimit || 0), 0);
+
+  const filteredUsers = useMemo(() => {
+    const q = adminSearch.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(
+      (u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+    );
+  }, [users, adminSearch]);
+
+  const filteredGroups = useMemo(() => {
+    const q = adminSearch.trim().toLowerCase();
+    if (!q) return groups;
+    return groups.filter(
+      (g) => g.name.toLowerCase().includes(q) || g.slug.toLowerCase().includes(q)
+    );
+  }, [groups, adminSearch]);
+
+  const filteredAuditLogs = useMemo(() => {
+    const q = adminSearch.trim().toLowerCase();
+    if (!q) return auditLogs;
+    return auditLogs.filter((log) => {
+      const entry = formatAuditEntry(log);
+      return (
+        log.actorName.toLowerCase().includes(q) ||
+        entry.label.toLowerCase().includes(q) ||
+        entry.summary.toLowerCase().includes(q)
+      );
+    });
+  }, [auditLogs, adminSearch]);
+
+  const handleRefreshActive = () => {
+    if (activeAdminTab === 'users') refetchUsers();
+    else if (activeAdminTab === 'groups') refetchGroups();
+    else refetchAudit();
+  };
 
   // Handle Create User
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -260,67 +307,67 @@ export const AdminManagementView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Unified Page Header */}
-      <PageHeader
-        title="Konsol Administrasi"
-        description="Pusat tata kelola pengguna sistem, seluruh grup pembukuan kas, dan pemantauan riwayat log audit global."
-        icon="fa-solid fa-shield-halved"
-        badge={
-          <span className="text-[11px] font-sans px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-[#3730A3] font-semibold">
-            Super Administrator
-          </span>
-        }
-        actions={
-          <div className="flex items-center bg-[#F1F5F9] p-1 rounded-lg border border-[#E2E8F0] text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setActiveAdminTab('users')}
-              className={clsx(
-                'px-3 py-1.5 rounded-md transition-colors active:scale-[0.99] font-sans',
-                activeAdminTab === 'users'
-                  ? 'bg-white text-[#1E1B4B] shadow-sm font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              <i className="fa-solid fa-users mr-1.5" />
-              Pengguna ({users.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveAdminTab('groups')}
-              className={clsx(
-                'px-3 py-1.5 rounded-md transition-colors active:scale-[0.99] font-sans',
-                activeAdminTab === 'groups'
-                  ? 'bg-white text-[#1E1B4B] shadow-sm font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              <i className="fa-solid fa-building-columns mr-1.5" />
-              Grup Keuangan ({groups.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveAdminTab('audit')}
-              className={clsx(
-                'px-3 py-1.5 rounded-md transition-colors active:scale-[0.99] font-sans',
-                activeAdminTab === 'audit'
-                  ? 'bg-white text-[#1E1B4B] shadow-sm font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              <i className="fa-solid fa-clock-rotate-left mr-1.5" />
-              Audit Global
-            </button>
-          </div>
-        }
-      />
+    <div className="flex flex-col">
+      {/* Top Control & Sub-Tab Strip */}
+      <div className="bg-[#F7F8FA] border-b border-[#DFE3E8] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex items-center bg-white p-0.5 rounded-[3px] border border-[#C4CBD4] text-xs overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveAdminTab('users');
+              setAdminSearch('');
+            }}
+            className={clsx(
+              'px-2.5 py-1 rounded-[2px] font-medium transition-colors whitespace-nowrap',
+              activeAdminTab === 'users'
+                ? 'bg-[#1F2937] text-white'
+                : 'text-[#4B5563] hover:text-[#111827] hover:bg-[#F7F8FA]'
+            )}
+          >
+            Pengguna ({users.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveAdminTab('groups');
+              setAdminSearch('');
+            }}
+            className={clsx(
+              'px-2.5 py-1 rounded-[2px] font-medium transition-colors whitespace-nowrap',
+              activeAdminTab === 'groups'
+                ? 'bg-[#1F2937] text-white'
+                : 'text-[#4B5563] hover:text-[#111827] hover:bg-[#F7F8FA]'
+            )}
+          >
+            Grup Keuangan ({groups.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveAdminTab('audit');
+              setAdminSearch('');
+            }}
+            className={clsx(
+              'px-2.5 py-1 rounded-[2px] font-medium transition-colors whitespace-nowrap',
+              activeAdminTab === 'audit'
+                ? 'bg-[#1F2937] text-white'
+                : 'text-[#4B5563] hover:text-[#111827] hover:bg-[#F7F8FA]'
+            )}
+          >
+            Audit Global
+          </button>
+        </div>
 
-      {/* 1. USERS TAB */}
-      {activeAdminTab === 'users' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] no-gradient">
-          <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] mb-4">
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 font-heading">Daftar Pengguna</h3>
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleRefreshActive}
+            icon="fa-solid fa-arrows-rotate"
+          >
+            Segarkan
+          </Button>
+          {activeAdminTab === 'users' && (
             <Button
               variant="primary"
               size="sm"
@@ -329,108 +376,8 @@ export const AdminManagementView: React.FC = () => {
             >
               Tambah Pengguna Baru
             </Button>
-          </div>
-
-          <div className="border border-[#E2E8F0] rounded-lg overflow-hidden bg-white shadow-none">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-[#FAFAFA] border-b border-[#E2E8F0] text-slate-500 font-semibold font-sans tracking-[0.04em] uppercase text-[11px]">
-                <tr className="h-10">
-                  <th className="py-2.5 px-3">Nama Pengguna</th>
-                  <th className="py-2.5 px-3">Email</th>
-                  <th className="py-2.5 px-3">Peran Sistem</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3">Grup Terdaftar</th>
-                  <th className="py-2.5 px-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F1F5F9]">
-                {users.map((u) => (
-                  <tr key={u.id} className="h-11 hover:bg-[#F8FAFC] transition-colors">
-                    <td className="px-3 font-semibold text-slate-900 flex items-center gap-2 h-11">
-                      <div className="w-6 h-6 rounded bg-[#1E1B4B] text-white flex items-center justify-center text-[10px] font-bold">
-                        {u.name.charAt(0).toUpperCase()}
-                      </div>
-                      <span className="font-sans">{u.name}</span>
-                    </td>
-                    <td className="px-3 font-mono text-slate-600 tabular-nums">{u.email}</td>
-                    <td className="px-3 text-xs text-slate-700 font-sans">
-                      {u.systemRole === 'SUPER_ADMIN' ? 'Admin Utama' : 'Pengguna Biasa'}
-                    </td>
-                    <td className="px-3">
-                      <span className="inline-flex items-center gap-1.5 text-xs text-slate-700">
-                        <span className={clsx('w-1.5 h-1.5 rounded-full shrink-0', u.isActive === 1 ? 'bg-emerald-500' : 'bg-slate-300')} />
-                        <span>{u.isActive === 1 ? 'Aktif' : 'Nonaktif'}</span>
-                      </span>
-                    </td>
-                    <td className="px-3">
-                      <div className="flex flex-wrap gap-1">
-                        {u.groups && u.groups.length > 0 ? (
-                          u.groups.map((g) => {
-                            const roleIndo =
-                              g.groupRole === 'GROUP_MANAGER'
-                                ? 'Ketua'
-                                : g.groupRole === 'EDITOR'
-                                ? 'Pencatat'
-                                : 'Pengamat';
-                            return (
-                              <span key={g.groupId} className="text-[10px] bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded font-sans">
-                                {g.groupName} ({roleIndo})
-                              </span>
-                            );
-                          })
-                        ) : (
-                          <span className="text-[11px] text-slate-400 italic font-sans">Belum ada grup</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setEditingUser(u)}
-                          className="px-2 py-1 text-xs text-[#3730A3] hover:bg-[#EEF2FF] rounded border border-[#C7D2FE] font-semibold active:scale-[0.99]"
-                        >
-                          Ubah / Reset
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleUserActive(u)}
-                          className={clsx(
-                            'px-2 py-1 text-xs rounded border font-semibold active:scale-[0.99]',
-                            u.isActive === 1
-                              ? 'text-amber-700 hover:bg-amber-50 border-amber-200'
-                              : 'text-emerald-700 hover:bg-emerald-50 border-emerald-200'
-                          )}
-                        >
-                          {u.isActive === 1 ? 'Nonaktifkan' : 'Aktifkan'}
-                        </button>
-                        {currentUser?.id !== u.id && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDeleteUserError(null);
-                              setDeletingUser(u);
-                            }}
-                            className="px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 rounded border border-rose-200 font-semibold active:scale-[0.99]"
-                          >
-                            Hapus
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* 2. FINANCIAL GROUPS TAB */}
-      {activeAdminTab === 'groups' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] no-gradient">
-          <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] mb-4">
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 font-heading">Grup Keuangan</h3>
+          )}
+          {activeAdminTab === 'groups' && (
             <Button
               variant="primary"
               size="sm"
@@ -439,138 +386,349 @@ export const AdminManagementView: React.FC = () => {
             >
               Buat Grup Baru
             </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Recessed Workspace Canvas */}
+      <div className="bg-[#F4F5F7] p-3 sm:p-4 space-y-3 min-h-[calc(100vh-88px)]">
+        {/* Row 1: 4-Column System Telemetry Tiles */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
+            <span className="label-sm">TOTAL PENGGUNA</span>
+            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
+              {users.length}
+            </div>
+            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
+              {activeUsersCount} aktif &bull; {superAdminCount} admin utama
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {groups.map((g) => (
-              <div key={g.id} className="p-4 border border-[#E2E8F0] rounded-xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:border-[#CBD5E1] transition-colors flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <div className="font-bold text-slate-900 text-sm flex items-center gap-2 font-heading min-w-0">
-                      <div className="w-6 h-6 rounded bg-[#1E1B4B] text-white flex items-center justify-center text-[10px] shrink-0 font-bold">
-                        <i className="fa-solid fa-layer-group" />
-                      </div>
-                      <span className="truncate">{g.name}</span>
-                      {g.isArchived === 1 && (
-                        <span className="text-[10px] bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded font-sans shrink-0 font-semibold">
-                          Diarsipkan
-                        </span>
-                      )}
-                    </div>
-                    <span className="font-mono text-xs font-semibold text-slate-700 tabular-nums shrink-0 ml-2">
-                      Pagu: {formatRupiah(g.budgetLimit)}
-                    </span>
-                  </div>
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
+            <span className="label-sm">TOTAL GRUP</span>
+            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
+              {groups.length}
+            </div>
+            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
+              {activeGroupsCount} aktif &bull; {archivedGroupsCount} diarsipkan
+            </div>
+          </div>
 
-                  <p className="text-xs text-slate-500 mt-2 line-clamp-2 font-sans">
-                    {g.description || 'Tidak ada deskripsi'}
-                  </p>
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
+            <span className="label-sm">TRANSAKSI GLOBAL</span>
+            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
+              {totalGlobalTransactions}
+            </div>
+            <div className="text-[11px] text-[#6B7280] mt-0.5">
+              Akumulasi seluruh buku kas
+            </div>
+          </div>
 
-                  <div className="flex items-center justify-between pt-3 mt-3 border-t border-[#F1F5F9] text-xs text-slate-500">
-                    <div className="flex items-center gap-3 font-sans">
-                      <span>
-                        <i className="fa-solid fa-users text-[10px] mr-1" />
-                        {g.memberCount || 0} Anggota
-                      </span>
-                      <span>
-                        <i className="fa-solid fa-receipt text-[10px] mr-1" />
-                        {g.transactionCount || 0} Transaksi
-                      </span>
-                    </div>
-                    <span className="font-mono text-[11px] text-slate-400">Tautan: {g.slug}</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-1.5 pt-3 mt-3 border-t border-[#E2E8F0]">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenGroupWorkspace(g)}
-                    className="px-2.5 py-1 text-xs text-[#1E1B4B] bg-[#EEF2FF] hover:bg-[#E0E7FF] rounded border border-[#C7D2FE] font-semibold active:scale-[0.99] flex items-center gap-1.5"
-                  >
-                    <i className="fa-solid fa-arrow-up-right-from-square text-[10px]" />
-                    Buka Buku Kas
-                  </button>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEditGroup(g)}
-                      className="px-2 py-1 text-xs text-slate-700 hover:bg-slate-100 rounded border border-[#CBD5E1] font-semibold active:scale-[0.99]"
-                    >
-                      Ubah
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDeleteGroupError(null);
-                        setDeletingGroup(g);
-                      }}
-                      className="px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 rounded border border-rose-200 font-semibold active:scale-[0.99]"
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-
-            {groups.length === 0 && !isLoadingGroups && (
-              <div className="col-span-full py-12 text-center text-slate-400">
-                <i className="fa-solid fa-layer-group text-3xl mb-2 text-slate-300" />
-                <p className="text-xs font-semibold text-slate-600 font-heading">Belum Ada Grup Keuangan</p>
-                <p className="text-xs text-slate-400 mt-0.5 font-sans">Klik "Buat Grup Baru" untuk menambahkan buku kas pertama.</p>
-              </div>
-            )}
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
+            <span className="label-sm">PAGU TERKELOLA</span>
+            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
+              {formatRupiah(totalGlobalBudget)}
+            </div>
+            <div className="text-[11px] text-[#6B7280] mt-0.5">
+              Total pagu semua grup
+            </div>
           </div>
         </div>
-      )}
 
-      {/* 3. AUDIT TAB */}
-      {activeAdminTab === 'audit' && (
-        <div className="bg-white border border-[#E2E8F0] rounded-xl p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] no-gradient">
-          <div className="pb-3 border-b border-[#E2E8F0] mb-4">
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 font-heading">Riwayat Aktivitas Sistem</h3>
+        {/* Row 2: Active Tab White Bordered Panel */}
+        <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+          {/* Panel Header + Inline Filter */}
+          <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+              {activeAdminTab === 'users'
+                ? 'Daftar Pengguna Sistem'
+                : activeAdminTab === 'groups'
+                ? 'Daftar Grup Keuangan'
+                : 'Riwayat Audit Global'}
+            </h2>
+
+            <div className="relative w-full sm:w-64">
+              <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-[#6B7280]">
+                <i className="fa-solid fa-magnifying-glass text-[10px]" />
+              </div>
+              <input
+                type="text"
+                placeholder={
+                  activeAdminTab === 'users'
+                    ? 'Cari nama atau email...'
+                    : activeAdminTab === 'groups'
+                    ? 'Cari nama atau slug grup...'
+                    : 'Cari pelaku atau aktivitas...'
+                }
+                value={adminSearch}
+                onChange={(e) => setAdminSearch(e.target.value)}
+                className="w-full h-7 pl-7 pr-6 rounded-[3px] border border-[#C4CBD4] bg-[#F7F8FA] focus:bg-white text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#1F2937]"
+              />
+              {adminSearch && (
+                <button
+                  type="button"
+                  onClick={() => setAdminSearch('')}
+                  className="absolute inset-y-0 right-0 pr-2 flex items-center text-[#9CA3AF] hover:text-[#111827]"
+                  aria-label="Hapus filter"
+                >
+                  <i className="fa-solid fa-xmark text-[10px]" />
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="border border-[#E2E8F0] rounded-lg overflow-hidden bg-white shadow-none">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-[#FAFAFA] border-b border-[#E2E8F0] text-slate-500 font-semibold font-sans tracking-[0.04em] uppercase text-[11px]">
-                <tr className="h-10">
-                  <th className="py-2.5 px-3">Waktu</th>
-                  <th className="py-2.5 px-3">Aktor</th>
-                  <th className="py-2.5 px-3">Tindakan</th>
-                  <th className="py-2.5 px-3">Entitas</th>
-                  <th className="py-2.5 px-3">IP Address</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F1F5F9]">
-                {auditLogs.map((log) => (
-                  <tr key={log.id} className="h-11 hover:bg-[#F8FAFC] transition-colors">
-                    <td className="px-3 font-mono text-slate-500 whitespace-nowrap tabular-nums">
-                      {formatDateIndo(log.createdAt)} {new Date(log.createdAt).toLocaleTimeString('id-ID')}
-                    </td>
-                    <td className="px-3 font-medium text-slate-900 font-sans">
-                      {log.actorName} <span className="text-slate-400">({log.actorEmail})</span>
-                    </td>
-                    <td className="px-3">
-                      <span className="font-mono text-xs text-slate-800">
-                        {log.action}
-                      </span>
-                    </td>
-                    <td className="px-3 text-slate-600 font-mono text-[11px]">
-                      {log.entityType} ({log.entityId.slice(0, 8)}...)
-                    </td>
-                    <td className="px-3 text-slate-400 font-mono text-[11px] tabular-nums">
-                      {log.ipAddress || '-'}
-                    </td>
+          {/* 1. USERS TAB */}
+          {activeAdminTab === 'users' && (
+            <div className="overflow-x-auto bg-white">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Nama Pengguna</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Email</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Peran Sistem</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Status</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Grup Terdaftar</th>
+                    <th className="px-3 text-right label-sm">Aksi</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+                </thead>
+                <tbody>
+                  {filteredUsers.map((u) => (
+                    <tr key={u.id} className="h-[36px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA] transition-colors">
+                      <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <span className="w-5 h-5 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center text-[10px] font-semibold shrink-0">
+                            {u.name.charAt(0).toUpperCase()}
+                          </span>
+                          <span>{u.name}</span>
+                        </div>
+                      </td>
+                      <td className="px-3 tabular-data text-[#4B5563] whitespace-nowrap">{u.email}</td>
+                      <td className="px-3 text-xs text-[#374151] whitespace-nowrap">
+                        {u.systemRole === 'SUPER_ADMIN' ? 'Admin Utama' : 'Pengguna Biasa'}
+                      </td>
+                      <td className="px-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 text-xs text-[#374151]">
+                          <span
+                            className={clsx(
+                              'w-1.5 h-1.5 rounded-full shrink-0',
+                              u.isActive === 1 ? 'bg-[#15803D]' : 'bg-[#9CA3AF]'
+                            )}
+                          />
+                          <span>{u.isActive === 1 ? 'Aktif' : 'Nonaktif'}</span>
+                        </span>
+                      </td>
+                      <td className="px-3">
+                        <div className="flex flex-wrap gap-1">
+                          {u.groups && u.groups.length > 0 ? (
+                            u.groups.map((g) => {
+                              const roleIndo =
+                                g.groupRole === 'GROUP_MANAGER'
+                                  ? 'Ketua'
+                                  : g.groupRole === 'EDITOR'
+                                  ? 'Pencatat'
+                                  : 'Auditor';
+                              return (
+                                <span
+                                  key={g.groupId}
+                                  className="text-[11px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#374151] px-1.5 py-0.5 rounded-[3px]"
+                                >
+                                  {g.groupName} ({roleIndo})
+                                </span>
+                              );
+                            })
+                          ) : (
+                            <span className="text-[11px] text-[#9CA3AF] italic">Belum ada grup</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setEditingUser(u)}
+                            className="px-2 py-1 text-[11px] text-[#1F2937] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
+                          >
+                            Ubah / Reset
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleUserActive(u)}
+                            className={clsx(
+                              'px-2 py-1 text-[11px] rounded-[3px] border font-medium',
+                              u.isActive === 1
+                                ? 'text-[#B45309] hover:bg-amber-50 border-amber-300'
+                                : 'text-[#15803D] hover:bg-emerald-50 border-emerald-300'
+                            )}
+                          >
+                            {u.isActive === 1 ? 'Nonaktifkan' : 'Aktifkan'}
+                          </button>
+                          {currentUser?.id !== u.id && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteUserError(null);
+                                setDeletingUser(u);
+                              }}
+                              className="px-2 py-1 text-[11px] text-[#C92A2A] hover:bg-rose-50 rounded-[3px] border border-rose-200 font-medium"
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredUsers.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-xs text-[#6B7280]">
+                        Tidak ada pengguna yang cocok.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
 
+          {/* 2. FINANCIAL GROUPS TAB */}
+          {activeAdminTab === 'groups' && (
+            <div className="overflow-x-auto bg-white">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Nama Grup</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Slug</th>
+                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">Pagu Anggaran</th>
+                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">Anggota</th>
+                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">Transaksi</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Status</th>
+                    <th className="px-3 text-right label-sm">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredGroups.map((g) => (
+                    <tr key={g.id} className="h-[36px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA] transition-colors">
+                      <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
+                        {g.name}
+                      </td>
+                      <td className="px-3 tabular-data text-[#6B7280] whitespace-nowrap">{g.slug}</td>
+                      <td className="px-3 text-right tabular-data font-medium text-[#111827] whitespace-nowrap">
+                        {formatRupiah(g.budgetLimit)}
+                      </td>
+                      <td className="px-3 text-right tabular-data text-[#374151]">
+                        {g.memberCount || 0}
+                      </td>
+                      <td className="px-3 text-right tabular-data text-[#374151]">
+                        {g.transactionCount || 0}
+                      </td>
+                      <td className="px-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 text-xs">
+                          <span
+                            className={clsx(
+                              'w-1.5 h-1.5 rounded-full shrink-0',
+                              g.isArchived === 1 ? 'bg-[#D97706]' : 'bg-[#15803D]'
+                            )}
+                          />
+                          <span className={g.isArchived === 1 ? 'text-[#B45309]' : 'text-[#374151]'}>
+                            {g.isArchived === 1 ? 'Diarsipkan' : 'Aktif'}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="px-3 text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenGroupWorkspace(g)}
+                            className="px-2 py-1 text-[11px] text-white bg-[#1F2937] hover:bg-[#111827] rounded-[3px] font-medium inline-flex items-center gap-1"
+                          >
+                            <i className="fa-solid fa-arrow-up-right-from-square text-[9px]" />
+                            <span>Buka</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditGroup(g)}
+                            className="px-2 py-1 text-[11px] text-[#374151] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
+                          >
+                            Ubah
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeleteGroupError(null);
+                              setDeletingGroup(g);
+                            }}
+                            className="px-2 py-1 text-[11px] text-[#C92A2A] hover:bg-rose-50 rounded-[3px] border border-rose-200 font-medium"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredGroups.length === 0 && !isLoadingGroups && (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-[#6B7280] text-xs">
+                        Belum ada grup keuangan yang cocok.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* 3. AUDIT TAB */}
+          {activeAdminTab === 'audit' && (
+            <div className="overflow-x-auto bg-white">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Waktu</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Pelaku</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Aktivitas</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Keterangan</th>
+                    <th className="px-3 label-sm">IP Address</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAuditLogs.map((log) => {
+                    const entry = formatAuditEntry(log);
+                    return (
+                      <tr key={log.id} className="h-[34px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA] transition-colors">
+                        <td className="px-3 tabular-data text-[#6B7280] whitespace-nowrap">
+                          {formatDateIndo(log.createdAt)} {new Date(log.createdAt).toLocaleTimeString('id-ID')}
+                        </td>
+                        <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
+                          {log.actorName}
+                        </td>
+                        <td className="px-3 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111827]">
+                            <span className={clsx('w-1.5 h-1.5 rounded-full shrink-0', entry.dot)} />
+                            <span>{entry.label}</span>
+                          </span>
+                        </td>
+                        <td className="px-3 text-[#374151] text-xs max-w-md truncate" title={entry.summary}>
+                          {entry.summary}
+                        </td>
+                        <td className="px-3 text-[#6B7280] tabular-data text-[11px] whitespace-nowrap">
+                          {log.ipAddress || '-'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {filteredAuditLogs.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-xs text-[#6B7280]">
+                        Belum ada log audit yang cocok.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* Create User Modal */}
       <Modal
@@ -581,7 +739,7 @@ export const AdminManagementView: React.FC = () => {
       >
         <form onSubmit={handleCreateUser} className="space-y-3">
           {userFormError && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+            <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
               <i className="fa-solid fa-triangle-exclamation" />
               <span>{userFormError}</span>
             </div>
@@ -623,7 +781,7 @@ export const AdminManagementView: React.FC = () => {
             <option value="SUPER_ADMIN">Admin Utama (SUPER_ADMIN)</option>
           </Select>
 
-          <div className="pt-2 border-t border-[#E2E8F0] flex justify-end gap-2">
+          <div className="pt-2 border-t border-[#DFE3E8] flex justify-end gap-2">
             <Button type="button" variant="secondary" size="sm" onClick={() => setIsCreateUserOpen(false)}>
               Batal
             </Button>
@@ -644,7 +802,7 @@ export const AdminManagementView: React.FC = () => {
         {editingUser && (
           <form onSubmit={handleSaveEditUser} className="space-y-3">
             {editError && (
-              <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+              <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
                 <i className="fa-solid fa-triangle-exclamation" />
                 <span>{editError}</span>
               </div>
@@ -675,17 +833,15 @@ export const AdminManagementView: React.FC = () => {
               <option value="SUPER_ADMIN">Admin Utama (SUPER_ADMIN)</option>
             </Select>
 
-            <div>
-              <Input
-                label="Reset Kata Sandi (Opsional)"
-                type="password"
-                placeholder="Kosongkan jika tidak diubah"
-                value={resetPassword}
-                onChange={(e) => setResetPassword(e.target.value)}
-              />
-            </div>
+            <Input
+              label="Reset Kata Sandi (Opsional)"
+              type="password"
+              placeholder="Kosongkan jika tidak diubah"
+              value={resetPassword}
+              onChange={(e) => setResetPassword(e.target.value)}
+            />
 
-            <div className="pt-2 border-t border-[#E2E8F0] flex justify-end gap-2">
+            <div className="pt-2 border-t border-[#DFE3E8] flex justify-end gap-2">
               <Button type="button" variant="secondary" size="sm" onClick={() => setEditingUser(null)}>
                 Batal
               </Button>
@@ -706,7 +862,7 @@ export const AdminManagementView: React.FC = () => {
       >
         <form onSubmit={handleCreateGroup} className="space-y-3">
           {groupFormError && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+            <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
               <i className="fa-solid fa-triangle-exclamation" />
               <span>{groupFormError}</span>
             </div>
@@ -714,7 +870,7 @@ export const AdminManagementView: React.FC = () => {
 
           <Input
             label="Nama Grup Keuangan"
-            placeholder="Contoh: Operasional 2026, Divisi Logistik..."
+            placeholder="Contoh: Operasional 2026"
             value={groupName}
             onChange={(e) => handleGroupNameChange(e.target.value)}
             required
@@ -729,12 +885,12 @@ export const AdminManagementView: React.FC = () => {
           />
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1 font-sans">
+            <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
               Deskripsi Singkat (Opsional)
             </label>
             <textarea
               rows={2}
-              className="w-full p-2 text-xs font-sans rounded border border-[#CBD5E1] bg-white text-slate-900 focus:outline-none focus:border-[#3730A3]"
+              className="w-full p-2 text-xs rounded-[3px] border border-[#C4CBD4] bg-white text-[#111827] focus:outline-none focus:border-[#1F2937]"
               placeholder="Keterangan alokasi anggaran..."
               value={groupDesc}
               onChange={(e) => setGroupDesc(e.target.value)}
@@ -742,19 +898,19 @@ export const AdminManagementView: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1 font-sans">
+            <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
               Pagu Anggaran Awal (Rp)
             </label>
             <input
               type="text"
-              className="w-full h-[38px] px-3 rounded border border-[#CBD5E1] bg-white text-xs font-mono font-bold text-slate-900 tabular-nums focus:outline-none focus:border-[#3730A3]"
+              className="w-full input-base tabular-data font-semibold text-[#111827]"
               placeholder="Rp 0"
               value={groupBudget ? formatRupiah(groupBudget) : ''}
               onChange={(e) => setGroupBudget(parseRupiahInput(e.target.value))}
             />
           </div>
 
-          <div className="pt-2 border-t border-[#E2E8F0] flex justify-end gap-2">
+          <div className="pt-2 border-t border-[#DFE3E8] flex justify-end gap-2">
             <Button type="button" variant="secondary" size="sm" onClick={() => setIsCreateGroupOpen(false)}>
               Batal
             </Button>
@@ -773,25 +929,25 @@ export const AdminManagementView: React.FC = () => {
         maxWidth="sm"
       >
         {deletingUser && (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {deleteUserError && (
-              <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+              <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
                 <i className="fa-solid fa-triangle-exclamation" />
                 <span>{deleteUserError}</span>
               </div>
             )}
 
-            <p className="text-xs text-slate-700 leading-relaxed font-sans">
-              Apakah Anda yakin ingin menghapus akun pengguna{' '}
-              <strong className="text-slate-900 font-semibold">{deletingUser.name}</strong> ({deletingUser.email})?
+            <p className="text-xs text-[#374151] leading-relaxed">
+              Apakah Anda yakin ingin menghapus akun{' '}
+              <strong className="text-[#111827] font-semibold">{deletingUser.name}</strong> ({deletingUser.email})?
             </p>
 
-            <div className="p-3 bg-rose-50/70 border border-rose-200 rounded text-[11px] text-rose-900 leading-normal font-sans">
-              <i className="fa-solid fa-triangle-exclamation mr-1.5 text-rose-700" />
-              Tindakan ini permanen. Seluruh sesi login dan keanggotaan grup pengguna ini akan dicabut secara langsung.
+            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-[3px] text-[11px] text-[#C92A2A] leading-normal">
+              <i className="fa-solid fa-triangle-exclamation mr-1.5" />
+              Tindakan ini permanen. Seluruh sesi dan keanggotaan pengguna akan dicabut.
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#DFE3E8]">
               <Button
                 type="button"
                 variant="secondary"
@@ -815,6 +971,7 @@ export const AdminManagementView: React.FC = () => {
           </div>
         )}
       </Modal>
+
       {/* Edit Financial Group Modal */}
       <Modal
         isOpen={!!editingGroup}
@@ -825,7 +982,7 @@ export const AdminManagementView: React.FC = () => {
         {editingGroup && (
           <form onSubmit={handleSaveEditGroup} className="space-y-3">
             {editGroupError && (
-              <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+              <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
                 <i className="fa-solid fa-triangle-exclamation" />
                 <span>{editGroupError}</span>
               </div>
@@ -846,24 +1003,24 @@ export const AdminManagementView: React.FC = () => {
             />
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1 font-sans">
+              <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
                 Deskripsi Singkat
               </label>
               <textarea
                 rows={2}
-                className="w-full p-2 text-xs font-sans rounded border border-[#CBD5E1] bg-white text-slate-900 focus:outline-none focus:border-[#3730A3]"
+                className="w-full p-2 text-xs rounded-[3px] border border-[#C4CBD4] bg-white text-[#111827] focus:outline-none focus:border-[#1F2937]"
                 value={editGroupDesc}
                 onChange={(e) => setEditGroupDesc(e.target.value)}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1 font-sans">
+              <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
                 Pagu Anggaran (Rp)
               </label>
               <input
                 type="text"
-                className="w-full h-[38px] px-3 rounded border border-[#CBD5E1] bg-white text-xs font-mono font-bold text-slate-900 tabular-nums focus:outline-none focus:border-[#3730A3]"
+                className="w-full input-base tabular-data font-semibold text-[#111827]"
                 value={editGroupBudget ? formatRupiah(editGroupBudget) : ''}
                 onChange={(e) => setEditGroupBudget(parseRupiahInput(e.target.value))}
               />
@@ -878,7 +1035,7 @@ export const AdminManagementView: React.FC = () => {
               <option value="1">Diarsipkan (Tutup Buku)</option>
             </Select>
 
-            <div className="pt-2 border-t border-[#E2E8F0] flex justify-end gap-2">
+            <div className="pt-2 border-t border-[#DFE3E8] flex justify-end gap-2">
               <Button
                 type="button"
                 variant="secondary"
@@ -904,30 +1061,30 @@ export const AdminManagementView: React.FC = () => {
         maxWidth="sm"
       >
         {deletingGroup && (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {deleteGroupError && (
-              <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded text-xs flex items-center gap-2">
+              <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
                 <i className="fa-solid fa-triangle-exclamation" />
                 <span>{deleteGroupError}</span>
               </div>
             )}
 
-            <p className="text-xs text-slate-700 leading-relaxed font-sans">
+            <p className="text-xs text-[#374151] leading-relaxed">
               Apakah Anda yakin ingin menghapus grup keuangan{' '}
-              <strong className="text-slate-900 font-semibold">{deletingGroup.name}</strong> (slug: {deletingGroup.slug})?
+              <strong className="text-[#111827] font-semibold">{deletingGroup.name}</strong> (slug: {deletingGroup.slug})?
             </p>
 
-            <div className="p-3 bg-rose-50/70 border border-rose-200 rounded text-[11px] text-rose-900 leading-normal font-sans space-y-1.5">
-              <div className="font-semibold flex items-center gap-1.5 text-rose-800">
+            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-[3px] text-[11px] text-[#C92A2A] leading-normal space-y-1">
+              <div className="font-semibold flex items-center gap-1.5">
                 <i className="fa-solid fa-triangle-exclamation" />
-                Peringatan: Tindakan ini permanen & tidak dapat dibatalkan!
+                Peringatan: Tindakan ini permanen!
               </div>
               <p>
-                Menghapus grup ini akan menghapus seluruh <strong>{deletingGroup.transactionCount || 0} transaksi</strong> buku kas, seluruh kategori belanja, file bukti nota, serta keanggotaan pengguna di grup ini.
+                Menghapus grup ini akan menghapus seluruh <strong>{deletingGroup.transactionCount || 0} transaksi</strong>, kategori, lampiran nota, dan keanggotaan grup.
               </p>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#DFE3E8]">
               <Button
                 type="button"
                 variant="secondary"

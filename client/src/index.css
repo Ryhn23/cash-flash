@@ -1,29 +1,36 @@
 @import "@fortawesome/fontawesome-free/css/all.min.css";
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-heading: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+}
+
 @layer base {
   :root {
-    --surface: #F8FAFC;
-    --surface-container-lowest: #FFFFFF;
-    --surface-container-low: #F1F5F9;
-    --surface-container: #E2E8F0;
-    --on-surface: #0F172A;
-    --on-surface-variant: #475569;
-    --primary: #1E1B4B;
-    --primary-hover: #312E81;
-    --primary-interactive: #3730A3;
-    --border: #E2E8F0;
-    --border-subtle: #F1F5F9;
-    --border-floating: #CBD5E1;
-    --positive: #0D9488;
-    --negative: #E11D48;
-    --warning: #92400E;
+    --surface: #FFFFFF;
+    --surface-subtle: #F7F8FA;
+    --surface-header: #F3F4F6;
+    --surface-active: #ECEEF2;
+    --on-surface: #111827;
+    --on-surface-secondary: #374151;
+    --on-surface-muted: #6B7280;
+    --primary: #1F2937;
+    --primary-hover: #111827;
+    --border: #DFE3E8;
+    --border-row: #ECEFF2;
+    --border-control: #C4CBD4;
+    --positive: #15803D;
+    --negative: #C92A2A;
+    --warning: #B45309;
   }
 
   body {
-    background-color: #F8FAFC;
-    color: #0F172A;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #FFFFFF;
+    color: #111827;
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+    font-size: 13px;
     margin: 0;
     padding: 0;
     min-height: 100vh;
@@ -32,37 +39,36 @@
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Geist', 'Inter', system-ui, sans-serif;
-    letter-spacing: -0.02em;
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.015em;
   }
 }
 
-/* Tabular Numerics for all financial data */
+/* Tabular Numerics for all financial data using unified IBM Plex Sans */
 .tabular-data,
 .font-mono,
 [data-numeric="true"] {
-  font-family: 'Geist Mono', monospace;
+  font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  font-feature-settings: "tnum" 1;
 }
 
 /* Metric Micro-Labels */
 .label-sm {
-  font-family: 'Geist', sans-serif;
+  font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
   font-size: 11px;
   font-weight: 600;
   line-height: 14px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #64748B;
+  color: #4B5563;
 }
 
 .label-md {
-  font-family: 'Geist', sans-serif;
-  font-size: 13px;
+  font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  font-size: 12px;
   font-weight: 500;
   line-height: 18px;
-  letter-spacing: -0.005em;
 }
 
 /* Strict Zero Gradients Enforcement */
@@ -70,57 +76,57 @@
   background-image: none !important;
 }
 
-/* Floating Surface Elevation (Level 1 Precision) */
+/* Floating Surface Elevation */
 .floating-overlay {
   background: #FFFFFF;
-  border: 1px solid #CBD5E1;
-  box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.06), 0 2px 4px -1px rgba(15, 23, 42, 0.04);
+  border: 1px solid #C4CBD4;
+  box-shadow: 0 4px 12px -2px rgba(17, 24, 39, 0.08), 0 2px 4px -1px rgba(17, 24, 39, 0.04);
 }
 
-/* Input Fields (38px, Inter body-md, 4px radius) */
+/* Input Fields (32px compact enterprise height, 3px radius) */
 @layer components {
   .input-base {
-    border: 1px solid #E2E8F0;
+    border: 1px solid #C4CBD4;
     background-color: #FFFFFF;
-    color: #0F172A;
-    border-radius: 0.25rem; /* 4px */
-    height: 38px;
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-    font-size: 0.875rem;
+    color: #111827;
+    border-radius: 3px;
+    height: 32px;
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+    font-size: 12px;
     line-height: 1.25rem;
-    font-family: 'Inter', sans-serif;
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
     transition: border-color 0.12s ease, box-shadow 0.12s ease;
   }
 
   .input-base:focus {
     outline: none;
-    border-color: #3730A3;
-    box-shadow: 0 0 0 2px rgba(55, 48, 163, 0.12);
+    border-color: #1F2937;
+    box-shadow: 0 0 0 2px rgba(31, 41, 55, 0.12);
   }
 
   .input-base:disabled {
-    background-color: #F8FAFC;
-    color: #94A3B8;
+    background-color: #F7F8FA;
+    color: #6B7280;
     cursor: not-allowed;
   }
 }
 
-/* Custom scrollbars */
+/* Minimal neutral scrollbars */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #F8FAFC;
+  background: #F7F8FA;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+  background: #D1D5DB;
   border-radius: 2px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94A3B8;
+  background: #9CA3AF;
 }

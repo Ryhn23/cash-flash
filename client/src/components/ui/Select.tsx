@@ -15,9 +15,12 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={selectId} className="block text-xs font-semibold text-slate-700 mb-1.5">
+          <label
+            htmlFor={selectId}
+            className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1"
+          >
             {label}
-            {props.required && <span className="text-rose-600 ml-0.5">*</span>}
+            {props.required && <span className="text-[#C92A2A] ml-0.5">*</span>}
           </label>
         )}
         <div className="relative">
@@ -25,8 +28,8 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             id={selectId}
             ref={ref}
             className={clsx(
-              'w-full input-base pr-8 appearance-none bg-no-repeat',
-              error && 'border-rose-400 focus:border-rose-600 focus:ring-rose-200',
+              'w-full input-base pr-7 appearance-none bg-no-repeat',
+              error && 'border-[#C92A2A] focus:border-[#C92A2A] focus:ring-[#C92A2A]/12',
               className
             )}
             {...props}
@@ -39,17 +42,17 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
                 ))
               : children}
           </select>
-          <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
-            <i className="fa-solid fa-chevron-down text-xs" />
+          <div className="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none text-[#6B7280]">
+            <i className="fa-solid fa-chevron-down text-[10px]" />
           </div>
         </div>
         {error ? (
-          <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
+          <p className="text-[11px] text-[#C92A2A] mt-1 flex items-center gap-1">
             <i className="fa-solid fa-circle-exclamation text-[10px]" />
             <span>{error}</span>
           </p>
         ) : helperText ? (
-          <p className="text-xs text-slate-500 mt-1">{helperText}</p>
+          <p className="text-[11px] text-[#6B7280] mt-1">{helperText}</p>
         ) : null}
       </div>
     );

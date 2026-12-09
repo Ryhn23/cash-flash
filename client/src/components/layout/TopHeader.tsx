@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAppStore } from '../../store/useAppStore.js';
+import { WorkspaceSwitcher } from './WorkspaceSwitcher.js';
 import { Button } from '../ui/Button.js';
 import clsx from 'clsx';
 
@@ -13,90 +14,84 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onOpenMobileSidebar,
 }) => {
   const {
-    activeGroup,
+    user,
     activeTab,
     toggleActivityDrawer,
-    isImmersiveMode,
-    toggleImmersiveMode,
     isSidebarVisible,
     toggleSidebar,
   } = useAppStore();
 
-  const getTabTitle = () => {
+  const getTabHeading = () => {
     switch (activeTab) {
       case 'dashboard':
-        return 'Ringkasan';
+        return 'Ringkasan Keuangan';
       case 'ledger':
         return 'Buku Kas Belanja';
       case 'settings':
         return 'Pengaturan Grup';
       case 'admin':
-        return 'Konsol Admin';
+        return 'Konsol Administrasi';
       default:
-        return 'Dashboard';
+        return 'Ringkasan Keuangan';
     }
   };
 
   return (
-    <header className="sticky top-0 z-20 h-14 bg-white border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 flex items-center justify-between no-gradient">
-      {/* Left: Sidebar toggle (Mobile & Desktop) & Active Title */}
-      <div className="flex items-center gap-3">
-        {/* Mobile sidebar button */}
+    <header className="sticky top-0 z-20 h-11 bg-white border-b border-[#DFE3E8] px-3 sm:px-4 flex items-center justify-between gap-2 no-gradient">
+      {/* Left: Sidebar toggle & Enterprise Breadcrumb */}
+      <div className="flex items-center gap-1.5 min-w-0">
+        {/* Mobile sidebar trigger */}
         <button
           type="button"
           onClick={onOpenMobileSidebar}
-          className="md:hidden p-2 text-slate-600 hover:text-slate-900 rounded hover:bg-slate-100 transition-colors"
+          className="md:hidden w-7 h-7 rounded-[3px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center transition-colors shrink-0"
           aria-label="Buka Menu Navigasi"
           title="Buka Navigasi"
         >
-          <i className="fa-solid fa-bars text-sm" />
+          <i className="fa-solid fa-bars text-xs" />
         </button>
 
-        {/* Desktop sidebar toggle button */}
+        {/* Desktop sidebar toggle */}
         <button
           type="button"
           onClick={toggleSidebar}
-          className="hidden md:flex p-2 text-slate-600 hover:text-slate-900 rounded hover:bg-slate-100 transition-colors items-center justify-center"
+          className="hidden md:flex w-7 h-7 rounded-[3px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] items-center justify-center transition-colors shrink-0"
           aria-label={isSidebarVisible ? 'Sembunyikan Sidebar' : 'Tampilkan Sidebar'}
           title={isSidebarVisible ? 'Sembunyikan Sidebar' : 'Tampilkan Sidebar'}
         >
-          <i className={clsx('text-sm', isSidebarVisible ? 'fa-solid fa-bars-staggered' : 'fa-solid fa-bars')} />
+          <i className={clsx('text-xs', isSidebarVisible ? 'fa-solid fa-bars-staggered' : 'fa-solid fa-bars')} />
         </button>
 
-        <div className="flex items-center gap-2">
-          <h1 className="text-sm sm:text-base font-semibold text-slate-900 tracking-tight font-heading">
-            {getTabTitle()}
+        {/* Breadcrumb */}
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="hidden sm:inline text-xs font-semibold text-[#6B7280] tracking-tight">
+            Next-Cash
+          </span>
+          <i className="hidden sm:inline fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
+          <WorkspaceSwitcher />
+          <i className="fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
+          <h1 className="text-[13px] font-semibold text-[#111827] tracking-tight truncate">
+            {getTabHeading()}
           </h1>
-          {activeGroup && (
-            <>
-              <span className="text-slate-300 text-xs select-none">/</span>
-              <span className="text-xs font-normal text-slate-500 truncate max-w-[140px] sm:max-w-none">
-                {activeGroup.name}
-              </span>
-            </>
-          )}
         </div>
       </div>
 
-      {/* Right: Immersive Mode & Activity Feed actions */}
-      <div className="flex items-center gap-2">
-        {/* Immersive / Full Screen Layout Toggle */}
-        <Button
-          variant={isImmersiveMode ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={toggleImmersiveMode}
-          title={isImmersiveMode ? 'Keluar dari Mode Imersif' : 'Mode Imersif (Perluas Tampilan)'}
-          aria-label="Mode Imersif"
-          icon={isImmersiveMode ? 'fa-solid fa-compress' : 'fa-solid fa-expand'}
-        >
-          <span className="hidden sm:inline">
-            {isImmersiveMode ? 'Tampilan Normal' : 'Layar Penuh'}
-          </span>
-        </Button>
+      {/* Right: User Identity & Activity */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {user && (
+          <>
+            <div className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 text-xs text-[#374151]">
+              <span className="w-5 h-5 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center text-[10px] font-semibold shrink-0">
+                {user.name.charAt(0).toUpperCase()}
+              </span>
+              <span className="font-medium truncate max-w-[140px]">{user.name}</span>
+            </div>
+            <div className="hidden sm:block h-4 w-px bg-[#DFE3E8]" />
+          </>
+        )}
 
-        {/* Activity Feed Button */}
         <Button
-          variant="secondary"
+          variant="ghost"
           size="sm"
           onClick={toggleActivityDrawer}
           title="Riwayat Aktivitas"

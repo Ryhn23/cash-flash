@@ -8,7 +8,6 @@ interface AppState {
   activeGroupRole: GroupRole;
   activeTab: 'dashboard' | 'ledger' | 'settings' | 'admin';
   isActivityDrawerOpen: boolean;
-  isImmersiveMode: boolean;
   isSidebarVisible: boolean;
   
   setUser: (user: User | null) => void;
@@ -17,7 +16,6 @@ interface AppState {
   setActiveTab: (tab: 'dashboard' | 'ledger' | 'settings' | 'admin') => void;
   toggleActivityDrawer: () => void;
   setActivityDrawerOpen: (open: boolean) => void;
-  toggleImmersiveMode: () => void;
   toggleSidebar: () => void;
   setSidebarVisible: (visible: boolean) => void;
   logout: () => void;
@@ -52,7 +50,6 @@ export const useAppStore = create<AppState>((set) => ({
   activeGroupRole: 'VIEWER',
   activeTab: 'dashboard',
   isActivityDrawerOpen: false,
-  isImmersiveMode: getStoredBool('nextcash_immersive', false),
   isSidebarVisible: getStoredBool('nextcash_sidebar', true),
 
   setUser: (user) => set({ user }),
@@ -66,13 +63,6 @@ export const useAppStore = create<AppState>((set) => ({
   toggleActivityDrawer: () =>
     set((state) => ({ isActivityDrawerOpen: !state.isActivityDrawerOpen })),
   setActivityDrawerOpen: (open) => set({ isActivityDrawerOpen: open }),
-  
-  toggleImmersiveMode: () =>
-    set((state) => {
-      const next = !state.isImmersiveMode;
-      setStoredBool('nextcash_immersive', next);
-      return { isImmersiveMode: next };
-    }),
 
   toggleSidebar: () =>
     set((state) => {

@@ -15,55 +15,46 @@ export const Badge: React.FC<BadgeProps> = ({
   variant,
   status,
   children,
-  icon,
   className,
-  size = 'md',
 }) => {
   let computedVariant = variant || 'neutral';
-  let computedIcon = icon;
   let text = children;
 
-  // Auto-map if status prop is provided
   if (status) {
     switch (status) {
       case 'OK':
         computedVariant = 'ok';
-        computedIcon = computedIcon || 'fa-solid fa-check';
         text = text || 'OK';
         break;
       case 'VERIFIED_DUPLICATE_OK':
         computedVariant = 'ok';
-        computedIcon = computedIcon || 'fa-solid fa-shield-check';
-        text = text || 'Terverifikasi (Bukan Dobel)';
+        text = text || 'Verified OK';
         break;
       case 'POTENTIAL_DUPLICATE':
         computedVariant = 'warning';
-        computedIcon = computedIcon || 'fa-solid fa-triangle-exclamation';
         text = text || 'Mungkin Dobel';
         break;
       case 'INCOMPLETE':
         computedVariant = 'error';
-        computedIcon = computedIcon || 'fa-solid fa-circle-exclamation';
-        text = text || 'Data Belum Lengkap';
+        text = text || 'Belum Lengkap';
         break;
     }
   }
 
-  // Clean minimalist status indicator (inline dot + plain text, no heavy pill backgrounds)
   const dotColor = {
-    ok: 'bg-emerald-500',
-    warning: 'bg-amber-500',
-    error: 'bg-rose-500',
-    primary: 'bg-indigo-600',
-    neutral: 'bg-slate-400',
+    ok: 'bg-[#15803D]',
+    warning: 'bg-[#D97706]',
+    error: 'bg-[#C92A2A]',
+    primary: 'bg-[#1F2937]',
+    neutral: 'bg-[#9CA3AF]',
   }[computedVariant];
 
   const textColor = {
-    ok: 'text-slate-700',
-    warning: 'text-amber-800 font-medium',
-    error: 'text-rose-700 font-medium',
-    primary: 'text-indigo-950 font-medium',
-    neutral: 'text-slate-600',
+    ok: 'text-[#374151]',
+    warning: 'text-[#B45309] font-medium',
+    error: 'text-[#C92A2A] font-medium',
+    primary: 'text-[#111827] font-medium',
+    neutral: 'text-[#4B5563]',
   }[computedVariant];
 
   return (
