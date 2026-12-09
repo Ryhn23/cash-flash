@@ -118,7 +118,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
               <div className="relative flex items-center justify-center">
                 <i className={clsx(item.icon, isMobileDrawer ? 'text-xs w-4 text-center' : 'text-[15px]')} />
                 {!isMobileDrawer && item.badge && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[14px] h-[14px] px-1 rounded-full bg-[#B45309] text-white text-[9px] font-semibold leading-[14px] text-center tabular-data">
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[14px] h-[14px] px-1 rounded-full bg-[#1F2937] text-white text-[9px] font-semibold leading-[14px] text-center tabular-data">
                     {item.badge}
                   </span>
                 )}
@@ -127,7 +127,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
                 {isMobileDrawer ? item.title : item.shortLabel}
               </span>
               {isMobileDrawer && item.badge && (
-                <span className="px-1.5 py-0.5 rounded-[3px] bg-amber-100 text-[#B45309] text-[10px] font-semibold tabular-data">
+                <span className="px-1.5 py-0.5 rounded-[3px] bg-[#ECEEF2] text-[#111827] text-[10px] font-semibold tabular-data">
                   {item.badge}
                 </span>
               )}
@@ -163,7 +163,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
           onClick={handleLogout}
           title={t('nav.logoutTitle')}
           className={clsx(
-            'w-full text-[#4B5563] hover:bg-rose-50 hover:text-[#C92A2A] transition-colors',
+            'w-full text-[#4B5563] hover:bg-[#ECEEF2]/70 hover:text-[#111827] transition-colors',
             isMobileDrawer
               ? 'flex items-center gap-2.5 px-3.5 py-2 text-xs'
               : 'flex flex-col items-center justify-center py-2.5 px-1 gap-1'

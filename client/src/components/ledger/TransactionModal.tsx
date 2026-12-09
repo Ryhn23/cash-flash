@@ -216,8 +216,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     >
       <form onSubmit={handleSubmit} className="space-y-3">
         {error && (
-          <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-            <i className="fa-solid fa-triangle-exclamation" />
+          <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+            <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
             <span>{error}</span>
           </div>
         )}
@@ -243,7 +243,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 className={clsx(
                   'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
                   type === 'EXPENSE'
-                    ? 'bg-[#FEF2F2] border-rose-300 text-[#C92A2A] font-semibold'
+                    ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
                     : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
                 )}
               >
@@ -256,7 +256,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 className={clsx(
                   'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
                   type === 'INCOME'
-                    ? 'bg-[#F0FDF4] border-emerald-300 text-[#15803D] font-semibold'
+                    ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
                     : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
                 )}
               >
@@ -270,7 +270,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   className={clsx(
                     'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
                     type === 'TRANSFER'
-                      ? 'bg-[#ECEEF2] border-[#1F2937] text-[#111827] font-semibold'
+                      ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
                       : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
                   )}
                 >

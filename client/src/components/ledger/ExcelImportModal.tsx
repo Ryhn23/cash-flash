@@ -113,8 +113,8 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     >
       <div className="space-y-3">
         {error && (
-          <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-            <i className="fa-solid fa-triangle-exclamation" />
+          <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+            <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
             <span>{error}</span>
           </div>
         )}
@@ -193,21 +193,21 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   {report.totalRows}
                 </div>
               </div>
-              <div className="p-2 bg-[#F0FDF4] border border-emerald-200 rounded-[3px] text-center">
-                <div className="text-[10px] text-[#15803D] font-semibold uppercase">{t('modal.excelValid')}</div>
-                <div className="text-base font-semibold tabular-data text-[#15803D]">
+              <div className="p-2 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px] text-center">
+                <div className="text-[10px] text-[#6B7280] font-semibold uppercase">{t('modal.excelValid')}</div>
+                <div className="text-base font-semibold tabular-data text-[#111827]">
                   {report.validCount}
                 </div>
               </div>
-              <div className="p-2 bg-[#FFFBEB] border border-amber-200 rounded-[3px] text-center">
-                <div className="text-[10px] text-[#B45309] font-semibold uppercase">{t('status.POTENTIAL_DUPLICATE')}</div>
-                <div className="text-base font-semibold tabular-data text-[#B45309]">
+              <div className="p-2 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px] text-center">
+                <div className="text-[10px] text-[#6B7280] font-semibold uppercase">{t('status.POTENTIAL_DUPLICATE')}</div>
+                <div className="text-base font-semibold tabular-data text-[#111827]">
                   {report.duplicateCount}
                 </div>
               </div>
-              <div className="p-2 bg-[#FEF2F2] border border-rose-200 rounded-[3px] text-center">
-                <div className="text-[10px] text-[#C92A2A] font-semibold uppercase">{t('modal.excelIncomplete')}</div>
-                <div className="text-base font-semibold tabular-data text-[#C92A2A]">
+              <div className="p-2 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px] text-center">
+                <div className="text-[10px] text-[#6B7280] font-semibold uppercase">{t('modal.excelIncomplete')}</div>
+                <div className="text-base font-semibold tabular-data text-[#111827]">
                   {report.incompleteCount}
                 </div>
               </div>
@@ -230,11 +230,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   {report.rows.map((row: any) => (
                     <tr
                       key={row.rowNum}
-                      className={clsx(
-                        'h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors',
-                        row.status === 'POTENTIAL_DUPLICATE' && 'bg-[#FFFBEB]/40',
-                        row.status === 'INCOMPLETE' && 'bg-[#FEF2F2]/40'
-                      )}
+                      className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors"
                     >
                       <td className="px-3 text-center tabular-data text-[#6B7280]">
                         {row.rowNum}

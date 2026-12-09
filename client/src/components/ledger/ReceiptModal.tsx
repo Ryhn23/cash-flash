@@ -63,8 +63,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     >
       <div className="space-y-3">
         {error && (
-          <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-            <i className="fa-solid fa-triangle-exclamation" />
+          <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+            <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
             <span>{error}</span>
           </div>
         )}

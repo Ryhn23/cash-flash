@@ -80,24 +80,13 @@ export const ReportsPage: React.FC = () => {
     }
   };
 
-  const renderDeltaBadge = (pct: number | null, invertGood = false) => {
+  const renderDeltaBadge = (pct: number | null) => {
     if (pct === null) {
       return <span className="text-[10px] text-[#6B7280] tabular-data">N/A</span>;
     }
-    const isZero = pct === 0;
     const isUp = pct > 0;
-    const isGood = invertGood ? !isUp : isUp;
     return (
-      <span
-        className={clsx(
-          'inline-flex items-center gap-0.5 text-[10px] font-semibold tabular-data px-1.5 py-0.5 rounded-[2px]',
-          isZero
-            ? 'bg-[#F3F4F6] text-[#6B7280]'
-            : isGood
-            ? 'bg-emerald-50 text-[#15803D]'
-            : 'bg-rose-50 text-[#C92A2A]'
-        )}
-      >
+      <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold tabular-data px-1.5 py-0.5 rounded-[2px] bg-[#F3F4F6] text-[#374151] border border-[#DFE3E8]">
         {isUp ? '+' : ''}
         {pct}% MoM
       </span>
@@ -140,7 +129,7 @@ export const ReportsPage: React.FC = () => {
               'ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] text-[11px] font-semibold border',
               data.isClosed
                 ? 'bg-[#ECEEF2] text-[#111827] border-[#C4CBD4]'
-                : 'bg-white text-[#15803D] border-emerald-200'
+                : 'bg-white text-[#374151] border-[#DFE3E8]'
             )}
           >
             <i className={clsx('text-[10px]', data.isClosed ? 'fa-solid fa-lock' : 'fa-solid fa-lock-open')} />
@@ -198,7 +187,7 @@ export const ReportsPage: React.FC = () => {
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
             <div className="flex items-center justify-between gap-2">
               <span className="label-sm">{t('kpi.totalExpense')}</span>
-              {renderDeltaBadge(data.delta.expensePct, true)}
+              {renderDeltaBadge(data.delta.expensePct)}
             </div>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
               {formatRupiah(data.current.totalExpense)}
@@ -211,9 +200,9 @@ export const ReportsPage: React.FC = () => {
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
             <div className="flex items-center justify-between gap-2">
               <span className="label-sm">{t('ledger.typeIncome')}</span>
-              {renderDeltaBadge(data.delta.incomePct, false)}
+              {renderDeltaBadge(data.delta.incomePct)}
             </div>
-            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#15803D] mt-1">
+            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
               {formatRupiah(data.current.totalIncome)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
@@ -223,12 +212,7 @@ export const ReportsPage: React.FC = () => {
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
             <span className="label-sm">{t('reports.netCashflow')}</span>
-            <div
-              className={clsx(
-                'text-lg sm:text-xl font-semibold tabular-data mt-1',
-                data.current.netCashflow >= 0 ? 'text-[#15803D]' : 'text-[#C92A2A]'
-              )}
-            >
+            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
               {formatRupiah(data.current.netCashflow)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
@@ -285,10 +269,10 @@ export const ReportsPage: React.FC = () => {
                       <td className="px-3 text-right tabular-data text-[#374151]">
                         {formatRupiah(acc.openingBalance)}
                       </td>
-                      <td className="px-3 text-right tabular-data text-[#15803D]">
+                      <td className="px-3 text-right tabular-data text-[#374151]">
                         {formatRupiah(acc.inflow)}
                       </td>
-                      <td className="px-3 text-right tabular-data text-[#C92A2A]">
+                      <td className="px-3 text-right tabular-data text-[#374151]">
                         {formatRupiah(acc.outflow)}
                       </td>
                       <td className="px-3 text-right tabular-data text-[#4B5563]">
@@ -339,12 +323,7 @@ export const ReportsPage: React.FC = () => {
                       <td className="px-3 text-right tabular-data text-[#6B7280]">
                         {formatRupiah(row.prevActual)}
                       </td>
-                      <td
-                        className={clsx(
-                          'px-3 text-right tabular-data font-medium',
-                          row.variance >= 0 ? 'text-[#15803D]' : 'text-[#C92A2A]'
-                        )}
-                      >
+                      <td className="px-3 text-right tabular-data font-medium text-[#111827]">
                         {formatRupiah(row.variance)}
                       </td>
                       <td className="px-3 text-right tabular-data text-[#374151]">
@@ -398,7 +377,7 @@ export const ReportsPage: React.FC = () => {
                     {data.monthlyTrend.map((m) => (
                       <tr key={m.period} className="h-8 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
                         <td className="px-3 font-medium text-[#111827]">{m.period}</td>
-                        <td className="px-3 text-right text-[#15803D]">{formatRupiah(m.income)}</td>
+                        <td className="px-3 text-right text-[#374151]">{formatRupiah(m.income)}</td>
                         <td className="px-3 text-right text-[#111827]">{formatRupiah(m.expense)}</td>
                       </tr>
                     ))}

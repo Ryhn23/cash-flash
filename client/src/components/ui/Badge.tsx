@@ -45,18 +45,18 @@ export const Badge: React.FC<BadgeProps> = ({
 
   const dotColor = {
     ok: 'bg-[#15803D]',
-    warning: 'bg-[#D97706]',
-    error: 'bg-[#C92A2A]',
+    warning: 'bg-[#B45309]',
+    error: 'bg-[#B91C1C]',
     primary: 'bg-[#1F2937]',
     neutral: 'bg-[#9CA3AF]',
   }[computedVariant];
 
   const textColor = {
-    ok: 'text-[#374151]',
-    warning: 'text-[#B45309] font-medium',
-    error: 'text-[#C92A2A] font-medium',
+    ok: 'text-[#4B5563]',
+    warning: 'text-[#111827] font-medium',
+    error: 'text-[#111827] font-medium',
     primary: 'text-[#111827] font-medium',
-    neutral: 'text-[#4B5563]',
+    neutral: 'text-[#6B7280]',
   }[computedVariant];
 
   return (

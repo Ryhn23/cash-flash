@@ -83,16 +83,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
         <div>
           <div className="flex items-center justify-between gap-2">
             <span className="label-sm">{t('kpi.remainingBudget')}</span>
-            <span
-              className={clsx(
-                'inline-flex items-center px-2 py-0.5 rounded-[3px] text-[11px] font-medium tabular-data',
-                isNegativeBalance
-                  ? 'bg-[#FEF2F2] text-[#C92A2A]'
-                  : kpis.remainingPercentage < 20
-                  ? 'bg-[#FFFBEB] text-[#B45309]'
-                  : 'bg-[#F0FDF4] text-[#15803D]'
-              )}
-            >
+            <span className="inline-flex items-center px-2 py-0.5 rounded-[3px] text-[11px] font-medium tabular-data bg-[#F3F4F6] text-[#374151] border border-[#DFE3E8]">
               {t('kpi.remainingPct', { pct: kpis.remainingPercentage })}
             </span>
           </div>
@@ -192,7 +183,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
           className={clsx(
             'flex-1 bg-white border rounded-[4px] px-4 py-3 flex flex-col justify-center transition-colors',
             hasAnomalies
-              ? 'border-amber-300 bg-[#FFFBEB]/40 hover:bg-[#FFFBEB] cursor-pointer'
+              ? 'border-[#DFE3E8] hover:border-[#9CA3AF] cursor-pointer'
               : 'border-[#DFE3E8]'
           )}
         >
@@ -211,7 +202,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
           <div className="mt-1.5 flex items-center justify-between text-xs">
             <span className="text-[#6B7280]">{t('kpi.needsReview')}</span>
             {hasAnomalies ? (
-              <span className="font-semibold text-[#B45309] tabular-data">
+              <span className="font-semibold text-[#111827] tabular-data">
                 {t('kpi.reviewAction', { count: kpis.needsReviewCount })}
               </span>
             ) : (

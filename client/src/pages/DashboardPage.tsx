@@ -166,9 +166,9 @@ export const DashboardPage: React.FC = () => {
 
       {/* Discrepancy Alert Banner if Selisih exists */}
       {kpis && kpis.reconciliationStatus !== 'OK - Sama' && (
-        <div className="px-4 py-2.5 border-b border-rose-200 bg-[#FEF2F2] text-[#C92A2A] flex items-center justify-between gap-3 text-xs">
+        <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-[#F7F8FA] text-[#111827] flex items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2">
-            <i className="fa-solid fa-triangle-exclamation text-xs shrink-0" />
+            <i className="fa-solid fa-triangle-exclamation text-xs text-[#B91C1C] shrink-0" />
             <span>
               <strong>{t('dashboard.balanceDiffLabel')}</strong>{' '}
               <span className="tabular-data">
@@ -176,7 +176,7 @@ export const DashboardPage: React.FC = () => {
               </span>
             </span>
           </div>
-          <span className="tabular-data font-semibold px-2 py-0.5 rounded-[3px] bg-white border border-rose-200">
+          <span className="tabular-data font-semibold px-2 py-0.5 rounded-[3px] bg-white border border-[#C4CBD4]">
             {t('dashboard.diff')} {formatRupiah(Math.abs(kpis.sumFromLedger - kpis.sumFromCategoryBreakdown))}
           </span>
         </div>
@@ -206,7 +206,7 @@ export const DashboardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('ledger')}
-                    className="px-2 py-0.5 rounded-[3px] bg-amber-50 border border-amber-200 text-[#B45309] text-[11px] font-semibold tabular-data hover:bg-amber-100 transition-colors"
+                    className="px-2 py-0.5 rounded-[3px] bg-[#F3F4F6] border border-[#C4CBD4] text-[#111827] text-[11px] font-semibold tabular-data hover:bg-[#ECEEF2] transition-colors"
                   >
                     {t('approval.pendingBanner', { count: kpis.pendingApprovalCount || 0 })}
                   </button>

@@ -55,18 +55,18 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
     >
       <form onSubmit={handleSubmit} className="space-y-3">
         {error && (
-          <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-            <i className="fa-solid fa-triangle-exclamation" />
+          <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+            <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
             <span>{error}</span>
           </div>
         )}
 
-        <div className="p-3 bg-amber-50 border border-amber-200 rounded-[3px] text-xs space-y-2">
-          <div className="font-semibold flex items-center gap-1.5 text-[#B45309]">
-            <i className="fa-solid fa-triangle-exclamation" />
+        <div className="p-3 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px] text-xs space-y-2">
+          <div className="font-semibold flex items-center gap-1.5 text-[#111827]">
+            <i className="fa-solid fa-triangle-exclamation text-[#B45309]" />
             <span>{t('modal.dupWarning')}</span>
           </div>
-          <div className="grid grid-cols-2 gap-2 text-xs text-[#111827] pt-1.5 border-t border-amber-200/70">
+          <div className="grid grid-cols-2 gap-2 text-xs text-[#111827] pt-1.5 border-t border-[#DFE3E8]">
             <div>
               <span className="text-[#6B7280] block text-[10px] uppercase">{t('ledger.colDate')}</span>
               <span className="font-semibold tabular-data">{transaction.txDate}</span>

@@ -263,8 +263,8 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
           </p>
 
           {scanError && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-              <i className="fa-solid fa-triangle-exclamation" />
+            <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+              <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
               <span>{scanError}</span>
             </div>
           )}
@@ -332,23 +332,23 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
       ) : (
         /* Review Step */
         <form onSubmit={handleSaveTransaction} className="space-y-3">
-          <div className="bg-[#F0FDF4] border border-emerald-200 px-3 py-2 rounded-[3px] text-xs text-[#15803D] flex items-center justify-between">
+          <div className="bg-[#F7F8FA] border border-[#DFE3E8] px-3 py-2 rounded-[3px] text-xs text-[#111827] flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <i className="fa-solid fa-circle-check text-xs" />
+              <i className="fa-solid fa-circle-check text-xs text-[#15803D]" />
               <span>{t('modal.smartReviewHint')}</span>
             </div>
             <button
               type="button"
               onClick={() => setStep('UPLOAD')}
-              className="text-xs font-semibold underline hover:text-emerald-900"
+              className="text-xs font-semibold underline hover:text-[#374151]"
             >
               {t('modal.smartChangeImg')}
             </button>
           </div>
 
           {saveError && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-              <i className="fa-solid fa-triangle-exclamation" />
+            <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+              <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
               <span>{saveError}</span>
             </div>
           )}

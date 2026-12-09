@@ -550,12 +550,7 @@ export const AdminManagementView: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleToggleUserActive(u)}
-                            className={clsx(
-                              'px-2 py-1 text-[11px] rounded-[3px] border font-medium',
-                              u.isActive === 1
-                                ? 'text-[#B45309] hover:bg-amber-50 border-amber-300'
-                                : 'text-[#15803D] hover:bg-emerald-50 border-emerald-300'
-                            )}
+                            className="px-2 py-1 text-[11px] text-[#374151] hover:text-[#111827] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
                           >
                             {u.isActive === 1 ? t('admin.deactivate') : t('admin.activate')}
                           </button>
@@ -566,7 +561,7 @@ export const AdminManagementView: React.FC = () => {
                                 setDeleteUserError(null);
                                 setDeletingUser(u);
                               }}
-                              className="px-2 py-1 text-[11px] text-[#C92A2A] hover:bg-rose-50 rounded-[3px] border border-rose-200 font-medium"
+                              className="px-2 py-1 text-[11px] text-[#374151] hover:text-[#111827] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
                             >
                               {t('common.delete')}
                             </button>
@@ -654,7 +649,7 @@ export const AdminManagementView: React.FC = () => {
                               setDeleteGroupError(null);
                               setDeletingGroup(g);
                             }}
-                            className="px-2 py-1 text-[11px] text-[#C92A2A] hover:bg-rose-50 rounded-[3px] border border-rose-200 font-medium"
+                            className="px-2 py-1 text-[11px] text-[#374151] hover:text-[#111827] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
                           >
                             {t('common.delete')}
                           </button>
@@ -737,8 +732,8 @@ export const AdminManagementView: React.FC = () => {
       >
         <form onSubmit={handleCreateUser} className="space-y-3">
           {userFormError && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-              <i className="fa-solid fa-triangle-exclamation" />
+            <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+              <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
               <span>{userFormError}</span>
             </div>
           )}
@@ -800,8 +795,8 @@ export const AdminManagementView: React.FC = () => {
         {editingUser && (
           <form onSubmit={handleSaveEditUser} className="space-y-3">
             {editError && (
-              <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-                <i className="fa-solid fa-triangle-exclamation" />
+              <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+                <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
                 <span>{editError}</span>
               </div>
             )}
@@ -860,8 +855,8 @@ export const AdminManagementView: React.FC = () => {
       >
         <form onSubmit={handleCreateGroup} className="space-y-3">
           {groupFormError && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-              <i className="fa-solid fa-triangle-exclamation" />
+            <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+              <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
               <span>{groupFormError}</span>
             </div>
           )}
@@ -929,8 +924,8 @@ export const AdminManagementView: React.FC = () => {
         {deletingUser && (
           <div className="space-y-3">
             {deleteUserError && (
-              <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-                <i className="fa-solid fa-triangle-exclamation" />
+              <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+                <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
                 <span>{deleteUserError}</span>
               </div>
             )}
@@ -940,8 +935,8 @@ export const AdminManagementView: React.FC = () => {
               <strong className="text-[#111827] font-semibold">{deletingUser.name}</strong> ({deletingUser.email})?
             </p>
 
-            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-[3px] text-[11px] text-[#C92A2A] leading-normal">
-              <i className="fa-solid fa-triangle-exclamation mr-1.5" />
+            <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px] text-[11px] text-[#111827] leading-normal">
+              <i className="fa-solid fa-triangle-exclamation text-[#B91C1C] mr-1.5" />
               Tindakan ini permanen. Seluruh sesi dan keanggotaan pengguna akan dicabut.
             </div>
 
@@ -980,8 +975,8 @@ export const AdminManagementView: React.FC = () => {
         {editingGroup && (
           <form onSubmit={handleSaveEditGroup} className="space-y-3">
             {editGroupError && (
-              <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-                <i className="fa-solid fa-triangle-exclamation" />
+              <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+                <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
                 <span>{editGroupError}</span>
               </div>
             )}
@@ -1061,8 +1056,8 @@ export const AdminManagementView: React.FC = () => {
         {deletingGroup && (
           <div className="space-y-3">
             {deleteGroupError && (
-              <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-                <i className="fa-solid fa-triangle-exclamation" />
+              <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+                <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
                 <span>{deleteGroupError}</span>
               </div>
             )}
@@ -1072,9 +1067,9 @@ export const AdminManagementView: React.FC = () => {
               <strong className="text-[#111827] font-semibold">{deletingGroup.name}</strong> (slug: {deletingGroup.slug})?
             </p>
 
-            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-[3px] text-[11px] text-[#C92A2A] leading-normal space-y-1">
+            <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px] text-[11px] text-[#111827] leading-normal space-y-1">
               <div className="font-semibold flex items-center gap-1.5">
-                <i className="fa-solid fa-triangle-exclamation" />
+                <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
                 Peringatan: Tindakan ini permanen!
               </div>
               <p>

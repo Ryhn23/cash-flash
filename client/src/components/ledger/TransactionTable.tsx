@@ -212,7 +212,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         cell: (info) => {
           const type = info.getValue();
           if (type === 'INCOME') {
-            return <span className="text-xs font-medium text-[#15803D] whitespace-nowrap">{t('ledger.typeInShort')}</span>;
+            return <span className="text-xs font-medium text-[#111827] whitespace-nowrap">{t('ledger.typeInShort')}</span>;
           }
           if (type === 'TRANSFER') {
             return <span className="text-xs font-medium text-[#4B5563] whitespace-nowrap">{t('accounts.typeTransfer')}</span>;
@@ -250,7 +250,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           ) : info.row.original.type === 'TRANSFER' ? (
             <span className="text-xs text-[#6B7280] whitespace-nowrap">-</span>
           ) : (
-            <span className="text-[11px] italic text-[#B45309] whitespace-nowrap">
+            <span className="text-xs text-[#6B7280] whitespace-nowrap">
               {t('ledger.uncategorizedLabel')}
             </span>
           );
@@ -309,8 +309,6 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                 'text-right tabular-data text-xs font-semibold',
                 tx.approvalStatus === 'REJECTED'
                   ? 'line-through text-[#9CA3AF]'
-                  : tx.type === 'INCOME'
-                  ? 'text-[#15803D]'
                   : tx.type === 'TRANSFER'
                   ? 'text-[#4B5563]'
                   : 'text-[#111827]'
@@ -329,14 +327,14 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             <div className="flex items-center gap-1.5 whitespace-nowrap">
               <Badge status={info.getValue()} />
               {tx.approvalStatus === 'PENDING' && (
-                <span className="px-1.5 py-0.5 rounded-[2px] bg-amber-50 border border-amber-200 text-[#B45309] text-[10px] font-semibold">
+                <span className="px-1.5 py-0.5 rounded-[2px] bg-[#F3F4F6] border border-[#DFE3E8] text-[#374151] text-[10px] font-semibold">
                   {t('approval.pending')}
                 </span>
               )}
               {tx.approvalStatus === 'REJECTED' && (
                 <span
                   title={tx.approvalNote || undefined}
-                  className="px-1.5 py-0.5 rounded-[2px] bg-rose-50 border border-rose-200 text-[#C92A2A] text-[10px] font-semibold"
+                  className="px-1.5 py-0.5 rounded-[2px] bg-[#F3F4F6] border border-[#DFE3E8] text-[#6B7280] text-[10px] font-semibold"
                 >
                   {t('approval.rejected')}
                 </span>
@@ -366,7 +364,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               className={clsx(
                 'w-6 h-6 rounded-[3px] flex items-center justify-center transition-colors text-[11px] border',
                 hasReceipt
-                  ? 'bg-emerald-50 text-[#15803D] border-emerald-200 hover:bg-emerald-100'
+                  ? 'bg-[#F3F4F6] text-[#111827] border-[#C4CBD4] hover:bg-[#ECEEF2]'
                   : 'bg-white text-[#9CA3AF] border-[#DFE3E8] hover:text-[#111827] hover:bg-[#F7F8FA]'
               )}
               title={hasReceipt ? t('ledger.viewReceipt') : t('ledger.uploadReceipt')}
@@ -404,7 +402,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                     onClick={() => onApproveTransaction(tx)}
                     aria-label={t('approval.approve')}
                     title={t('approval.approve')}
-                    className="w-6 h-6 rounded-[3px] text-[#15803D] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 flex items-center justify-center transition-colors"
+                    className="w-6 h-6 rounded-[3px] text-[#374151] bg-white hover:bg-[#ECEEF2] hover:text-[#111827] border border-[#C4CBD4] flex items-center justify-center transition-colors"
                   >
                     <i className="fa-solid fa-check text-[10px]" />
                   </button>
@@ -413,7 +411,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                     onClick={() => onRejectTransaction(tx)}
                     aria-label={t('approval.reject')}
                     title={t('approval.reject')}
-                    className="w-6 h-6 rounded-[3px] text-[#C92A2A] bg-rose-50 hover:bg-rose-100 border border-rose-200 flex items-center justify-center transition-colors"
+                    className="w-6 h-6 rounded-[3px] text-[#374151] bg-white hover:bg-[#ECEEF2] hover:text-[#111827] border border-[#C4CBD4] flex items-center justify-center transition-colors"
                   >
                     <i className="fa-solid fa-xmark text-[10px]" />
                   </button>
@@ -426,7 +424,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                   onClick={() => onVerifyDuplicate(tx)}
                   aria-label={t('ledger.notDuplicate')}
                   title={t('ledger.notDuplicateTitle')}
-                  className="h-6 px-2 text-[11px] font-medium text-[#B45309] bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-[3px] transition-colors inline-flex items-center gap-1"
+                  className="h-6 px-2 text-[11px] font-medium text-[#111827] bg-white hover:bg-[#ECEEF2] border border-[#C4CBD4] rounded-[3px] transition-colors inline-flex items-center gap-1"
                 >
                   <i className="fa-solid fa-check text-[10px]" />
                   <span>{t('ledger.notDuplicate')}</span>
@@ -448,7 +446,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                 <button
                   type="button"
                   onClick={() => onDeleteTransaction(tx)}
-                  className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#C92A2A] hover:bg-rose-50 transition-colors flex items-center justify-center"
+                  className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#111827] hover:bg-[#ECEEF2] transition-colors flex items-center justify-center"
                   title={t('ledger.deleteTx')}
                 >
                   <i className="fa-regular fa-trash-can text-[11px]" />
@@ -751,7 +749,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
             <span className="label-sm">{t('ledger.tileTotalIncome')}</span>
-            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#15803D] mt-1">
+            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
               {formatRupiah(telemetry.incomeTotal)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
@@ -769,21 +767,21 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               'bg-white border rounded-[4px] px-4 py-3 transition-colors',
               anomalyCount > 0
                 ? selectedStatus === 'ANOMALIES'
-                  ? 'border-amber-400 bg-[#FFFBEB] cursor-pointer'
-                  : 'border-amber-300 bg-[#FFFBEB]/40 hover:bg-[#FFFBEB] cursor-pointer'
+                  ? 'border-[#1F2937] cursor-pointer'
+                  : 'border-[#DFE3E8] hover:border-[#9CA3AF] cursor-pointer'
                 : 'border-[#DFE3E8]'
             )}
           >
             <span className="label-sm">{t('ledger.tileStatusReceipt')}</span>
             <div className="mt-1 flex items-center gap-1.5 text-base sm:text-lg font-semibold">
               {anomalyCount > 0 ? (
-                <span className="inline-flex items-center gap-1.5 text-[#B45309] tabular-data">
-                  <span className="w-2 h-2 rounded-full bg-[#D97706] shrink-0" />
+                <span className="inline-flex items-center gap-1.5 text-[#111827] tabular-data">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#B45309] shrink-0" />
                   <span>{t('ledger.needsReviewCount', { count: anomalyCount })}</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 text-[#15803D]">
-                  <span className="w-2 h-2 rounded-full bg-[#15803D] shrink-0" />
+                <span className="inline-flex items-center gap-1.5 text-[#111827]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#15803D] shrink-0" />
                   <span>{t('kpi.allGood')}</span>
                 </span>
               )}
@@ -855,17 +853,10 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                   table.getRowModel().rows.length > 0 ? (
                     table.getRowModel().rows.map((row) => {
                       const tx = row.original;
-                      const isDuplicate = tx.dataStatus === 'POTENTIAL_DUPLICATE';
-                      const isIncomplete = tx.dataStatus === 'INCOMPLETE';
-
                       return (
                         <tr
                           key={row.id}
-                          className={clsx(
-                            'h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors',
-                            isDuplicate && 'bg-[#FFFBEB]/40',
-                            isIncomplete && 'bg-[#FEF2F2]/40'
-                          )}
+                          className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors"
                         >
                           {row.getVisibleCells().map((cell) => (
                             <td key={cell.id} className="px-3 py-1 whitespace-nowrap">
@@ -910,7 +901,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                           </td>
                           <td colSpan={columns.length - 9} className="px-2.5 text-xs text-[#6B7280]">
                             {group.totalIncome > 0 && (
-                              <span className="text-[#15803D] tabular-data">
+                              <span className="text-[#374151] tabular-data">
                                 +{formatRupiah(group.totalIncome)}
                               </span>
                             )}
@@ -918,21 +909,13 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                         </tr>
                         {!isCollapsed &&
                           group.rows.map((row) => {
-                            const tx = row.original;
-                            const isDuplicate = tx.dataStatus === 'POTENTIAL_DUPLICATE';
-                            const isIncomplete = tx.dataStatus === 'INCOMPLETE';
-
                             return (
                               <tr
                                 key={row.id}
-                                className={clsx(
-                                  'h-[34px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA] transition-colors',
-                                  isDuplicate && 'bg-[#FFFBEB]/40 border-l-2 border-l-[#B45309]',
-                                  isIncomplete && 'bg-[#FEF2F2]/40 border-l-2 border-l-[#C92A2A]'
-                                )}
+                                className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors"
                               >
                                 {row.getVisibleCells().map((cell) => (
-                                  <td key={cell.id} className="px-2.5 py-1 whitespace-nowrap">
+                                  <td key={cell.id} className="px-3 py-1 whitespace-nowrap">
                                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                                   </td>
                                 ))}

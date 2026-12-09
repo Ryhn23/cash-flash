@@ -404,8 +404,8 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
 
               <div className="p-4">
                 {groupSaveMsg && (
-                  <div className="mb-4 p-2.5 bg-[#F0FDF4] border border-emerald-200 text-[#15803D] rounded-[3px] text-xs flex items-center gap-2">
-                    <i className="fa-solid fa-check" />
+                  <div className="mb-4 p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+                    <i className="fa-solid fa-check text-[#15803D]" />
                     <span>{groupSaveMsg}</span>
                   </div>
                 )}
@@ -640,7 +640,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                             <button
                               type="button"
                               onClick={() => handleDeleteAccount(acc)}
-                              className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#C92A2A] hover:bg-rose-50 inline-flex items-center justify-center"
+                              className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
                               title={t('ledger.deleteTx')}
                             >
                               <i className="fa-regular fa-trash-can text-[11px]" />
@@ -736,8 +736,8 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                               {t('periods.statusClosed')}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-emerald-50 text-[#15803D] text-[10px] font-semibold">
-                              <i className="fa-solid fa-lock-open text-[9px]" />
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-[#F3F4F6] text-[#374151] text-[10px] font-semibold">
+                              <i className="fa-solid fa-lock-open text-[9px] text-[#15803D]" />
                               {t('periods.statusOpen')}
                             </span>
                           )}
@@ -942,7 +942,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                           <button
                             type="button"
                             onClick={() => handleRemoveMember(m.userId, m.name)}
-                            className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#C92A2A] hover:bg-rose-50 inline-flex items-center justify-center transition-colors"
+                            className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center transition-colors"
                             title="Keluarkan dari grup"
                           >
                             <i className="fa-regular fa-trash-can text-[11px]" />
@@ -967,8 +967,8 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
       >
         <form onSubmit={handleAddMember} className="space-y-3">
           {memberError && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 text-[#C92A2A] rounded-[3px] text-xs flex items-center gap-2">
-              <i className="fa-solid fa-triangle-exclamation" />
+            <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+              <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
               <span>{memberError}</span>
             </div>
           )}

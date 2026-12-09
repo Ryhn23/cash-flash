@@ -17,7 +17,7 @@ test.describe('E2E Stage 1: Authentication & Session Gatekeeping', () => {
     await page.getByRole('button', { name: /Masuk/i }).click();
 
     // Verify error banner
-    const errorAlert = page.locator('.bg-rose-50');
+    const errorAlert = page.getByRole('alert');
     await expect(errorAlert).toBeVisible();
     await expect(errorAlert).toContainText('Email atau kata sandi tidak valid');
   });
