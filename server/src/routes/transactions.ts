@@ -8,6 +8,7 @@ import {
   transactions,
   groupCategories,
   cashAccounts,
+  groupDocuments,
   users,
   type FinancialGroup,
 } from '../db/schema.js';
@@ -18,7 +19,8 @@ import { recordAuditLog } from '../services/audit.js';
 import { recalculateGroupAnomalies } from '../services/anomaly.js';
 import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
 import { getDefaultAccountId } from '../services/accounts.js';
-import { saveUploadedReceipt, getReceiptAbsolutePath } from '../services/upload.js';
+import { saveUploadedReceiptWithMeta } from '../services/upload.js';
+import { ensureDocumentForReceiptPath, syncTransactionReceiptPath } from '../services/documents.js';
 import fs from 'node:fs';
 import type { AppEnv } from '../types/env.js';
 
@@ -155,10 +157,25 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
     .orderBy(desc(transactions.txDate), desc(transactions.createdAt))
     .all();
 
+  const docCounts = db
+    .select({
+      transactionId: groupDocuments.transactionId,
+      count: sql<number>`COUNT(*)`,
+    })
+    .from(groupDocuments)
+    .where(eq(groupDocuments.groupId, groupId))
+    .groupBy(groupDocuments.transactionId)
+    .all();
+  const docCountMap = new Map<string, number>();
+  for (const d of docCounts) {
+    if (d.transactionId) docCountMap.set(d.transactionId, Number(d.count));
+  }
+
   const transactionsList = rawList.map((t) => ({
     ...t,
     accountName: t.accountId ? accountNameMap.get(t.accountId) || null : null,
     transferAccountName: t.transferAccountId ? accountNameMap.get(t.transferAccountId) || null : null,
+    attachmentCount: docCountMap.get(t.id) ?? (t.receiptPath ? 1 : 0),
   }));
 
   return c.json({
@@ -278,6 +295,16 @@ transactionsRouter.post(
 
     // Trigger Anomaly Detection Engine (Targeted Delta for this date)
     recalculateGroupAnomalies(groupId, [body.txDate]);
+
+    if (body.receiptPath) {
+      ensureDocumentForReceiptPath({
+        groupId,
+        transactionId: id,
+        receiptPath: body.receiptPath,
+        title: body.description,
+        uploadedBy: actor.id,
+      });
+    }
 
     const inserted = db.select().from(transactions).where(eq(transactions.id, id)).get();
 
@@ -570,19 +597,35 @@ transactionsRouter.post('/:groupId/transactions/:txId/receipt', requireGroupAcce
     return c.json({ success: false, error: 'File nota/lampiran tidak ditemukan' }, 400);
   }
 
+  const rawTitle = typeof body['title'] === 'string' ? stripHtml(body['title']).trim() : '';
+  const originalName = (file as File).name ? stripHtml((file as File).name) : null;
+  const fallbackTitle = originalName ? originalName.replace(/\.[^.]+$/, '') : targetTx.description;
+  const docTitle = (rawTitle || fallbackTitle || targetTx.description || 'Bukti Nota').slice(0, 120);
+
   const fileBuffer = Buffer.from(await (file as File).arrayBuffer());
 
   try {
-    const savedFilename = await saveUploadedReceipt(fileBuffer);
+    const saved = await saveUploadedReceiptWithMeta(fileBuffer);
+    const savedFilename = saved.filename;
+    const docId = uuidv4();
 
-    db.update(transactions)
-      .set({
-        receiptPath: savedFilename,
-        updatedBy: actor.id,
-        updatedAt: new Date().toISOString(),
+    db.insert(groupDocuments)
+      .values({
+        id: docId,
+        groupId,
+        transactionId: txId,
+        title: docTitle,
+        originalFilename: originalName,
+        filePath: savedFilename,
+        mimeType: saved.mime,
+        fileSize: saved.size,
+        uploadedBy: actor.id,
       })
-      .where(and(eq(transactions.id, txId), eq(transactions.groupId, groupId)))
       .run();
+
+    syncTransactionReceiptPath(groupId, txId);
+
+    const createdDoc = db.select().from(groupDocuments).where(eq(groupDocuments.id, docId)).get();
 
     recordAuditLog({
       groupId,
@@ -590,13 +633,14 @@ transactionsRouter.post('/:groupId/transactions/:txId/receipt', requireGroupAcce
       action: 'UPLOAD_RECEIPT',
       entityType: 'TRANSACTION',
       entityId: txId,
-      newValues: { receiptPath: savedFilename },
+      newValues: { receiptPath: savedFilename, title: docTitle },
     });
 
     return c.json({
       success: true,
       receiptPath: savedFilename,
       url: `/uploads/${savedFilename}`,
+      document: createdDoc,
     });
   } catch (err: any) {
     return c.json({ success: false, error: err.message || 'Gagal mengunggah lampiran' }, 400);

@@ -162,6 +162,25 @@ export function initDb() {
 
     CREATE INDEX IF NOT EXISTS audit_logs_group_created_idx ON audit_logs(group_id, created_at);
     CREATE INDEX IF NOT EXISTS audit_logs_actor_idx ON audit_logs(actor_id);
+
+    CREATE TABLE IF NOT EXISTS group_documents (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL REFERENCES financial_groups(id) ON DELETE CASCADE,
+      transaction_id TEXT REFERENCES transactions(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      original_filename TEXT,
+      file_path TEXT NOT NULL UNIQUE,
+      mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+      file_size INTEGER NOT NULL DEFAULT 0,
+      note TEXT,
+      uploaded_by TEXT NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS group_documents_group_idx ON group_documents(group_id);
+    CREATE INDEX IF NOT EXISTS group_documents_tx_idx ON group_documents(transaction_id);
+    CREATE INDEX IF NOT EXISTS group_documents_group_created_idx ON group_documents(group_id, created_at);
   `);
 
   // Idempotent migrations for existing SQLite databases
@@ -277,6 +296,65 @@ export function initDb() {
     }
   });
   runBackfill.immediate();
+
+  // Backfill existing transaction receipt_path entries into group_documents
+  const runDocBackfill = sqlite.transaction(() => {
+    const txsWithReceipts = sqlite
+      .prepare(
+        `SELECT id, group_id, description, receipt_path, created_by
+         FROM transactions
+         WHERE receipt_path IS NOT NULL AND receipt_path != ''
+           AND NOT EXISTS (SELECT 1 FROM group_documents d WHERE d.file_path = transactions.receipt_path)`
+      )
+      .all() as Array<{
+      id: string;
+      group_id: string;
+      description: string;
+      receipt_path: string;
+      created_by: string;
+    }>;
+
+    if (txsWithReceipts.length === 0) return;
+
+    const insertDoc = sqlite.prepare(
+      `INSERT OR IGNORE INTO group_documents (id, group_id, transaction_id, title, original_filename, file_path, mime_type, file_size, uploaded_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    for (const tx of txsWithReceipts) {
+      try {
+        const ext = path.extname(tx.receipt_path).toLowerCase();
+        const mime =
+          ext === '.png'
+            ? 'image/png'
+            : ext === '.webp'
+            ? 'image/webp'
+            : ext === '.pdf'
+            ? 'application/pdf'
+            : 'image/jpeg';
+        const uploadDir = process.env.UPLOAD_DIR ? path.resolve(process.env.UPLOAD_DIR) : path.resolve(process.cwd(), 'uploads');
+        const fullPath = path.join(uploadDir, path.basename(tx.receipt_path));
+        let size = 0;
+        if (fs.existsSync(fullPath)) {
+          size = fs.statSync(fullPath).size;
+        }
+        insertDoc.run(
+          uuidv4(),
+          tx.group_id,
+          tx.id,
+          tx.description || 'Bukti Transaksi',
+          path.basename(tx.receipt_path),
+          tx.receipt_path,
+          mime,
+          size,
+          tx.created_by
+        );
+      } catch {
+        // Ignore concurrent deletion
+      }
+    }
+  });
+  runDocBackfill.immediate();
 }
 
 // Auto initialize on load

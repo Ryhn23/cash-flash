@@ -31,6 +31,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         return t('nav.dashboardTitle');
       case 'ledger':
         return t('nav.ledgerTitle');
+      case 'documents':
+        return t('nav.documentsTitle');
       case 'reports':
         return t('nav.reportsTitle');
       case 'settings':

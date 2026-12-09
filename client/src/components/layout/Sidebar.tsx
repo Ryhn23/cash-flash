@@ -46,6 +46,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
       badge: anomalyCount > 0 ? anomalyCount : undefined,
     },
     {
+      id: 'documents',
+      shortLabel: t('nav.documents'),
+      title: t('nav.documentsTitle'),
+      icon: 'fa-solid fa-folder-open',
+    },
+    {
       id: 'reports',
       shortLabel: t('nav.reports'),
       title: t('nav.reportsTitle'),

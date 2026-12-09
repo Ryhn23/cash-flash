@@ -16,6 +16,9 @@ const DashboardPage = React.lazy(() =>
 const LedgerPage = React.lazy(() =>
   import('./pages/LedgerPage.js').then((m) => ({ default: m.LedgerPage }))
 );
+const DocumentsPage = React.lazy(() =>
+  import('./pages/DocumentsPage.js').then((m) => ({ default: m.DocumentsPage }))
+);
 const ReportsPage = React.lazy(() =>
   import('./pages/ReportsPage.js').then((m) => ({ default: m.ReportsPage }))
 );
@@ -131,6 +134,7 @@ export const App: React.FC = () => {
           <Suspense fallback={<ViewSuspenseFallback />}>
             {activeTab === 'dashboard' && <DashboardPage />}
             {activeTab === 'ledger' && <LedgerPage />}
+            {activeTab === 'documents' && <DocumentsPage />}
             {activeTab === 'reports' && <ReportsPage />}
             {activeTab === 'settings' && (
               activeGroup ? (

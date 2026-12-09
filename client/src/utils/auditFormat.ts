@@ -216,6 +216,12 @@ function getActionMeta(action: string, lang: LocaleLang): { label: string; dot: 
       return { label: isEn ? 'Closed period' : 'Menutup buku periode', dot: 'bg-[#1F2937]' };
     case 'REOPEN_PERIOD':
       return { label: isEn ? 'Reopened period' : 'Membuka kembali periode', dot: 'bg-[#D97706]' };
+    case 'UPLOAD_DOCUMENT':
+      return { label: isEn ? 'Uploaded document' : 'Mengunggah dokumen', dot: 'bg-[#15803D]' };
+    case 'UPDATE_DOCUMENT':
+      return { label: isEn ? 'Updated document' : 'Mengubah dokumen', dot: 'bg-[#1F2937]' };
+    case 'DELETE_DOCUMENT':
+      return { label: isEn ? 'Deleted document' : 'Menghapus dokumen', dot: 'bg-[#C92A2A]' };
     default:
       return { label: action.replace(/_/g, ' ').toLowerCase(), dot: 'bg-[#6B7280]' };
   }
@@ -355,6 +361,18 @@ function buildSummary(
       return isEn
         ? `Reopened accounting period ${oldObj?.period || ''}`
         : `Membuka kembali periode ${oldObj?.period || ''}`;
+    case 'UPLOAD_DOCUMENT':
+      return isEn
+        ? `Uploaded document "${newObj?.title || '-'}"`
+        : `Mengunggah dokumen "${newObj?.title || '-'}"`;
+    case 'UPDATE_DOCUMENT':
+      return isEn
+        ? `Updated document "${newObj?.title || oldObj?.title || '-'}"`
+        : `Memperbarui dokumen "${newObj?.title || oldObj?.title || '-'}"`;
+    case 'DELETE_DOCUMENT':
+      return isEn
+        ? `Deleted document "${oldObj?.title || '-'}"`
+        : `Menghapus dokumen "${oldObj?.title || '-'}"`;
     default:
       return isEn ? 'System activity recorded' : 'Aktivitas sistem tercatat';
   }

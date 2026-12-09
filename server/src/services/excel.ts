@@ -569,3 +569,365 @@ export async function commitImportedRows(
 
   return insertedIds.length;
 }
+
+function styleTableHeaderRow(row: ExcelJS.Row) {
+  row.height = 24;
+  row.eachCell((cell) => {
+    cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF1F2937' },
+    };
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    cell.border = {
+      top: { style: 'thin', color: { argb: 'FFDFE3E8' } },
+      bottom: { style: 'thin', color: { argb: 'FFDFE3E8' } },
+      left: { style: 'thin', color: { argb: 'FFDFE3E8' } },
+      right: { style: 'thin', color: { argb: 'FFDFE3E8' } },
+    };
+  });
+}
+
+function styleDataCell(cell: ExcelJS.Cell) {
+  cell.font = { name: 'Arial', size: 9, color: { argb: 'FF111827' } };
+  cell.border = {
+    top: { style: 'thin', color: { argb: 'FFECEFF2' } },
+    bottom: { style: 'thin', color: { argb: 'FFECEFF2' } },
+    left: { style: 'thin', color: { argb: 'FFECEFF2' } },
+    right: { style: 'thin', color: { argb: 'FFECEFF2' } },
+  };
+}
+
+/**
+ * Generate Excel (.xlsx) export for Group Documents / Receipt Vault
+ */
+export async function generateDocumentsExcelWorkbook(
+  groupName: string,
+  docs: Array<{
+    title: string;
+    mimeType: string;
+    fileSize: number;
+    transactionId: string | null;
+    txDate: string | null;
+    txDescription: string | null;
+    txTotalPrice: number | null;
+    note: string | null;
+    uploaderName: string;
+    createdAt: string;
+  }>
+): Promise<ExcelJS.Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Next-Cash Financial System';
+  workbook.created = new Date();
+
+  const sheet = workbook.addWorksheet('Arsip Dokumen', {
+    views: [{ state: 'frozen', ySplit: 4 }],
+  });
+
+  sheet.mergeCells('A1:K1');
+  const titleCell = sheet.getCell('A1');
+  titleCell.value = `ARSIP DOKUMEN & STRUK - ${groupName.toUpperCase()}`;
+  titleCell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF111827' } };
+  sheet.getRow(1).height = 24;
+
+  sheet.mergeCells('A2:K2');
+  const subCell = sheet.getCell('A2');
+  subCell.value = `Diekspor pada: ${new Date().toLocaleString('id-ID')} | Total: ${docs.length} dokumen`;
+  subCell.font = { name: 'Arial', size: 9, italic: true, color: { argb: 'FF6B7280' } };
+  sheet.getRow(2).height = 18;
+
+  const headers = [
+    'No',
+    'Nama Dokumen',
+    'Tipe File',
+    'Ukuran (KB)',
+    'Status Kaitan',
+    'Tanggal Transaksi',
+    'Uraian Transaksi',
+    'Nominal (Rp)',
+    'Catatan',
+    'Diunggah Oleh',
+    'Waktu Unggah',
+  ];
+  const headerRow = sheet.getRow(4);
+  headerRow.values = headers;
+  styleTableHeaderRow(headerRow);
+
+  docs.forEach((d, idx) => {
+    const row = sheet.getRow(idx + 5);
+    row.values = [
+      idx + 1,
+      sanitizeFormula(d.title),
+      d.mimeType,
+      Number(((d.fileSize || 0) / 1024).toFixed(1)),
+      d.transactionId ? 'Terkait Transaksi' : 'Belum Terkait',
+      d.txDate || '-',
+      d.txDescription ? sanitizeFormula(d.txDescription) : '-',
+      d.txTotalPrice ?? 0,
+      d.note ? sanitizeFormula(d.note) : '',
+      sanitizeFormula(d.uploaderName),
+      d.createdAt,
+    ];
+    row.height = 20;
+    row.eachCell((cell, colNumber) => {
+      styleDataCell(cell);
+      if (colNumber === 1 || colNumber === 6) cell.alignment = { horizontal: 'center' };
+      if (colNumber === 4) {
+        cell.numFmt = '#,##0.0';
+        cell.alignment = { horizontal: 'right' };
+      }
+      if (colNumber === 8) {
+        cell.numFmt = '#,##0';
+        cell.alignment = { horizontal: 'right' };
+      }
+    });
+  });
+
+  sheet.columns = [
+    { width: 6 },
+    { width: 32 },
+    { width: 16 },
+    { width: 13 },
+    { width: 18 },
+    { width: 16 },
+    { width: 32 },
+    { width: 16 },
+    { width: 24 },
+    { width: 20 },
+    { width: 22 },
+  ];
+
+  return workbook.xlsx.writeBuffer();
+}
+
+/**
+ * Generate 4-sheet Monthly Financial Report Excel (.xlsx)
+ */
+export async function generateMonthlyReportExcelWorkbook(
+  report: {
+    period: string;
+    prevPeriod: string;
+    isClosed: boolean;
+    groupName: string;
+    budgetLimit: number;
+    current: {
+      totalExpense: number;
+      totalIncome: number;
+      netCashflow: number;
+      totalTransfer: number;
+      txCount: number;
+    };
+    previous: {
+      totalExpense: number;
+      totalIncome: number;
+      netCashflow: number;
+    };
+    budgetVsActual: Array<{
+      name: string;
+      budgetAllocation: number;
+      actual: number;
+      prevActual: number;
+      variance: number;
+      utilizationPct: number;
+    }>;
+    accountCashflow: Array<{
+      name: string;
+      accountType: string;
+      accountNumber: string | null;
+      openingBalance: number;
+      inflow: number;
+      outflow: number;
+      transferIn: number;
+      transferOut: number;
+      closingBalance: number;
+    }>;
+  },
+  txRows: Array<{
+    txDate: string;
+    type: string;
+    description: string;
+    categoryName: string;
+    accountName: string;
+    quantity: number;
+    unit: string;
+    unitPrice: number;
+    totalPrice: number;
+    attachments: string;
+    verificationNote: string | null;
+  }>
+): Promise<ExcelJS.Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Next-Cash Financial System';
+  workbook.created = new Date();
+
+  // Sheet 1: Ringkasan
+  const s1 = workbook.addWorksheet('Ringkasan');
+  s1.mergeCells('A1:D1');
+  s1.getCell('A1').value = `LAPORAN KEUANGAN BULANAN - ${report.groupName.toUpperCase()}`;
+  s1.getCell('A1').font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF111827' } };
+  s1.getRow(1).height = 24;
+
+  s1.mergeCells('A2:D2');
+  s1.getCell('A2').value = `Periode: ${report.period} (Status: ${report.isClosed ? 'Ditutup Buku' : 'Terbuka'}) | Pembanding: ${report.prevPeriod}`;
+  s1.getCell('A2').font = { name: 'Arial', size: 9, italic: true, color: { argb: 'FF6B7280' } };
+
+  const s1Header = s1.getRow(4);
+  s1Header.values = ['Metrik', `Periode ${report.period}`, `Periode ${report.prevPeriod}`, 'Selisih'];
+  styleTableHeaderRow(s1Header);
+
+  const summaryRows = [
+    ['Total Pengeluaran', report.current.totalExpense, report.previous.totalExpense, report.current.totalExpense - report.previous.totalExpense],
+    ['Total Pemasukan', report.current.totalIncome, report.previous.totalIncome, report.current.totalIncome - report.previous.totalIncome],
+    ['Arus Kas Bersih', report.current.netCashflow, report.previous.netCashflow, report.current.netCashflow - report.previous.netCashflow],
+    ['Transfer Internal', report.current.totalTransfer, 0, report.current.totalTransfer],
+    ['Batas Anggaran Grup', report.budgetLimit, report.budgetLimit, 0],
+  ];
+  summaryRows.forEach((r, idx) => {
+    const row = s1.getRow(idx + 5);
+    row.values = r;
+    row.height = 20;
+    row.eachCell((cell, col) => {
+      styleDataCell(cell);
+      if (col >= 2) {
+        cell.numFmt = '#,##0';
+        cell.alignment = { horizontal: 'right' };
+      }
+    });
+  });
+  s1.columns = [{ width: 28 }, { width: 20 }, { width: 20 }, { width: 20 }];
+
+  // Sheet 2: Saldo Rekening
+  const s2 = workbook.addWorksheet('Saldo Rekening');
+  const s2Header = s2.getRow(1);
+  s2Header.values = ['Rekening', 'Tipe', 'No. Rekening', 'Saldo Awal', 'Masuk', 'Keluar', 'Transfer Bersih', 'Saldo Akhir'];
+  styleTableHeaderRow(s2Header);
+  report.accountCashflow.forEach((a, idx) => {
+    const row = s2.getRow(idx + 2);
+    row.values = [
+      sanitizeFormula(a.name),
+      a.accountType,
+      a.accountNumber ? sanitizeFormula(a.accountNumber) : '-',
+      a.openingBalance,
+      a.inflow,
+      a.outflow,
+      a.transferIn - a.transferOut,
+      a.closingBalance,
+    ];
+    row.height = 20;
+    row.eachCell((cell, col) => {
+      styleDataCell(cell);
+      if (col >= 4) {
+        cell.numFmt = '#,##0';
+        cell.alignment = { horizontal: 'right' };
+      }
+    });
+  });
+  s2.columns = [
+    { width: 26 },
+    { width: 14 },
+    { width: 18 },
+    { width: 18 },
+    { width: 18 },
+    { width: 18 },
+    { width: 18 },
+    { width: 18 },
+  ];
+
+  // Sheet 3: Realisasi vs Anggaran
+  const s3 = workbook.addWorksheet('Realisasi vs Anggaran');
+  const s3Header = s3.getRow(1);
+  s3Header.values = ['Kategori', 'Anggaran (Rp)', 'Realisasi (Rp)', 'Bulan Lalu (Rp)', 'Selisih (Rp)', 'Serapan (%)'];
+  styleTableHeaderRow(s3Header);
+  report.budgetVsActual.forEach((b, idx) => {
+    const row = s3.getRow(idx + 2);
+    row.values = [
+      sanitizeFormula(b.name),
+      b.budgetAllocation,
+      b.actual,
+      b.prevActual,
+      b.variance,
+      b.utilizationPct,
+    ];
+    row.height = 20;
+    row.eachCell((cell, col) => {
+      styleDataCell(cell);
+      if (col >= 2 && col <= 5) {
+        cell.numFmt = '#,##0';
+        cell.alignment = { horizontal: 'right' };
+      }
+      if (col === 6) {
+        cell.numFmt = '0.0';
+        cell.alignment = { horizontal: 'right' };
+      }
+    });
+  });
+  s3.columns = [{ width: 26 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 14 }];
+
+  // Sheet 4: Transaksi
+  const s4 = workbook.addWorksheet('Transaksi', {
+    views: [{ state: 'frozen', ySplit: 1 }],
+  });
+  const s4Header = s4.getRow(1);
+  s4Header.values = [
+    'No',
+    'Tanggal',
+    'Tipe',
+    'Uraian',
+    'Kategori',
+    'Rekening',
+    'Jumlah',
+    'Satuan',
+    'Harga Satuan',
+    'Total Harga',
+    'Dokumen Lampiran',
+    'Catatan',
+  ];
+  styleTableHeaderRow(s4Header);
+  txRows.forEach((t, idx) => {
+    const row = s4.getRow(idx + 2);
+    row.values = [
+      idx + 1,
+      t.txDate,
+      t.type,
+      sanitizeFormula(t.description),
+      sanitizeFormula(t.categoryName),
+      sanitizeFormula(t.accountName),
+      t.quantity,
+      sanitizeFormula(t.unit),
+      t.unitPrice,
+      t.totalPrice,
+      sanitizeFormula(t.attachments || '-'),
+      sanitizeFormula(t.verificationNote || ''),
+    ];
+    row.height = 20;
+    row.eachCell((cell, col) => {
+      styleDataCell(cell);
+      if (col === 1 || col === 2) cell.alignment = { horizontal: 'center' };
+      if (col === 7) {
+        cell.numFmt = '#,##0.##';
+        cell.alignment = { horizontal: 'right' };
+      }
+      if (col === 9 || col === 10) {
+        cell.numFmt = '#,##0';
+        cell.alignment = { horizontal: 'right' };
+      }
+    });
+  });
+  s4.columns = [
+    { width: 6 },
+    { width: 13 },
+    { width: 12 },
+    { width: 32 },
+    { width: 20 },
+    { width: 22 },
+    { width: 10 },
+    { width: 10 },
+    { width: 16 },
+    { width: 18 },
+    { width: 28 },
+    { width: 24 },
+  ];
+
+  return workbook.xlsx.writeBuffer();
+}

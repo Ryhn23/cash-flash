@@ -356,13 +356,14 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         header: t('ledger.colReceipt'),
         cell: (info) => {
           const tx = info.row.original;
-          const hasReceipt = !!tx.receiptPath;
+          const attCount = tx.attachmentCount ?? (tx.receiptPath ? 1 : 0);
+          const hasReceipt = attCount > 0 || !!tx.receiptPath;
           return (
             <button
               type="button"
               onClick={() => onManageReceipt(tx)}
               className={clsx(
-                'w-6 h-6 rounded-[3px] flex items-center justify-center transition-colors text-[11px] border',
+                'h-6 px-1.5 rounded-[3px] flex items-center justify-center gap-1 transition-colors text-[11px] border',
                 hasReceipt
                   ? 'bg-[#F3F4F6] text-[#111827] border-[#C4CBD4] hover:bg-[#ECEEF2]'
                   : 'bg-white text-[#9CA3AF] border-[#DFE3E8] hover:text-[#111827] hover:bg-[#F7F8FA]'
@@ -370,6 +371,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               title={hasReceipt ? t('ledger.viewReceipt') : t('ledger.uploadReceipt')}
             >
               <i className={hasReceipt ? 'fa-solid fa-paperclip' : 'fa-regular fa-file'} />
+              {attCount > 1 && <span className="text-[10px] font-semibold tabular-data">{attCount}</span>}
             </button>
           );
         },

@@ -16,6 +16,10 @@ export interface TransactionModalProps {
   categories: GroupCategory[];
   accounts?: CashAccount[];
   units: string[];
+  initialValues?: {
+    description?: string;
+    receiptPath?: string;
+  };
 }
 
 export const TransactionModal: React.FC<TransactionModalProps> = ({
@@ -26,6 +30,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   categories,
   accounts = [],
   units,
+  initialValues,
 }) => {
   const isEditing = !!transaction;
   const { t } = useTranslation();
@@ -75,7 +80,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     } else {
       setTxDate(new Date().toISOString().split('T')[0]);
       setType('EXPENSE');
-      setDescription('');
+      setDescription(initialValues?.description || '');
       setCategoryId(categories[0]?.id || '');
       setAccountId(defaultAcc);
       setTransferAccountId(secondAcc);
@@ -89,7 +94,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setCalcMode('FORWARD');
     }
     setError(null);
-  }, [transaction, isOpen, categories, accounts, units]);
+  }, [transaction, isOpen, categories, accounts, units, initialValues]);
 
   const handleQuantityChange = (val: number) => {
     const qty = Math.max(0.001, val);
@@ -198,6 +203,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         totalPrice,
         calcMode,
         verificationNote: verificationNote.trim() || undefined,
+        receiptPath: !isEditing ? initialValues?.receiptPath : undefined,
       });
       onClose();
     } catch (err: any) {

@@ -3,7 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { eq, and } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { transactions, groupMembers } from '../db/schema.js';
+import { transactions, groupDocuments, groupMembers } from '../db/schema.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { getReceiptAbsolutePath } from '../services/upload.js';
 import type { AppEnv } from '../types/env.js';
@@ -19,22 +19,33 @@ receiptsRouter.get('/:filename', authMiddleware, async (c) => {
     return c.json({ success: false, error: 'Berkas tidak ditemukan' }, 404);
   }
 
+  const doc = db
+    .select({ groupId: groupDocuments.groupId, title: groupDocuments.title })
+    .from(groupDocuments)
+    .where(eq(groupDocuments.filePath, filename))
+    .get();
+
   // Enforce tenant authorization: Super Admin can access all; members only their group's receipts
   if (user.systemRole !== 'SUPER_ADMIN') {
-    const tx = db
-      .select({ groupId: transactions.groupId })
-      .from(transactions)
-      .where(eq(transactions.receiptPath, filename))
-      .get();
+    let targetGroupId = doc?.groupId || null;
 
-    if (!tx) {
-      return c.json({ success: false, error: 'Akses ditolak: Dokumen tidak terikat pada transaksi' }, 403);
+    if (!targetGroupId) {
+      const tx = db
+        .select({ groupId: transactions.groupId })
+        .from(transactions)
+        .where(eq(transactions.receiptPath, filename))
+        .get();
+      targetGroupId = tx?.groupId || null;
+    }
+
+    if (!targetGroupId) {
+      return c.json({ success: false, error: 'Akses ditolak: Dokumen tidak terikat pada grup' }, 403);
     }
 
     const membership = db
       .select({ id: groupMembers.id })
       .from(groupMembers)
-      .where(and(eq(groupMembers.groupId, tx.groupId), eq(groupMembers.userId, user.id)))
+      .where(and(eq(groupMembers.groupId, targetGroupId), eq(groupMembers.userId, user.id)))
       .get();
 
     if (!membership) {
@@ -52,8 +63,19 @@ receiptsRouter.get('/:filename', authMiddleware, async (c) => {
   };
 
   const contentType = mimeTypes[ext] || 'application/octet-stream';
+  const isDownload = c.req.query('download') === '1';
+  const cleanTitle = (doc?.title || path.basename(filename, ext))
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 80) || 'dokumen';
+
   c.header('Content-Type', contentType);
-  c.header('Content-Disposition', `inline; filename="${path.basename(filename)}"`);
+  c.header(
+    'Content-Disposition',
+    isDownload
+      ? `attachment; filename="${cleanTitle}${ext}"`
+      : `inline; filename="${path.basename(filename)}"`
+  );
   c.header('Cache-Control', 'private, no-cache, no-store, must-revalidate');
 
   const fileStream = fs.createReadStream(safePath);

@@ -11,6 +11,7 @@ import {
   groupCategories,
   groupUnits,
   cashAccounts,
+  groupDocuments,
   users,
   transactions,
   type FinancialGroup,
@@ -304,15 +305,27 @@ groupsRouter.delete('/:groupId', requireSuperAdmin, async (c) => {
       .where(eq(transactions.groupId, groupId))
       .all();
 
+    const groupDocs = db
+      .select({ filePath: groupDocuments.filePath })
+      .from(groupDocuments)
+      .where(eq(groupDocuments.groupId, groupId))
+      .all();
+
+    const filesToDelete = new Set<string>();
     for (const tx of groupTxs) {
-      if (tx.receiptPath) {
-        const fullPath = getReceiptAbsolutePath(tx.receiptPath);
-        if (fullPath && fs.existsSync(fullPath)) {
-          try {
-            fs.unlinkSync(fullPath);
-          } catch {
-            // Ignore file unlink error
-          }
+      if (tx.receiptPath) filesToDelete.add(tx.receiptPath);
+    }
+    for (const doc of groupDocs) {
+      if (doc.filePath) filesToDelete.add(doc.filePath);
+    }
+
+    for (const fileRef of filesToDelete) {
+      const fullPath = getReceiptAbsolutePath(fileRef);
+      if (fullPath && fs.existsSync(fullPath)) {
+        try {
+          fs.unlinkSync(fullPath);
+        } catch {
+          // Ignore file unlink error
         }
       }
     }

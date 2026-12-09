@@ -189,7 +189,9 @@ export const ReportsPage: React.FC = () => {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => (window.location.href = `/api/groups/${activeGroup.id}/export`)}
+            onClick={() =>
+              (window.location.href = `/api/groups/${activeGroup.id}/reports/export?month=${encodeURIComponent(activePeriod)}`)
+            }
             icon="fa-solid fa-file-excel"
           >
             {t('common.exportExcelShort')}

@@ -5,11 +5,13 @@ import {
   cashAccounts,
   closedPeriods,
   groupCategories,
+  groupDocuments,
   transactions,
   type FinancialGroup,
 } from '../db/schema.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
+import { generateMonthlyReportExcelWorkbook } from '../services/excel.js';
 import type { AppEnv } from '../types/env.js';
 
 export const reportsRouter = new Hono<AppEnv>();
@@ -32,12 +34,7 @@ function pctChange(curr: number, prev: number): number | null {
   return Number((((curr - prev) / prev) * 100).toFixed(1));
 }
 
-// GET /api/groups/:groupId/reports?month=YYYY-MM
-reportsRouter.get('/:groupId/reports', requireGroupAccess('VIEWER'), async (c) => {
-  const groupId = c.req.param('groupId');
-  const group = c.get('group') as FinancialGroup;
-  const rawMonth = c.req.query('month');
-
+function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth?: string) {
   let period = rawMonth && MONTH_REGEX.test(rawMonth) ? rawMonth : '';
   if (!period) {
     const latestTx = db
@@ -71,9 +68,13 @@ reportsRouter.get('/:groupId/reports', requireGroupAccess('VIEWER'), async (c) =
       categoryId: transactions.categoryId,
       accountId: transactions.accountId,
       transferAccountId: transactions.transferAccountId,
+      quantity: transactions.quantity,
+      unit: transactions.unit,
+      unitPrice: transactions.unitPrice,
       totalPrice: transactions.totalPrice,
       approvalStatus: transactions.approvalStatus,
       dataStatus: transactions.dataStatus,
+      verificationNote: transactions.verificationNote,
     })
     .from(transactions)
     .where(and(eq(transactions.groupId, groupId), ne(transactions.approvalStatus, 'REJECTED')))
@@ -91,6 +92,7 @@ reportsRouter.get('/:groupId/reports', requireGroupAccess('VIEWER'), async (c) =
     .from(cashAccounts)
     .where(eq(cashAccounts.groupId, groupId))
     .all();
+  const accMap = new Map(accounts.map((a) => [a.id, a.name]));
 
   const current = {
     totalExpense: 0,
@@ -107,18 +109,15 @@ reportsRouter.get('/:groupId/reports', requireGroupAccess('VIEWER'), async (c) =
     txCount: 0,
   };
 
-  // 6-month trend buckets
   const trendMonths = Array.from({ length: 6 }, (_, i) => shiftMonth(period, i - 5));
   const trendMap = new Map<string, { expense: number; income: number }>();
   for (const m of trendMonths) {
     trendMap.set(m, { expense: 0, income: 0 });
   }
 
-  // Category actuals for period and prevPeriod
   const currCatMap = new Map<string, number>();
   const prevCatMap = new Map<string, number>();
 
-  // Account opening + period movements
   const accStats = new Map<
     string,
     {
@@ -141,19 +140,19 @@ reportsRouter.get('/:groupId/reports', requireGroupAccess('VIEWER'), async (c) =
 
   const periodStartDate = `${period}-01`;
   const currPeriodExpenseTxs: typeof allTxs = [];
+  const currPeriodAllTxs: typeof allTxs = [];
 
   for (const tx of allTxs) {
     const txMonth = tx.txDate.slice(0, 7);
 
-    // Trend
     if (trendMap.has(txMonth)) {
       const tBucket = trendMap.get(txMonth)!;
       if (tx.type === 'EXPENSE') tBucket.expense += tx.totalPrice;
       else if (tx.type === 'INCOME') tBucket.income += tx.totalPrice;
     }
 
-    // Current month metrics
     if (txMonth === period) {
+      currPeriodAllTxs.push(tx);
       current.txCount += 1;
       if (tx.approvalStatus === 'PENDING') current.pendingCount += 1;
       if (tx.type === 'EXPENSE') {
@@ -177,7 +176,6 @@ reportsRouter.get('/:groupId/reports', requireGroupAccess('VIEWER'), async (c) =
       }
     }
 
-    // Account cashflow math
     if (tx.txDate < periodStartDate) {
       if (tx.type === 'INCOME' && tx.accountId && accStats.has(tx.accountId)) {
         accStats.get(tx.accountId)!.openingBalance += tx.totalPrice;
@@ -290,20 +288,85 @@ reportsRouter.get('/:groupId/reports', requireGroupAccess('VIEWER'), async (c) =
       dataStatus: tx.dataStatus,
     }));
 
-  return c.json({
-    success: true,
-    period,
-    prevPeriod,
-    isClosed: !!isClosedRow,
-    groupName: group.name,
-    budgetLimit: group.budgetLimit,
-    generatedAt: new Date().toISOString(),
-    current,
-    previous,
-    delta,
-    budgetVsActual,
-    accountCashflow,
-    monthlyTrend,
-    topExpenses,
-  });
+  return {
+    report: {
+      period,
+      prevPeriod,
+      isClosed: !!isClosedRow,
+      groupName: group.name,
+      budgetLimit: group.budgetLimit,
+      generatedAt: new Date().toISOString(),
+      current,
+      previous,
+      delta,
+      budgetVsActual,
+      accountCashflow,
+      monthlyTrend,
+      topExpenses,
+    },
+    currPeriodAllTxs,
+    catMap,
+    accMap,
+  };
+}
+
+// GET /api/groups/:groupId/reports?month=YYYY-MM
+reportsRouter.get('/:groupId/reports', requireGroupAccess('VIEWER'), async (c) => {
+  const groupId = c.req.param('groupId');
+  const group = c.get('group') as FinancialGroup;
+  const rawMonth = c.req.query('month');
+  const { report } = buildMonthlyReportData(groupId, group, rawMonth);
+  return c.json({ success: true, ...report });
+});
+
+// GET /api/groups/:groupId/reports/export?month=YYYY-MM
+reportsRouter.get('/:groupId/reports/export', requireGroupAccess('VIEWER'), async (c) => {
+  const groupId = c.req.param('groupId');
+  const group = c.get('group') as FinancialGroup;
+  const rawMonth = c.req.query('month');
+
+  const { report, currPeriodAllTxs, catMap, accMap } = buildMonthlyReportData(groupId, group, rawMonth);
+
+  const docs = db
+    .select({
+      transactionId: groupDocuments.transactionId,
+      title: groupDocuments.title,
+    })
+    .from(groupDocuments)
+    .where(eq(groupDocuments.groupId, groupId))
+    .all();
+
+  const docTitlesByTx = new Map<string, string[]>();
+  for (const d of docs) {
+    if (!d.transactionId) continue;
+    const arr = docTitlesByTx.get(d.transactionId) || [];
+    arr.push(d.title);
+    docTitlesByTx.set(d.transactionId, arr);
+  }
+
+  const txRows = currPeriodAllTxs
+    .sort((a, b) => a.txDate.localeCompare(b.txDate))
+    .map((tx) => ({
+      txDate: tx.txDate,
+      type: tx.type,
+      description: tx.description,
+      categoryName: tx.categoryId ? catMap.get(tx.categoryId) || 'Lainnya' : tx.type === 'TRANSFER' ? '-' : 'Belum dikategorikan',
+      accountName:
+        tx.type === 'TRANSFER'
+          ? `${accMap.get(tx.accountId || '') || '-'} -> ${accMap.get(tx.transferAccountId || '') || '-'}`
+          : accMap.get(tx.accountId || '') || '-',
+      quantity: tx.quantity,
+      unit: tx.unit,
+      unitPrice: tx.unitPrice,
+      totalPrice: tx.totalPrice,
+      attachments: (docTitlesByTx.get(tx.id) || []).join(', '),
+      verificationNote: tx.verificationNote,
+    }));
+
+  const excelBuffer = await generateMonthlyReportExcelWorkbook(report, txRows);
+  const safeFilename = `LAPORAN_${group.slug.toUpperCase()}_${report.period}.xlsx`;
+
+  c.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  c.header('Content-Disposition', `attachment; filename="${safeFilename}"`);
+  return c.body(excelBuffer as any);
 });

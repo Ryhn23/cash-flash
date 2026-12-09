@@ -139,7 +139,27 @@ export const transactions = sqliteTable('transactions', {
   groupApprovalIdx: index('transactions_group_approval_idx').on(table.groupId, table.approvalStatus),
 }));
 
-// 7. Audit Logs table
+// 7. Group Documents / Receipt Vault table
+export const groupDocuments = sqliteTable('group_documents', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').notNull().references(() => financialGroups.id, { onDelete: 'cascade' }),
+  transactionId: text('transaction_id').references(() => transactions.id, { onDelete: 'set null' }),
+  title: text('title').notNull(),
+  originalFilename: text('original_filename'),
+  filePath: text('file_path').notNull().unique(),
+  mimeType: text('mime_type').notNull().default('image/jpeg'),
+  fileSize: integer('file_size').notNull().default(0),
+  note: text('note'),
+  uploadedBy: text('uploaded_by').notNull().references(() => users.id),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => ({
+  groupIdx: index('group_documents_group_idx').on(table.groupId),
+  txIdx: index('group_documents_tx_idx').on(table.transactionId),
+  groupCreatedIdx: index('group_documents_group_created_idx').on(table.groupId, table.createdAt),
+}));
+
+// 8. Audit Logs table
 export const auditLogs = sqliteTable('audit_logs', {
   id: text('id').primaryKey(),
   groupId: text('group_id').references(() => financialGroups.id, { onDelete: 'cascade' }),
@@ -164,5 +184,6 @@ export type GroupCategory = typeof groupCategories.$inferSelect;
 export type GroupUnit = typeof groupUnits.$inferSelect;
 export type CashAccount = typeof cashAccounts.$inferSelect;
 export type ClosedPeriod = typeof closedPeriods.$inferSelect;
+export type GroupDocument = typeof groupDocuments.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type AuditLog = typeof auditLogs.$inferSelect;

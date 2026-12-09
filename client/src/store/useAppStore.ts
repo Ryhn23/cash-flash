@@ -6,7 +6,7 @@ interface AppState {
   csrfToken: string | null;
   activeGroup: FinancialGroup | null;
   activeGroupRole: GroupRole;
-  activeTab: 'dashboard' | 'ledger' | 'reports' | 'settings' | 'admin';
+  activeTab: 'dashboard' | 'ledger' | 'documents' | 'reports' | 'settings' | 'admin';
   isActivityDrawerOpen: boolean;
   isSidebarVisible: boolean;
   language: 'id' | 'en';
@@ -14,7 +14,7 @@ interface AppState {
   setUser: (user: User | null) => void;
   setCsrfToken: (token: string | null) => void;
   setActiveGroup: (group: FinancialGroup | null) => void;
-  setActiveTab: (tab: 'dashboard' | 'ledger' | 'reports' | 'settings' | 'admin') => void;
+  setActiveTab: (tab: 'dashboard' | 'ledger' | 'documents' | 'reports' | 'settings' | 'admin') => void;
   toggleActivityDrawer: () => void;
   setActivityDrawerOpen: (open: boolean) => void;
   toggleSidebar: () => void;

@@ -117,13 +117,18 @@ export function stripExifFromJpeg(buffer: Buffer): Buffer {
 /**
  * Save uploaded file with randomized UUID filename and sanitized metadata
  */
-export async function saveUploadedReceipt(buffer: Buffer): Promise<string> {
+export async function saveUploadedReceiptWithMeta(buffer: Buffer): Promise<{
+  filename: string;
+  mime: string;
+  ext: string;
+  size: number;
+}> {
   const MAX_SIZE = 5 * 1024 * 1024; // 5 MB
   if (buffer.length > MAX_SIZE) {
     throw new Error('Ukuran berkas melebihi batas maksimum 5MB.');
   }
 
-  const { valid, ext } = verifyMagicBytes(buffer);
+  const { valid, ext, mime } = verifyMagicBytes(buffer);
   if (!valid) {
     throw new Error('Tipe berkas tidak didukung. Harap unggah berkas PDF, PNG, JPG, atau WEBP asli.');
   }
@@ -138,7 +143,12 @@ export async function saveUploadedReceipt(buffer: Buffer): Promise<string> {
   const filePath = path.join(UPLOAD_DIR, filename);
 
   fs.writeFileSync(filePath, finalBuffer);
-  return filename;
+  return { filename, mime, ext, size: finalBuffer.length };
+}
+
+export async function saveUploadedReceipt(buffer: Buffer): Promise<string> {
+  const saved = await saveUploadedReceiptWithMeta(buffer);
+  return saved.filename;
 }
 
 /**

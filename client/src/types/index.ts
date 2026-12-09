@@ -52,6 +52,36 @@ export interface GroupCategory {
   budgetAllocation: number;
 }
 
+export interface GroupDocument {
+  id: string;
+  groupId: string;
+  transactionId: string | null;
+  title: string;
+  originalFilename: string | null;
+  filePath: string;
+  mimeType: string;
+  fileSize: number;
+  note: string | null;
+  uploadedBy: string;
+  uploaderName?: string;
+  txDate?: string | null;
+  txDescription?: string | null;
+  txTotalPrice?: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentsResponse {
+  success: boolean;
+  documents: GroupDocument[];
+  stats: {
+    totalCount: number;
+    linkedCount: number;
+    unlinkedCount: number;
+    totalSizeBytes: number;
+  };
+}
+
 export interface CashAccount {
   id: string;
   groupId: string;
@@ -172,6 +202,7 @@ export interface Transaction {
   verificationNote: string | null;
   verifiedBy: string | null;
   receiptPath: string | null;
+  attachmentCount?: number;
   createdBy: string;
   creatorName?: string;
   createdAt: string;
