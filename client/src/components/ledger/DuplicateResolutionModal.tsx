@@ -3,6 +3,7 @@ import { Modal } from '../ui/Modal.js';
 import { Button } from '../ui/Button.js';
 import type { Transaction } from '../../types/index.js';
 import { formatRupiah } from '../../utils/format.js';
+import { useTranslation } from '../../i18n/index.js';
 
 export interface DuplicateResolutionModalProps {
   isOpen: boolean;
@@ -21,13 +22,14 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { t } = useTranslation();
 
   if (!transaction) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!note.trim() || note.trim().length < 3) {
-      setError('Catatan verifikasi wajib diisi (minimal 3 karakter)');
+      setError(t('modal.dupErrMin'));
       return;
     }
 
@@ -48,7 +50,7 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Verifikasi Transaksi"
+      title={t('modal.dupTitle')}
       maxWidth="md"
     >
       <form onSubmit={handleSubmit} className="space-y-3">
@@ -62,19 +64,19 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
         <div className="p-3 bg-amber-50 border border-amber-200 rounded-[3px] text-xs space-y-2">
           <div className="font-semibold flex items-center gap-1.5 text-[#B45309]">
             <i className="fa-solid fa-triangle-exclamation" />
-            <span>Terdeteksi Transaksi Serupa</span>
+            <span>{t('modal.dupWarning')}</span>
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs text-[#111827] pt-1.5 border-t border-amber-200/70">
             <div>
-              <span className="text-[#6B7280] block text-[10px] uppercase">Tanggal</span>
+              <span className="text-[#6B7280] block text-[10px] uppercase">{t('ledger.colDate')}</span>
               <span className="font-semibold tabular-data">{transaction.txDate}</span>
             </div>
             <div>
-              <span className="text-[#6B7280] block text-[10px] uppercase">Total Nominal</span>
+              <span className="text-[#6B7280] block text-[10px] uppercase">{t('modal.totalPrice')}</span>
               <span className="font-semibold tabular-data">{formatRupiah(transaction.totalPrice)}</span>
             </div>
             <div className="col-span-2">
-              <span className="text-[#6B7280] block text-[10px] uppercase">Uraian</span>
+              <span className="text-[#6B7280] block text-[10px] uppercase">{t('ledger.colDesc')}</span>
               <span className="font-medium text-[#111827]">{transaction.description}</span>
             </div>
           </div>
@@ -83,7 +85,7 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
         {/* Mandatory Verification Note */}
         <div>
           <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-            Alasan Verifikasi <span className="text-[#C92A2A]">*</span>
+            {t('modal.dupReason')} <span className="text-[#C92A2A]">*</span>
           </label>
           <div className="flex flex-wrap gap-1.5 mb-2">
             {['Transaksi terpisah & sah', 'Nota berbeda', 'Pembelian bertahap'].map((preset) => (
@@ -100,7 +102,7 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
           <textarea
             rows={2}
             className="w-full p-2 text-xs rounded-[3px] border border-[#C4CBD4] bg-white text-[#111827] focus:outline-none focus:border-[#1F2937]"
-            placeholder="Tulis alasan singkat atau klik pilihan di atas..."
+            placeholder={t('modal.dupPlaceholder')}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             required
@@ -110,7 +112,7 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
 
         <div className="pt-2 border-t border-[#DFE3E8] flex items-center justify-end gap-2">
           <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
-            Batal
+            {t('common.cancel')}
           </Button>
           <Button
             type="submit"
@@ -118,9 +120,9 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
             size="sm"
             isLoading={isSubmitting}
             icon="fa-solid fa-check"
-            aria-label="Konfirmasi Bukan Dobel"
+            aria-label={t('ledger.notDuplicate')}
           >
-            Bukan Dobel
+            {t('ledger.notDuplicate')}
           </Button>
         </div>
       </form>

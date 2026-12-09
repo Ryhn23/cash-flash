@@ -7,14 +7,17 @@ import { db } from '../db/index.js';
 import {
   transactions,
   groupCategories,
+  cashAccounts,
   users,
-  type Transaction,
+  type FinancialGroup,
 } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
 import { recordAuditLog } from '../services/audit.js';
 import { recalculateGroupAnomalies } from '../services/anomaly.js';
+import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
+import { getDefaultAccountId } from '../services/accounts.js';
 import { saveUploadedReceipt, getReceiptAbsolutePath } from '../services/upload.js';
 import fs from 'node:fs';
 import type { AppEnv } from '../types/env.js';
@@ -24,13 +27,15 @@ export const transactionsRouter = new Hono<AppEnv>();
 transactionsRouter.use('*', authMiddleware);
 
 // Transaction creation / update schema
-const transactionInputSchema = z.object({
+const transactionBaseSchema = z.object({
   txDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal harus YYYY-MM-DD'),
-  type: z.enum(['EXPENSE', 'INCOME']).default('EXPENSE'),
+  type: z.enum(['EXPENSE', 'INCOME', 'TRANSFER']).default('EXPENSE'),
   description: z.string().trim().min(1, 'Uraian wajib diisi').max(500, 'Uraian maksimal 500 karakter').transform(stripHtml),
   categoryId: z.string().uuid().nullable().optional(),
-  quantity: z.number().finite().positive('Jumlah harus lebih dari 0').max(1_000_000_000, 'Jumlah maksimal 1 milyar'),
-  unit: z.string().trim().min(1, 'Satuan wajib diisi').max(50, 'Satuan maksimal 50 karakter').transform(stripHtml),
+  accountId: z.string().uuid().nullable().optional(),
+  transferAccountId: z.string().uuid().nullable().optional(),
+  quantity: z.number().finite().positive('Jumlah harus lebih dari 0').max(1_000_000_000, 'Jumlah maksimal 1 milyar').default(1),
+  unit: z.string().trim().min(1, 'Satuan wajib diisi').max(50, 'Satuan maksimal 50 karakter').transform(stripHtml).default('Unit'),
   unitPrice: z.number().finite().min(0, 'Harga satuan tidak boleh negatif').max(100_000_000_000_000, 'Harga satuan melebihi batas sistem').optional(),
   totalPrice: z.number().int().finite().min(0, 'Total harga tidak boleh negatif').max(100_000_000_000_000, 'Total harga melebihi batas sistem').optional(),
   calcMode: z.enum(['FORWARD', 'REVERSE']).default('FORWARD'),
@@ -38,10 +43,27 @@ const transactionInputSchema = z.object({
   receiptPath: z.string().trim().max(255).nullable().optional(),
 });
 
+const transactionInputSchema = transactionBaseSchema.superRefine((data, ctx) => {
+  if (data.type === 'TRANSFER') {
+    if (!data.accountId) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Rekening asal wajib dipilih', path: ['accountId'] });
+    }
+    if (!data.transferAccountId) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Rekening tujuan wajib dipilih', path: ['transferAccountId'] });
+    }
+    if (data.accountId && data.transferAccountId && data.accountId === data.transferAccountId) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Rekening asal dan tujuan harus berbeda', path: ['transferAccountId'] });
+    }
+    if (!data.totalPrice || data.totalPrice <= 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Nominal transfer harus lebih dari 0', path: ['totalPrice'] });
+    }
+  }
+});
+
 // GET /api/groups/:groupId/transactions - List transactions with push-down SQL filters
 transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), async (c) => {
   const groupId = c.req.param('groupId');
-  const { categoryId, status, type, search, startDate, endDate } = c.req.query();
+  const { categoryId, status, type, accountId, approvalStatus, search, startDate, endDate } = c.req.query();
 
   // Build push-down SQL conditions
   const conditions = [eq(transactions.groupId, groupId)];
@@ -60,6 +82,14 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
 
   if (type) {
     conditions.push(eq(transactions.type, type as any));
+  }
+
+  if (accountId) {
+    conditions.push(or(eq(transactions.accountId, accountId), eq(transactions.transferAccountId, accountId))!);
+  }
+
+  if (approvalStatus) {
+    conditions.push(eq(transactions.approvalStatus, approvalStatus as any));
   }
 
   if (startDate) {
@@ -82,8 +112,15 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
     );
   }
 
+  const accountsList = db
+    .select({ id: cashAccounts.id, name: cashAccounts.name })
+    .from(cashAccounts)
+    .where(eq(cashAccounts.groupId, groupId))
+    .all();
+  const accountNameMap = new Map(accountsList.map((a) => [a.id, a.name]));
+
   // Query transactions directly with SQL predicate filtering and indexes
-  const transactionsList = db
+  const rawList = db
     .select({
       id: transactions.id,
       groupId: transactions.groupId,
@@ -92,11 +129,17 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
       description: transactions.description,
       categoryId: transactions.categoryId,
       categoryName: groupCategories.name,
+      accountId: transactions.accountId,
+      transferAccountId: transactions.transferAccountId,
       quantity: transactions.quantity,
       unit: transactions.unit,
       unitPrice: transactions.unitPrice,
       totalPrice: transactions.totalPrice,
       dataStatus: transactions.dataStatus,
+      approvalStatus: transactions.approvalStatus,
+      approvedBy: transactions.approvedBy,
+      approvedAt: transactions.approvedAt,
+      approvalNote: transactions.approvalNote,
       verificationNote: transactions.verificationNote,
       verifiedBy: transactions.verifiedBy,
       receiptPath: transactions.receiptPath,
@@ -111,6 +154,12 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
     .where(and(...conditions))
     .orderBy(desc(transactions.txDate), desc(transactions.createdAt))
     .all();
+
+  const transactionsList = rawList.map((t) => ({
+    ...t,
+    accountName: t.accountId ? accountNameMap.get(t.accountId) || null : null,
+    transferAccountName: t.transferAccountId ? accountNameMap.get(t.transferAccountId) || null : null,
+  }));
 
   return c.json({
     success: true,
@@ -127,14 +176,64 @@ transactionsRouter.post(
   async (c) => {
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
+    const group = c.get('group') as FinancialGroup;
+    const groupRole = c.get('groupRole');
     const body = c.req.valid('json');
+
+    // Period Lock Guard
+    if (isPeriodClosed(groupId, body.txDate)) {
+      return c.json(
+        { success: false, error: `Periode ${extractPeriod(body.txDate)} sudah ditutup buku` },
+        403
+      );
+    }
+
+    // Account IDOR & default assignment
+    let resolvedAccountId: string | null = body.accountId || null;
+    let resolvedTransferAccountId: string | null = body.transferAccountId || null;
+
+    if (resolvedAccountId) {
+      const acc = db
+        .select({ id: cashAccounts.id })
+        .from(cashAccounts)
+        .where(and(eq(cashAccounts.id, resolvedAccountId), eq(cashAccounts.groupId, groupId)))
+        .get();
+      if (!acc) {
+        return c.json({ success: false, error: 'Rekening tidak ditemukan pada grup ini' }, 400);
+      }
+    } else if (body.type !== 'TRANSFER') {
+      resolvedAccountId = getDefaultAccountId(groupId);
+    }
+
+    if (body.type === 'TRANSFER') {
+      if (resolvedTransferAccountId) {
+        const dst = db
+          .select({ id: cashAccounts.id })
+          .from(cashAccounts)
+          .where(and(eq(cashAccounts.id, resolvedTransferAccountId), eq(cashAccounts.groupId, groupId)))
+          .get();
+        if (!dst) {
+          return c.json({ success: false, error: 'Rekening tujuan tidak ditemukan pada grup ini' }, 400);
+        }
+      }
+    } else {
+      resolvedTransferAccountId = null;
+    }
 
     // Dual-Direction Auto-Calculation:
     let quantity = body.quantity;
+    let unit = body.unit;
     let unitPrice = body.unitPrice || 0;
     let totalPrice = body.totalPrice || 0;
+    let categoryId = body.categoryId || null;
 
-    if (body.calcMode === 'REVERSE' && totalPrice > 0) {
+    if (body.type === 'TRANSFER') {
+      categoryId = null;
+      quantity = 1;
+      unit = 'Transfer';
+      totalPrice = Math.round(totalPrice);
+      unitPrice = totalPrice;
+    } else if (body.calcMode === 'REVERSE' && totalPrice > 0) {
       // Mode B (Reverse Split from Receipt Total):
       // Exact integer Total Harga preserved, Harga Satuan computed
       unitPrice = totalPrice / quantity;
@@ -143,6 +242,14 @@ transactionsRouter.post(
       // Input Qty & Unit Price -> compute rounded Total Harga
       totalPrice = Math.round(quantity * unitPrice);
     }
+
+    // Approval status assignment
+    const requiresApproval =
+      group.approvalEnabled === 1 &&
+      groupRole === 'EDITOR' &&
+      actor.systemRole !== 'SUPER_ADMIN' &&
+      totalPrice >= (group.approvalThreshold || 0);
+    const approvalStatus = requiresApproval ? 'PENDING' : 'APPROVED';
 
     const id = uuidv4();
 
@@ -153,12 +260,15 @@ transactionsRouter.post(
         txDate: body.txDate,
         type: body.type,
         description: body.description,
-        categoryId: body.categoryId || null,
+        categoryId,
+        accountId: resolvedAccountId,
+        transferAccountId: resolvedTransferAccountId,
         quantity,
-        unit: body.unit,
+        unit,
         unitPrice,
         totalPrice,
         dataStatus: 'OK',
+        approvalStatus,
         verificationNote: body.verificationNote || null,
         receiptPath: body.receiptPath || null,
         createdBy: actor.id,
@@ -193,11 +303,13 @@ transactionsRouter.post(
 transactionsRouter.patch(
   '/:groupId/transactions/:txId',
   requireGroupAccess('EDITOR'),
-  zValidator('json', transactionInputSchema.partial()),
+  zValidator('json', transactionBaseSchema.partial()),
   async (c) => {
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
     const txId = c.req.param('txId');
+    const group = c.get('group') as FinancialGroup;
+    const groupRole = c.get('groupRole');
     const body = c.req.valid('json');
 
     // Strict IDOR Check: query WHERE id = :txId AND group_id = :verifiedGroupId
@@ -211,11 +323,51 @@ transactionsRouter.patch(
       return c.json({ success: false, error: 'Transaksi tidak ditemukan pada grup ini' }, 404);
     }
 
+    // Period Lock Guard (both original date and target date)
+    if (isPeriodClosed(groupId, currentTx.txDate)) {
+      return c.json(
+        { success: false, error: `Periode ${extractPeriod(currentTx.txDate)} sudah ditutup buku` },
+        403
+      );
+    }
+    if (body.txDate && isPeriodClosed(groupId, body.txDate)) {
+      return c.json(
+        { success: false, error: `Periode ${extractPeriod(body.txDate)} sudah ditutup buku` },
+        403
+      );
+    }
+
+    if (body.accountId) {
+      const acc = db
+        .select({ id: cashAccounts.id })
+        .from(cashAccounts)
+        .where(and(eq(cashAccounts.id, body.accountId), eq(cashAccounts.groupId, groupId)))
+        .get();
+      if (!acc) {
+        return c.json({ success: false, error: 'Rekening tidak ditemukan pada grup ini' }, 400);
+      }
+    }
+    if (body.transferAccountId) {
+      const dst = db
+        .select({ id: cashAccounts.id })
+        .from(cashAccounts)
+        .where(and(eq(cashAccounts.id, body.transferAccountId), eq(cashAccounts.groupId, groupId)))
+        .get();
+      if (!dst) {
+        return c.json({ success: false, error: 'Rekening tujuan tidak ditemukan pada grup ini' }, 400);
+      }
+    }
+
+    const nextType = body.type || currentTx.type;
     let quantity = body.quantity !== undefined ? body.quantity : currentTx.quantity;
     let unitPrice = body.unitPrice !== undefined ? body.unitPrice : currentTx.unitPrice;
     let totalPrice = body.totalPrice !== undefined ? body.totalPrice : currentTx.totalPrice;
 
-    if (body.calcMode === 'REVERSE' && body.totalPrice !== undefined) {
+    if (nextType === 'TRANSFER') {
+      quantity = 1;
+      totalPrice = Math.round(totalPrice);
+      unitPrice = totalPrice;
+    } else if (body.calcMode === 'REVERSE' && body.totalPrice !== undefined) {
       totalPrice = Math.round(body.totalPrice);
       unitPrice = totalPrice / quantity;
     } else if (body.unitPrice !== undefined || body.quantity !== undefined) {
@@ -233,10 +385,24 @@ transactionsRouter.patch(
     if (body.txDate) setValues.txDate = body.txDate;
     if (body.type) setValues.type = body.type;
     if (body.description) setValues.description = body.description;
-    if (body.categoryId !== undefined) setValues.categoryId = body.categoryId;
-    if (body.unit) setValues.unit = body.unit;
+    if (body.categoryId !== undefined) setValues.categoryId = nextType === 'TRANSFER' ? null : body.categoryId;
+    if (body.accountId !== undefined) setValues.accountId = body.accountId;
+    if (body.transferAccountId !== undefined) setValues.transferAccountId = nextType === 'TRANSFER' ? body.transferAccountId : null;
+    if (body.unit) setValues.unit = nextType === 'TRANSFER' ? 'Transfer' : body.unit;
     if (body.verificationNote !== undefined) setValues.verificationNote = body.verificationNote;
     if (body.receiptPath !== undefined) setValues.receiptPath = body.receiptPath;
+
+    if (
+      currentTx.approvalStatus === 'REJECTED' &&
+      group.approvalEnabled === 1 &&
+      groupRole === 'EDITOR' &&
+      actor.systemRole !== 'SUPER_ADMIN'
+    ) {
+      setValues.approvalStatus = 'PENDING';
+      setValues.approvedBy = null;
+      setValues.approvedAt = null;
+      setValues.approvalNote = null;
+    }
 
     db.update(transactions)
       .set(setValues)
@@ -281,6 +447,13 @@ transactionsRouter.delete('/:groupId/transactions/:txId', requireGroupAccess('ED
 
   if (!currentTx) {
     return c.json({ success: false, error: 'Transaksi tidak ditemukan pada grup ini' }, 404);
+  }
+
+  if (isPeriodClosed(groupId, currentTx.txDate)) {
+    return c.json(
+      { success: false, error: `Periode ${extractPeriod(currentTx.txDate)} sudah ditutup buku` },
+      403
+    );
   }
 
   db.delete(transactions)
@@ -333,6 +506,13 @@ transactionsRouter.post(
       return c.json({ success: false, error: 'Transaksi tidak ditemukan pada grup ini' }, 404);
     }
 
+    if (isPeriodClosed(groupId, targetTx.txDate)) {
+      return c.json(
+        { success: false, error: `Periode ${extractPeriod(targetTx.txDate)} sudah ditutup buku` },
+        403
+      );
+    }
+
     db.update(transactions)
       .set({
         dataStatus: 'VERIFIED_DUPLICATE_OK',
@@ -376,6 +556,13 @@ transactionsRouter.post('/:groupId/transactions/:txId/receipt', requireGroupAcce
     return c.json({ success: false, error: 'Transaksi tidak ditemukan pada grup ini' }, 404);
   }
 
+  if (isPeriodClosed(groupId, targetTx.txDate)) {
+    return c.json(
+      { success: false, error: `Periode ${extractPeriod(targetTx.txDate)} sudah ditutup buku` },
+      403
+    );
+  }
+
   const body = await c.req.parseBody();
   const file = body['file'];
 
@@ -415,3 +602,121 @@ transactionsRouter.post('/:groupId/transactions/:txId/receipt', requireGroupAcce
     return c.json({ success: false, error: err.message || 'Gagal mengunggah lampiran' }, 400);
   }
 });
+
+// POST /api/groups/:groupId/transactions/:txId/approve - Approve pending transaction (GROUP_MANAGER)
+transactionsRouter.post(
+  '/:groupId/transactions/:txId/approve',
+  requireGroupAccess('GROUP_MANAGER'),
+  zValidator(
+    'json',
+    z
+      .object({
+        note: z.string().trim().max(300).transform(stripHtml).optional(),
+      })
+      .optional()
+  ),
+  async (c) => {
+    const actor = c.get('user');
+    const groupId = c.req.param('groupId');
+    const txId = c.req.param('txId');
+    const body = c.req.valid('json');
+
+    const targetTx = db
+      .select()
+      .from(transactions)
+      .where(and(eq(transactions.id, txId), eq(transactions.groupId, groupId)))
+      .get();
+
+    if (!targetTx) {
+      return c.json({ success: false, error: 'Transaksi tidak ditemukan pada grup ini' }, 404);
+    }
+
+    if (isPeriodClosed(groupId, targetTx.txDate)) {
+      return c.json(
+        { success: false, error: `Periode ${extractPeriod(targetTx.txDate)} sudah ditutup buku` },
+        403
+      );
+    }
+
+    const now = new Date().toISOString();
+    db.update(transactions)
+      .set({
+        approvalStatus: 'APPROVED',
+        approvedBy: actor.id,
+        approvedAt: now,
+        approvalNote: body?.note || null,
+        updatedAt: now,
+      })
+      .where(and(eq(transactions.id, txId), eq(transactions.groupId, groupId)))
+      .run();
+
+    recordAuditLog({
+      groupId,
+      actorId: actor.id,
+      action: 'APPROVE_TRANSACTION',
+      entityType: 'TRANSACTION',
+      entityId: txId,
+      newValues: { description: targetTx.description, totalPrice: targetTx.totalPrice, approvalNote: body?.note || null },
+    });
+
+    return c.json({ success: true, message: 'Transaksi berhasil disetujui' });
+  }
+);
+
+// POST /api/groups/:groupId/transactions/:txId/reject - Reject pending transaction (GROUP_MANAGER)
+transactionsRouter.post(
+  '/:groupId/transactions/:txId/reject',
+  requireGroupAccess('GROUP_MANAGER'),
+  zValidator(
+    'json',
+    z.object({
+      note: z.string().trim().min(3, 'Alasan penolakan minimal 3 karakter').max(300).transform(stripHtml),
+    })
+  ),
+  async (c) => {
+    const actor = c.get('user');
+    const groupId = c.req.param('groupId');
+    const txId = c.req.param('txId');
+    const { note } = c.req.valid('json');
+
+    const targetTx = db
+      .select()
+      .from(transactions)
+      .where(and(eq(transactions.id, txId), eq(transactions.groupId, groupId)))
+      .get();
+
+    if (!targetTx) {
+      return c.json({ success: false, error: 'Transaksi tidak ditemukan pada grup ini' }, 404);
+    }
+
+    if (isPeriodClosed(groupId, targetTx.txDate)) {
+      return c.json(
+        { success: false, error: `Periode ${extractPeriod(targetTx.txDate)} sudah ditutup buku` },
+        403
+      );
+    }
+
+    const now = new Date().toISOString();
+    db.update(transactions)
+      .set({
+        approvalStatus: 'REJECTED',
+        approvedBy: actor.id,
+        approvedAt: now,
+        approvalNote: note,
+        updatedAt: now,
+      })
+      .where(and(eq(transactions.id, txId), eq(transactions.groupId, groupId)))
+      .run();
+
+    recordAuditLog({
+      groupId,
+      actorId: actor.id,
+      action: 'REJECT_TRANSACTION',
+      entityType: 'TRANSACTION',
+      entityId: txId,
+      newValues: { description: targetTx.description, totalPrice: targetTx.totalPrice, approvalNote: note },
+    });
+
+    return c.json({ success: true, message: 'Transaksi ditolak' });
+  }
+);

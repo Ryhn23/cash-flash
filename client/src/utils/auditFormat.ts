@@ -1,5 +1,5 @@
 import type { AuditLogItem } from '../types/index.js';
-import { formatRupiah, formatDateIndo, formatQuantity } from './format.js';
+import { formatRupiah, formatDateIndo, formatQuantity, type LocaleLang } from './format.js';
 
 export interface AuditChangeRow {
   label: string;
@@ -27,36 +27,84 @@ const IGNORED_FIELDS = new Set([
   'dataStatus',
 ]);
 
-const FIELD_LABELS: Record<string, string> = {
-  name: 'Nama',
-  description: 'Uraian',
-  budgetLimit: 'Pagu Anggaran',
-  budgetAllocation: 'Alokasi Pagu',
-  totalPrice: 'Total Harga',
-  unitPrice: 'Harga Satuan',
-  quantity: 'Jumlah',
-  unit: 'Satuan',
-  txDate: 'Tanggal',
-  type: 'Tipe',
-  verificationNote: 'Catatan',
-  receiptPath: 'Lampiran Nota',
-  rowCount: 'Jumlah Baris',
-  email: 'Email',
-  userEmail: 'Email',
-  systemRole: 'Peran Sistem',
-  groupRole: 'Peran Grup',
-  isActive: 'Status Akun',
-  isArchived: 'Status Grup',
-  slug: 'Tautan Grup',
-  message: 'Keterangan',
+const FIELD_LABELS: Record<LocaleLang, Record<string, string>> = {
+  id: {
+    name: 'Nama',
+    description: 'Deskripsi',
+    budgetLimit: 'Batas Anggaran',
+    budgetAllocation: 'Anggaran Kategori',
+    totalPrice: 'Total Harga',
+    unitPrice: 'Harga Satuan',
+    quantity: 'Jumlah',
+    unit: 'Satuan',
+    txDate: 'Tanggal',
+    type: 'Tipe',
+    verificationNote: 'Catatan',
+    receiptPath: 'Bukti Transaksi',
+    rowCount: 'Jumlah Baris',
+    email: 'Email',
+    userEmail: 'Email',
+    systemRole: 'Peran Sistem',
+    groupRole: 'Peran Grup',
+    isActive: 'Status Akun',
+    isArchived: 'Status Grup',
+    slug: 'Kode Grup',
+    message: 'Keterangan',
+    accountType: 'Tipe Rekening',
+    initialBalance: 'Saldo Awal',
+    approvalEnabled: 'Persetujuan Wajib',
+    approvalThreshold: 'Batas Persetujuan',
+    approvalNote: 'Catatan Persetujuan',
+    period: 'Periode',
+    note: 'Catatan',
+  },
+  en: {
+    name: 'Name',
+    description: 'Description',
+    budgetLimit: 'Budget Limit',
+    budgetAllocation: 'Category Budget',
+    totalPrice: 'Total Price',
+    unitPrice: 'Unit Price',
+    quantity: 'Quantity',
+    unit: 'Unit',
+    txDate: 'Date',
+    type: 'Type',
+    verificationNote: 'Notes',
+    receiptPath: 'Receipt File',
+    rowCount: 'Row Count',
+    email: 'Email',
+    userEmail: 'Email',
+    systemRole: 'System Role',
+    groupRole: 'Group Role',
+    isActive: 'Account Status',
+    isArchived: 'Group Status',
+    slug: 'Group Code',
+    message: 'Details',
+    accountType: 'Account Type',
+    initialBalance: 'Opening Balance',
+    approvalEnabled: 'Approval Required',
+    approvalThreshold: 'Approval Threshold',
+    approvalNote: 'Approval Note',
+    period: 'Period',
+    note: 'Note',
+  },
 };
 
-const ROLE_LABELS: Record<string, string> = {
-  GROUP_MANAGER: 'Ketua / Bendahara',
-  EDITOR: 'Staf Pencatat',
-  VIEWER: 'Auditor',
-  SUPER_ADMIN: 'Admin Utama',
-  USER: 'Pengguna Biasa',
+const ROLE_LABELS: Record<LocaleLang, Record<string, string>> = {
+  id: {
+    GROUP_MANAGER: 'Pengelola',
+    EDITOR: 'Editor',
+    VIEWER: 'Pengamat',
+    SUPER_ADMIN: 'Admin Utama',
+    USER: 'Pengguna Biasa',
+  },
+  en: {
+    GROUP_MANAGER: 'Manager',
+    EDITOR: 'Editor',
+    VIEWER: 'Viewer',
+    SUPER_ADMIN: 'Super Admin',
+    USER: 'Standard User',
+  },
 };
 
 function safeParseJson(raw: string | null | undefined): Record<string, any> | null {
@@ -72,83 +120,102 @@ function safeParseJson(raw: string | null | undefined): Record<string, any> | nu
   }
 }
 
-function formatFieldValue(key: string, val: unknown): string {
+function formatFieldValue(key: string, val: unknown, lang: LocaleLang): string {
   if (val === null || val === undefined || val === '') return '-';
 
-  if (key === 'budgetLimit' || key === 'budgetAllocation' || key === 'totalPrice' || key === 'unitPrice') {
+  if (key === 'budgetLimit' || key === 'budgetAllocation' || key === 'totalPrice' || key === 'unitPrice' || key === 'initialBalance' || key === 'approvalThreshold') {
     const num = Number(val);
     return Number.isFinite(num) ? formatRupiah(num) : String(val);
   }
 
   if (key === 'quantity') {
     const num = Number(val);
-    return Number.isFinite(num) ? formatQuantity(num) : String(val);
+    return Number.isFinite(num) ? formatQuantity(num, lang) : String(val);
   }
 
   if (key === 'txDate') {
-    return formatDateIndo(String(val));
+    return formatDateIndo(String(val), lang);
   }
 
   if (key === 'type') {
-    if (val === 'EXPENSE') return 'Pengeluaran';
-    if (val === 'INCOME') return 'Pemasukan';
+    if (val === 'EXPENSE') return lang === 'en' ? 'Expense' : 'Pengeluaran';
+    if (val === 'INCOME') return lang === 'en' ? 'Income' : 'Pemasukan';
   }
 
   if (key === 'systemRole' || key === 'groupRole') {
-    return ROLE_LABELS[String(val)] || String(val);
+    return ROLE_LABELS[lang][String(val)] || String(val);
   }
 
   if (key === 'isActive') {
-    return Number(val) === 1 ? 'Aktif' : 'Nonaktif';
+    return Number(val) === 1
+      ? lang === 'en' ? 'Active' : 'Aktif'
+      : lang === 'en' ? 'Inactive' : 'Nonaktif';
   }
 
   if (key === 'isArchived') {
-    return Number(val) === 1 ? 'Diarsipkan' : 'Aktif';
+    return Number(val) === 1
+      ? lang === 'en' ? 'Archived' : 'Diarsipkan'
+      : lang === 'en' ? 'Active' : 'Aktif';
   }
 
   if (key === 'rowCount') {
-    return `${val} baris`;
+    return lang === 'en' ? `${val} rows` : `${val} baris`;
   }
 
   return String(val);
 }
 
-function getActionMeta(action: string): { label: string; dot: string } {
+function getActionMeta(action: string, lang: LocaleLang): { label: string; dot: string } {
+  const isEn = lang === 'en';
   switch (action) {
     case 'CREATE_TRANSACTION':
-      return { label: 'Menambah transaksi', dot: 'bg-[#15803D]' };
+      return { label: isEn ? 'Added transaction' : 'Menambah transaksi', dot: 'bg-[#15803D]' };
     case 'UPDATE_TRANSACTION':
-      return { label: 'Mengubah transaksi', dot: 'bg-[#1F2937]' };
+      return { label: isEn ? 'Updated transaction' : 'Mengubah transaksi', dot: 'bg-[#1F2937]' };
     case 'DELETE_TRANSACTION':
-      return { label: 'Menghapus transaksi', dot: 'bg-[#C92A2A]' };
+      return { label: isEn ? 'Deleted transaction' : 'Menghapus transaksi', dot: 'bg-[#C92A2A]' };
     case 'VERIFY_DUPLICATE_OK':
-      return { label: 'Memverifikasi transaksi sah', dot: 'bg-[#D97706]' };
+      return { label: isEn ? 'Verified transaction' : 'Memverifikasi transaksi sah', dot: 'bg-[#D97706]' };
     case 'UPLOAD_RECEIPT':
-      return { label: 'Mengunggah lampiran nota', dot: 'bg-[#15803D]' };
+      return { label: isEn ? 'Uploaded receipt' : 'Mengunggah lampiran nota', dot: 'bg-[#15803D]' };
     case 'IMPORT_EXCEL_TRANSACTIONS':
-      return { label: 'Mengimpor data Excel', dot: 'bg-[#1F2937]' };
+      return { label: isEn ? 'Imported Excel data' : 'Mengimpor data Excel', dot: 'bg-[#1F2937]' };
     case 'CREATE_GROUP':
-      return { label: 'Membuat grup baru', dot: 'bg-[#15803D]' };
+      return { label: isEn ? 'Created group' : 'Membuat grup baru', dot: 'bg-[#15803D]' };
     case 'UPDATE_GROUP':
-      return { label: 'Mengubah pengaturan grup', dot: 'bg-[#1F2937]' };
+      return { label: isEn ? 'Updated group settings' : 'Mengubah pengaturan grup', dot: 'bg-[#1F2937]' };
     case 'DELETE_GROUP':
-      return { label: 'Menghapus grup', dot: 'bg-[#C92A2A]' };
+      return { label: isEn ? 'Deleted group' : 'Menghapus grup', dot: 'bg-[#C92A2A]' };
     case 'CREATE_CATEGORY':
-      return { label: 'Menambah kategori', dot: 'bg-[#15803D]' };
+      return { label: isEn ? 'Added category' : 'Menambah kategori', dot: 'bg-[#15803D]' };
     case 'ADD_GROUP_MEMBER':
-      return { label: 'Menambah anggota grup', dot: 'bg-[#15803D]' };
+      return { label: isEn ? 'Added group member' : 'Menambah anggota grup', dot: 'bg-[#15803D]' };
     case 'UPDATE_MEMBER_ROLE':
-      return { label: 'Mengubah peran anggota', dot: 'bg-[#1F2937]' };
+      return { label: isEn ? 'Updated member role' : 'Mengubah peran anggota', dot: 'bg-[#1F2937]' };
     case 'REMOVE_MEMBER':
-      return { label: 'Mengeluarkan anggota', dot: 'bg-[#C92A2A]' };
+      return { label: isEn ? 'Removed member' : 'Mengeluarkan anggota', dot: 'bg-[#C92A2A]' };
     case 'CREATE_USER':
-      return { label: 'Membuat akun pengguna', dot: 'bg-[#15803D]' };
+      return { label: isEn ? 'Created user account' : 'Membuat akun pengguna', dot: 'bg-[#15803D]' };
     case 'UPDATE_USER':
-      return { label: 'Memperbarui akun pengguna', dot: 'bg-[#1F2937]' };
+      return { label: isEn ? 'Updated user account' : 'Memperbarui akun pengguna', dot: 'bg-[#1F2937]' };
     case 'DELETE_USER':
-      return { label: 'Menghapus akun pengguna', dot: 'bg-[#C92A2A]' };
+      return { label: isEn ? 'Deleted user account' : 'Menghapus akun pengguna', dot: 'bg-[#C92A2A]' };
     case 'SEED_INITIAL_DATA':
-      return { label: 'Inisialisasi data awal', dot: 'bg-[#6B7280]' };
+      return { label: isEn ? 'Initialized seed data' : 'Inisialisasi data awal', dot: 'bg-[#6B7280]' };
+    case 'CREATE_ACCOUNT':
+      return { label: isEn ? 'Added cash account' : 'Menambah rekening kas', dot: 'bg-[#15803D]' };
+    case 'UPDATE_ACCOUNT':
+      return { label: isEn ? 'Updated cash account' : 'Mengubah rekening kas', dot: 'bg-[#1F2937]' };
+    case 'DELETE_ACCOUNT':
+      return { label: isEn ? 'Deleted cash account' : 'Menghapus rekening kas', dot: 'bg-[#C92A2A]' };
+    case 'APPROVE_TRANSACTION':
+      return { label: isEn ? 'Approved transaction' : 'Menyetujui transaksi', dot: 'bg-[#15803D]' };
+    case 'REJECT_TRANSACTION':
+      return { label: isEn ? 'Rejected transaction' : 'Menolak transaksi', dot: 'bg-[#C92A2A]' };
+    case 'CLOSE_PERIOD':
+      return { label: isEn ? 'Closed period' : 'Menutup buku periode', dot: 'bg-[#1F2937]' };
+    case 'REOPEN_PERIOD':
+      return { label: isEn ? 'Reopened period' : 'Membuka kembali periode', dot: 'bg-[#D97706]' };
     default:
       return { label: action.replace(/_/g, ' ').toLowerCase(), dot: 'bg-[#6B7280]' };
   }
@@ -157,106 +224,165 @@ function getActionMeta(action: string): { label: string; dot: string } {
 function buildSummary(
   action: string,
   oldObj: Record<string, any> | null,
-  newObj: Record<string, any> | null
+  newObj: Record<string, any> | null,
+  lang: LocaleLang
 ): string {
+  const isEn = lang === 'en';
   switch (action) {
     case 'CREATE_TRANSACTION': {
-      const desc = newObj?.description ? `"${newObj.description}"` : 'transaksi baru';
-      const total = newObj?.totalPrice !== undefined ? ` senilai ${formatRupiah(Number(newObj.totalPrice))}` : '';
-      return `Menambahkan ${desc}${total}`;
+      const desc = newObj?.description ? `"${newObj.description}"` : isEn ? 'new transaction' : 'transaksi baru';
+      const total =
+        newObj?.totalPrice !== undefined
+          ? isEn
+            ? ` (${formatRupiah(Number(newObj.totalPrice))})`
+            : ` senilai ${formatRupiah(Number(newObj.totalPrice))}`
+          : '';
+      return isEn ? `Added ${desc}${total}` : `Menambahkan ${desc}${total}`;
     }
     case 'UPDATE_TRANSACTION': {
       const desc = newObj?.description || oldObj?.description;
-      return desc ? `Memperbarui transaksi "${desc}"` : 'Memperbarui data transaksi';
+      return desc
+        ? isEn
+          ? `Updated transaction "${desc}"`
+          : `Memperbarui transaksi "${desc}"`
+        : isEn
+        ? 'Updated transaction details'
+        : 'Memperbarui data transaksi';
     }
     case 'DELETE_TRANSACTION': {
-      const desc = oldObj?.description ? `"${oldObj.description}"` : 'transaksi';
+      const desc = oldObj?.description ? `"${oldObj.description}"` : isEn ? 'transaction' : 'transaksi';
       const total = oldObj?.totalPrice !== undefined ? ` (${formatRupiah(Number(oldObj.totalPrice))})` : '';
-      return `Menghapus ${desc}${total}`;
+      return isEn ? `Deleted ${desc}${total}` : `Menghapus ${desc}${total}`;
     }
     case 'VERIFY_DUPLICATE_OK': {
       const note = newObj?.verificationNote ? `: "${newObj.verificationNote}"` : '';
-      return `Menandai transaksi bukan dobel${note}`;
+      return isEn ? `Marked transaction as not duplicate${note}` : `Menandai transaksi bukan ganda${note}`;
     }
     case 'UPLOAD_RECEIPT':
-      return 'Melampirkan berkas nota transaksi';
+      return isEn ? 'Attached receipt file to transaction' : 'Melampirkan bukti transaksi';
     case 'IMPORT_EXCEL_TRANSACTIONS': {
       const count = newObj?.rowCount;
+      if (isEn) {
+        return count !== undefined ? `Imported ${count} transactions from Excel` : 'Imported transactions from Excel';
+      }
       return count !== undefined ? `Mengimpor ${count} transaksi dari berkas Excel` : 'Mengimpor transaksi dari Excel';
     }
     case 'CREATE_GROUP': {
-      const name = newObj?.name ? `"${newObj.name}"` : 'baru';
+      const name = newObj?.name ? `"${newObj.name}"` : isEn ? 'new group' : 'baru';
       const budget =
-        newObj?.budgetLimit !== undefined ? ` (Pagu ${formatRupiah(Number(newObj.budgetLimit))})` : '';
-      return `Grup ${name} dibuat${budget}`;
+        newObj?.budgetLimit !== undefined
+          ? isEn
+            ? ` (Budget ${formatRupiah(Number(newObj.budgetLimit))})`
+            : ` (Anggaran ${formatRupiah(Number(newObj.budgetLimit))})`
+          : '';
+      return isEn ? `Created group ${name}${budget}` : `Grup ${name} dibuat${budget}`;
     }
     case 'UPDATE_GROUP': {
       if (newObj?.budgetLimit !== undefined && oldObj?.budgetLimit !== newObj.budgetLimit) {
-        return `Pagu anggaran diubah menjadi ${formatRupiah(Number(newObj.budgetLimit))}`;
+        return isEn
+          ? `Budget limit changed to ${formatRupiah(Number(newObj.budgetLimit))}`
+          : `Batas anggaran diubah menjadi ${formatRupiah(Number(newObj.budgetLimit))}`;
       }
       if (newObj?.name) {
-        return `Pengaturan grup "${newObj.name}" diperbarui`;
+        return isEn ? `Updated group "${newObj.name}" settings` : `Pengaturan grup "${newObj.name}" diperbarui`;
       }
-      return 'Pengaturan grup diperbarui';
+      return isEn ? 'Updated group settings' : 'Pengaturan grup diperbarui';
     }
     case 'DELETE_GROUP': {
-      const name = oldObj?.name ? `"${oldObj.name}"` : 'grup';
-      return `Menghapus grup ${name}`;
+      const name = oldObj?.name ? `"${oldObj.name}"` : isEn ? 'group' : 'grup';
+      return isEn ? `Deleted group ${name}` : `Menghapus grup ${name}`;
     }
     case 'CREATE_CATEGORY': {
-      const name = newObj?.name ? `"${newObj.name}"` : 'baru';
-      return `Menambah kategori ${name}`;
+      const name = newObj?.name ? `"${newObj.name}"` : isEn ? 'new category' : 'baru';
+      return isEn ? `Added category ${name}` : `Menambah kategori ${name}`;
     }
     case 'ADD_GROUP_MEMBER': {
-      const email = newObj?.userEmail || 'pengguna';
-      const role = newObj?.groupRole ? ` sebagai ${ROLE_LABELS[newObj.groupRole] || newObj.groupRole}` : '';
-      return `Menambahkan ${email}${role}`;
+      const email = newObj?.userEmail || (isEn ? 'user' : 'pengguna');
+      const roleLabel = newObj?.groupRole ? ROLE_LABELS[lang][newObj.groupRole] || newObj.groupRole : '';
+      return roleLabel
+        ? isEn
+          ? `Added ${email} as ${roleLabel}`
+          : `Menambahkan ${email} sebagai ${roleLabel}`
+        : isEn
+        ? `Added ${email}`
+        : `Menambahkan ${email}`;
     }
     case 'UPDATE_MEMBER_ROLE': {
-      const role = newObj?.groupRole ? ROLE_LABELS[newObj.groupRole] || newObj.groupRole : '-';
-      return `Peran anggota diubah menjadi ${role}`;
+      const role = newObj?.groupRole ? ROLE_LABELS[lang][newObj.groupRole] || newObj.groupRole : '-';
+      return isEn ? `Member role changed to ${role}` : `Peran anggota diubah menjadi ${role}`;
     }
     case 'REMOVE_MEMBER':
-      return 'Mengeluarkan anggota dari grup';
+      return isEn ? 'Removed member from group' : 'Mengeluarkan anggota dari grup';
     case 'CREATE_USER': {
-      const name = newObj?.name || newObj?.email || 'pengguna baru';
-      return `Membuat akun untuk ${name}`;
+      const name = newObj?.name || newObj?.email || (isEn ? 'new user' : 'pengguna baru');
+      return isEn ? `Created account for ${name}` : `Membuat akun untuk ${name}`;
     }
     case 'UPDATE_USER': {
-      const name = newObj?.name || oldObj?.name || 'pengguna';
-      return `Memperbarui profil/akses ${name}`;
+      const name = newObj?.name || oldObj?.name || (isEn ? 'user' : 'pengguna');
+      return isEn ? `Updated profile/access for ${name}` : `Memperbarui profil/akses ${name}`;
     }
     case 'DELETE_USER': {
-      const name = oldObj?.name || oldObj?.email || 'pengguna';
-      return `Menghapus akun ${name}`;
+      const name = oldObj?.name || oldObj?.email || (isEn ? 'user' : 'pengguna');
+      return isEn ? `Deleted account ${name}` : `Menghapus akun ${name}`;
     }
     case 'SEED_INITIAL_DATA':
-      return newObj?.message || 'Inisialisasi data awal sistem';
+      return isEn ? 'Initialized default workspace data' : newObj?.message || 'Inisialisasi data awal sistem';
+    case 'CREATE_ACCOUNT':
+      return isEn
+        ? `Added account "${newObj?.name || '-'}"`
+        : `Menambah rekening "${newObj?.name || '-'}"`;
+    case 'UPDATE_ACCOUNT':
+      return isEn
+        ? `Updated account "${newObj?.name || oldObj?.name || '-'}"`
+        : `Memperbarui rekening "${newObj?.name || oldObj?.name || '-'}"`;
+    case 'DELETE_ACCOUNT':
+      return isEn
+        ? `Deleted account "${oldObj?.name || '-'}"`
+        : `Menghapus rekening "${oldObj?.name || '-'}"`;
+    case 'APPROVE_TRANSACTION':
+      return isEn
+        ? `Approved "${newObj?.description || '-'}"`
+        : `Menyetujui "${newObj?.description || '-'}"`;
+    case 'REJECT_TRANSACTION':
+      return isEn
+        ? `Rejected "${newObj?.description || '-'}"`
+        : `Menolak "${newObj?.description || '-'}"`;
+    case 'CLOSE_PERIOD':
+      return isEn
+        ? `Closed accounting period ${newObj?.period || ''}`
+        : `Menutup buku periode ${newObj?.period || ''}`;
+    case 'REOPEN_PERIOD':
+      return isEn
+        ? `Reopened accounting period ${oldObj?.period || ''}`
+        : `Membuka kembali periode ${oldObj?.period || ''}`;
     default:
-      return 'Aktivitas sistem tercatat';
+      return isEn ? 'System activity recorded' : 'Aktivitas sistem tercatat';
   }
 }
 
 function buildChanges(
   oldObj: Record<string, any> | null,
-  newObj: Record<string, any> | null
+  newObj: Record<string, any> | null,
+  lang: LocaleLang
 ): AuditChangeRow[] {
   const rows: AuditChangeRow[] = [];
+  const labels = FIELD_LABELS[lang];
+  const pwLabel = lang === 'en' ? 'Password' : 'Kata Sandi';
 
   if (oldObj && newObj) {
     const keys = new Set([...Object.keys(oldObj), ...Object.keys(newObj)]);
     for (const key of keys) {
       if (IGNORED_FIELDS.has(key)) continue;
       if (key === 'passwordHash') {
-        rows.push({ label: 'Kata Sandi', newValue: 'Diperbarui' });
+        rows.push({ label: pwLabel, newValue: lang === 'en' ? 'Updated' : 'Diperbarui' });
         continue;
       }
       if (!(key in newObj)) continue;
-      const oldFormatted = formatFieldValue(key, oldObj[key]);
-      const newFormatted = formatFieldValue(key, newObj[key]);
+      const oldFormatted = formatFieldValue(key, oldObj[key], lang);
+      const newFormatted = formatFieldValue(key, newObj[key], lang);
       if (oldFormatted !== newFormatted) {
         rows.push({
-          label: FIELD_LABELS[key] || key,
+          label: labels[key] || key,
           oldValue: oldFormatted,
           newValue: newFormatted,
         });
@@ -270,12 +396,12 @@ function buildChanges(
     for (const [key, val] of Object.entries(singleObj)) {
       if (IGNORED_FIELDS.has(key)) continue;
       if (key === 'passwordHash') {
-        rows.push({ label: 'Kata Sandi', singleValue: 'Diatur' });
+        rows.push({ label: pwLabel, singleValue: lang === 'en' ? 'Set' : 'Diatur' });
         continue;
       }
       rows.push({
-        label: FIELD_LABELS[key] || key,
-        singleValue: formatFieldValue(key, val),
+        label: labels[key] || key,
+        singleValue: formatFieldValue(key, val, lang),
       });
     }
   }
@@ -283,12 +409,12 @@ function buildChanges(
   return rows;
 }
 
-export function formatAuditEntry(log: AuditLogItem): FormattedAuditEntry {
-  const meta = getActionMeta(log.action);
+export function formatAuditEntry(log: AuditLogItem, lang: LocaleLang = 'id'): FormattedAuditEntry {
+  const meta = getActionMeta(log.action, lang);
   const oldObj = safeParseJson(log.oldValues);
   const newObj = safeParseJson(log.newValues);
-  const summary = buildSummary(log.action, oldObj, newObj);
-  const changes = buildChanges(oldObj, newObj);
+  const summary = buildSummary(log.action, oldObj, newObj, lang);
+  const changes = buildChanges(oldObj, newObj, lang);
 
   return {
     label: meta.label,

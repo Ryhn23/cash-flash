@@ -3,8 +3,9 @@ import { Modal } from '../ui/Modal.js';
 import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { Select } from '../ui/Select.js';
-import type { Transaction, GroupCategory } from '../../types/index.js';
+import type { Transaction, GroupCategory, CashAccount } from '../../types/index.js';
 import { formatRupiah, parseRupiahInput } from '../../utils/format.js';
+import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
 export interface TransactionModalProps {
@@ -13,6 +14,7 @@ export interface TransactionModalProps {
   onSubmit: (data: any) => Promise<void>;
   transaction?: Transaction | null;
   categories: GroupCategory[];
+  accounts?: CashAccount[];
   units: string[];
 }
 
@@ -22,16 +24,20 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   onSubmit,
   transaction,
   categories,
+  accounts = [],
   units,
 }) => {
   const isEditing = !!transaction;
+  const { t } = useTranslation();
 
   const [calcMode, setCalcMode] = useState<'FORWARD' | 'REVERSE'>('FORWARD');
 
   const [txDate, setTxDate] = useState('');
-  const [type, setType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
+  const [type, setType] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>('EXPENSE');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState<string>('');
+  const [accountId, setAccountId] = useState<string>('');
+  const [transferAccountId, setTransferAccountId] = useState<string>('');
   const [quantity, setQuantity] = useState<number>(1);
   const [unit, setUnit] = useState<string>('Unit');
   const [customUnit, setCustomUnit] = useState<string>('');
@@ -44,11 +50,15 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const defaultAcc = accounts.find((a) => a.isDefault === 1)?.id || accounts[0]?.id || '';
+    const secondAcc = accounts.find((a) => a.id !== defaultAcc)?.id || '';
     if (transaction) {
       setTxDate(transaction.txDate);
       setType(transaction.type);
       setDescription(transaction.description);
       setCategoryId(transaction.categoryId || '');
+      setAccountId(transaction.accountId || defaultAcc);
+      setTransferAccountId(transaction.transferAccountId || secondAcc);
       setQuantity(transaction.quantity);
       setUnitPrice(transaction.unitPrice);
       setTotalPrice(transaction.totalPrice);
@@ -67,6 +77,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setType('EXPENSE');
       setDescription('');
       setCategoryId(categories[0]?.id || '');
+      setAccountId(defaultAcc);
+      setTransferAccountId(secondAcc);
       setQuantity(1);
       setUnit(units[0] || 'Unit');
       setCustomUnit('');
@@ -77,7 +89,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setCalcMode('FORWARD');
     }
     setError(null);
-  }, [transaction, isOpen, categories, units]);
+  }, [transaction, isOpen, categories, accounts, units]);
 
   const handleQuantityChange = (val: number) => {
     const qty = Math.max(0.001, val);
@@ -123,17 +135,50 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     setError(null);
 
     if (!description.trim()) {
-      setError('Uraian belanja wajib diisi');
+      setError(t('modal.errDescRequired'));
+      return;
+    }
+
+    if (type === 'TRANSFER') {
+      if (!accountId || !transferAccountId || accountId === transferAccountId) {
+        setError(t('accounts.errSameAccount'));
+        return;
+      }
+      if (totalPrice <= 0) {
+        setError(t('modal.errTotalPositive'));
+        return;
+      }
+      setIsSubmitting(true);
+      try {
+        await onSubmit({
+          txDate,
+          type: 'TRANSFER',
+          description: description.trim(),
+          accountId,
+          transferAccountId,
+          quantity: 1,
+          unit: 'Transfer',
+          unitPrice: totalPrice,
+          totalPrice,
+          calcMode: 'REVERSE',
+          verificationNote: verificationNote.trim() || undefined,
+        });
+        onClose();
+      } catch (err: any) {
+        setError(err.message || 'Gagal menyimpan transaksi');
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
     if (quantity <= 0) {
-      setError('Jumlah (Qty) harus lebih dari 0');
+      setError(t('modal.errQtyPositive'));
       return;
     }
 
     if (totalPrice <= 0) {
-      setError('Total harga harus lebih dari Rp 0');
+      setError(t('modal.errTotalPositive'));
       return;
     }
 
@@ -146,6 +191,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         type,
         description: description.trim(),
         categoryId: categoryId || null,
+        accountId: accountId || null,
         quantity,
         unit: finalUnit,
         unitPrice,
@@ -165,7 +211,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isEditing ? 'Ubah Transaksi' : 'Tambah Transaksi'}
+      title={isEditing ? t('modal.txEditTitle') : t('modal.txAddTitle')}
       maxWidth="xl"
     >
       <form onSubmit={handleSubmit} className="space-y-3">
@@ -179,7 +225,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         {/* Row 1: Tanggal & Tipe Transaksi */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input
-            label="Tanggal Transaksi"
+            label={t('modal.txDate')}
             type="date"
             value={txDate}
             onChange={(e) => setTxDate(e.target.value)}
@@ -188,68 +234,145 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
           <div>
             <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-              Tipe Transaksi <span className="text-[#C92A2A]">*</span>
+              {t('modal.txType')} <span className="text-[#C92A2A]">*</span>
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className={clsx('grid gap-1.5', accounts.length >= 2 ? 'grid-cols-3' : 'grid-cols-2')}>
               <button
                 type="button"
                 onClick={() => setType('EXPENSE')}
                 className={clsx(
-                  'h-8 px-3 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1.5 transition-colors',
+                  'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
                   type === 'EXPENSE'
                     ? 'bg-[#FEF2F2] border-rose-300 text-[#C92A2A] font-semibold'
                     : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
                 )}
               >
                 <i className="fa-solid fa-arrow-down text-[10px]" />
-                <span>Pengeluaran</span>
+                <span>{t('ledger.typeExpense')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setType('INCOME')}
                 className={clsx(
-                  'h-8 px-3 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1.5 transition-colors',
+                  'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
                   type === 'INCOME'
                     ? 'bg-[#F0FDF4] border-emerald-300 text-[#15803D] font-semibold'
                     : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
                 )}
               >
                 <i className="fa-solid fa-arrow-up text-[10px]" />
-                <span>Pemasukan</span>
+                <span>{t('ledger.typeIncome')}</span>
               </button>
+              {accounts.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => setType('TRANSFER')}
+                  className={clsx(
+                    'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
+                    type === 'TRANSFER'
+                      ? 'bg-[#ECEEF2] border-[#1F2937] text-[#111827] font-semibold'
+                      : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
+                  )}
+                >
+                  <i className="fa-solid fa-right-left text-[10px]" />
+                  <span>{t('accounts.typeTransfer')}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Row 2: Uraian Deskripsi */}
+        {/* Row 2: Deskripsi Transaksi */}
         <Input
-          label="Uraian / Deskripsi Belanja"
-          placeholder="Contoh: Biaya Operasional Kantor, Kertas HVS A4..."
+          label={t('modal.txDesc')}
+          placeholder={t('modal.txDescPlaceholder')}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           required
         />
 
-        {/* Row 3: Kategori */}
-        <Select
-          label="Kategori Pengeluaran"
-          value={categoryId}
-          onChange={(e) => setCategoryId(e.target.value)}
-          required
-        >
-          <option value="">-- Pilih Kategori --</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
+        {/* Row 3: Transfer accounts OR Category + Account */}
+        {type === 'TRANSFER' ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Select
+                label={t('accounts.fromAccount')}
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                required
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </Select>
 
-        {/* Dual-Direction Calculation Mode Selector */}
+              <Select
+                label={t('accounts.toAccount')}
+                value={transferAccountId}
+                onChange={(e) => setTransferAccountId(e.target.value)}
+                required
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                {t('accounts.transferAmount')} <span className="text-[#C92A2A]">*</span>
+              </label>
+              <input
+                type="text"
+                className="w-full input-base tabular-data font-semibold text-[#111827]"
+                value={totalPrice ? formatRupiah(totalPrice) : ''}
+                onChange={(e) => setTotalPrice(parseRupiahInput(e.target.value))}
+                placeholder="Rp 0"
+                required
+              />
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className={clsx('grid gap-3', accounts.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
+              <Select
+                label={t('modal.txCategory')}
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                required
+              >
+                <option value="">{t('modal.txCategorySelect')}</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+
+              {accounts.length > 0 && (
+                <Select
+                  label={t('accounts.selectAccount')}
+                  value={accountId}
+                  onChange={(e) => setAccountId(e.target.value)}
+                >
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </div>
+
+            {/* Dual-Direction Calculation Mode Selector */}
         <div className="flex items-center justify-between p-2 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px]">
           <span className="text-xs font-semibold text-[#374151] flex items-center gap-1.5">
             <i className="fa-solid fa-calculator text-[#4B5563]" />
-            <span>Metode Perhitungan:</span>
+            <span>{t('modal.calcMethod')}</span>
           </span>
           <div className="flex items-center gap-1 bg-white p-0.5 border border-[#C4CBD4] rounded-[3px]">
             <button
@@ -262,7 +385,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   : 'text-[#4B5563] hover:text-[#111827]'
               )}
             >
-              Mode A: Qty &times; Satuan
+              {t('modal.calcForward')}
             </button>
             <button
               type="button"
@@ -274,7 +397,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   : 'text-[#4B5563] hover:text-[#111827]'
               )}
             >
-              Mode B: Split dari Total Nota
+              {t('modal.calcReverse')}
             </button>
           </div>
         </div>
@@ -282,7 +405,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         {/* Row 4: Jumlah, Satuan, Harga Satuan, Total Harga */}
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
           <Input
-            label="Jumlah (Qty)"
+            label={t('modal.qty')}
             type="number"
             step="any"
             min="0.001"
@@ -293,7 +416,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
           <div>
             <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-              Satuan <span className="text-[#C92A2A]">*</span>
+              {t('modal.unit')} <span className="text-[#C92A2A]">*</span>
             </label>
             {!isCustomUnit ? (
               <select
@@ -312,13 +435,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     {u}
                   </option>
                 ))}
-                <option value="CUSTOM">+ Tulis Satuan Lain...</option>
+                <option value="CUSTOM">{t('modal.unitCustomOption')}</option>
               </select>
             ) : (
               <div className="flex items-center gap-1">
                 <input
                   type="text"
-                  placeholder="Ketik satuan..."
+                  placeholder={t('modal.unitCustomPlaceholder')}
                   className="w-full input-base"
                   value={customUnit}
                   onChange={(e) => setCustomUnit(e.target.value)}
@@ -328,7 +451,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   type="button"
                   onClick={() => setIsCustomUnit(false)}
                   className="px-2 py-1.5 text-xs text-[#6B7280] hover:text-[#111827]"
-                  title="Kembali ke daftar satuan"
                 >
                   <i className="fa-solid fa-rotate-left" />
                 </button>
@@ -338,7 +460,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
           <div>
             <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-              Harga Satuan
+              {t('modal.unitPrice')}
               {calcMode === 'REVERSE' && <span className="text-[#6B7280] font-normal"> (Auto)</span>}
             </label>
             <input
@@ -360,7 +482,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
           <div>
             <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-              Total Harga <span className="text-[#C92A2A]">*</span>
+              {t('modal.totalPrice')} <span className="text-[#C92A2A]">*</span>
               {calcMode === 'FORWARD' && <span className="text-[#6B7280] font-normal"> (Auto)</span>}
             </label>
             <input
@@ -381,16 +503,18 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             />
           </div>
         </div>
+          </>
+        )}
 
         {/* Row 5: Catatan / Keterangan */}
         <div>
           <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-            Catatan Tambahan
+            {t('modal.notes')}
           </label>
           <textarea
             rows={2}
             className="w-full p-2 text-xs rounded-[3px] border border-[#C4CBD4] bg-white text-[#111827] focus:outline-none focus:border-[#1F2937]"
-            placeholder="Nomor nota, spesifikasi item, atau catatan tambahan..."
+            placeholder={t('modal.notesPlaceholder')}
             value={verificationNote}
             onChange={(e) => setVerificationNote(e.target.value)}
           />
@@ -399,10 +523,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         {/* Actions Footer */}
         <div className="pt-2.5 border-t border-[#DFE3E8] flex items-center justify-end gap-2">
           <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
-            Batal
+            {t('common.cancel')}
           </Button>
           <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting}>
-            {isEditing ? 'Perbarui Transaksi' : 'Simpan Transaksi'}
+            {isEditing ? t('modal.txSubmitEdit') : t('modal.txSubmitAdd')}
           </Button>
         </div>
       </form>

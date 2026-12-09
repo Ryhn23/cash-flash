@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import path from 'node:path';
 import fs from 'node:fs';
+import { v4 as uuidv4 } from 'uuid';
 import * as schema from './schema.js';
 
 const DB_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(process.cwd(), 'data');
@@ -57,6 +58,8 @@ export function initDb() {
       slug TEXT NOT NULL UNIQUE,
       description TEXT,
       budget_limit INTEGER NOT NULL DEFAULT 0,
+      approval_enabled INTEGER NOT NULL DEFAULT 0,
+      approval_threshold INTEGER NOT NULL DEFAULT 0,
       is_archived INTEGER NOT NULL DEFAULT 0,
       created_by TEXT NOT NULL REFERENCES users(id),
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -88,18 +91,48 @@ export function initDb() {
       UNIQUE(group_id, name)
     );
 
+    CREATE TABLE IF NOT EXISTS cash_accounts (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL REFERENCES financial_groups(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      account_type TEXT NOT NULL DEFAULT 'CASH' CHECK(account_type IN ('CASH', 'BANK', 'EWALLET', 'PETTY_CASH')),
+      account_number TEXT,
+      initial_balance INTEGER NOT NULL DEFAULT 0,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(group_id, name)
+    );
+
+    CREATE INDEX IF NOT EXISTS cash_accounts_group_idx ON cash_accounts(group_id);
+
+    CREATE TABLE IF NOT EXISTS closed_periods (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL REFERENCES financial_groups(id) ON DELETE CASCADE,
+      period TEXT NOT NULL,
+      closed_by TEXT NOT NULL REFERENCES users(id),
+      closed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      note TEXT,
+      UNIQUE(group_id, period)
+    );
+
     CREATE TABLE IF NOT EXISTS transactions (
       id TEXT PRIMARY KEY,
       group_id TEXT NOT NULL REFERENCES financial_groups(id) ON DELETE CASCADE,
       tx_date TEXT NOT NULL,
-      type TEXT NOT NULL DEFAULT 'EXPENSE' CHECK(type IN ('EXPENSE', 'INCOME')),
+      type TEXT NOT NULL DEFAULT 'EXPENSE' CHECK(type IN ('EXPENSE', 'INCOME', 'TRANSFER')),
       description TEXT NOT NULL,
       category_id TEXT REFERENCES group_categories(id) ON DELETE SET NULL,
+      account_id TEXT REFERENCES cash_accounts(id) ON DELETE SET NULL,
+      transfer_account_id TEXT REFERENCES cash_accounts(id) ON DELETE SET NULL,
       quantity REAL NOT NULL,
       unit TEXT NOT NULL,
       unit_price REAL NOT NULL,
       total_price INTEGER NOT NULL,
       data_status TEXT NOT NULL DEFAULT 'OK' CHECK(data_status IN ('OK', 'INCOMPLETE', 'POTENTIAL_DUPLICATE', 'VERIFIED_DUPLICATE_OK')),
+      approval_status TEXT NOT NULL DEFAULT 'APPROVED' CHECK(approval_status IN ('APPROVED', 'PENDING', 'REJECTED')),
+      approved_by TEXT REFERENCES users(id),
+      approved_at TEXT,
+      approval_note TEXT,
       verification_note TEXT,
       verified_by TEXT REFERENCES users(id),
       receipt_path TEXT,
@@ -130,6 +163,120 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS audit_logs_group_created_idx ON audit_logs(group_id, created_at);
     CREATE INDEX IF NOT EXISTS audit_logs_actor_idx ON audit_logs(actor_id);
   `);
+
+  // Idempotent migrations for existing SQLite databases
+  const groupCols = sqlite.prepare(`PRAGMA table_info(financial_groups)`).all() as Array<{ name: string }>;
+  const groupColNames = new Set(groupCols.map((c) => c.name));
+  if (!groupColNames.has('approval_enabled')) {
+    sqlite.exec(`ALTER TABLE financial_groups ADD COLUMN approval_enabled INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!groupColNames.has('approval_threshold')) {
+    sqlite.exec(`ALTER TABLE financial_groups ADD COLUMN approval_threshold INTEGER NOT NULL DEFAULT 0`);
+  }
+
+  const txTableMeta = sqlite
+    .prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='transactions'`)
+    .get() as { sql?: string } | undefined;
+
+  if (txTableMeta?.sql && (!txTableMeta.sql.includes("'TRANSFER'") || !txTableMeta.sql.includes('approval_status'))) {
+    sqlite.pragma('foreign_keys = OFF');
+    try {
+      sqlite.exec(`
+        BEGIN;
+        CREATE TABLE transactions_new (
+          id TEXT PRIMARY KEY,
+          group_id TEXT NOT NULL REFERENCES financial_groups(id) ON DELETE CASCADE,
+          tx_date TEXT NOT NULL,
+          type TEXT NOT NULL DEFAULT 'EXPENSE' CHECK(type IN ('EXPENSE', 'INCOME', 'TRANSFER')),
+          description TEXT NOT NULL,
+          category_id TEXT REFERENCES group_categories(id) ON DELETE SET NULL,
+          account_id TEXT REFERENCES cash_accounts(id) ON DELETE SET NULL,
+          transfer_account_id TEXT REFERENCES cash_accounts(id) ON DELETE SET NULL,
+          quantity REAL NOT NULL,
+          unit TEXT NOT NULL,
+          unit_price REAL NOT NULL,
+          total_price INTEGER NOT NULL,
+          data_status TEXT NOT NULL DEFAULT 'OK' CHECK(data_status IN ('OK', 'INCOMPLETE', 'POTENTIAL_DUPLICATE', 'VERIFIED_DUPLICATE_OK')),
+          approval_status TEXT NOT NULL DEFAULT 'APPROVED' CHECK(approval_status IN ('APPROVED', 'PENDING', 'REJECTED')),
+          approved_by TEXT REFERENCES users(id),
+          approved_at TEXT,
+          approval_note TEXT,
+          verification_note TEXT,
+          verified_by TEXT REFERENCES users(id),
+          receipt_path TEXT,
+          created_by TEXT NOT NULL REFERENCES users(id),
+          updated_by TEXT NOT NULL REFERENCES users(id),
+          created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+
+        INSERT INTO transactions_new (
+          id, group_id, tx_date, type, description, category_id,
+          account_id, transfer_account_id, quantity, unit, unit_price, total_price,
+          data_status, approval_status, approved_by, approved_at, approval_note,
+          verification_note, verified_by, receipt_path, created_by, updated_by, created_at, updated_at
+        )
+        SELECT
+          id, group_id, tx_date, type, description, category_id,
+          NULL, NULL, quantity, unit, unit_price, total_price,
+          data_status, 'APPROVED', NULL, NULL, NULL,
+          verification_note, verified_by, receipt_path, created_by, updated_by, created_at, updated_at
+        FROM transactions;
+
+        DROP TABLE transactions;
+        ALTER TABLE transactions_new RENAME TO transactions;
+
+        CREATE INDEX IF NOT EXISTS transactions_group_date_idx ON transactions(group_id, tx_date);
+        CREATE INDEX IF NOT EXISTS transactions_group_idx ON transactions(group_id);
+        CREATE INDEX IF NOT EXISTS transactions_group_status_idx ON transactions(group_id, data_status);
+        CREATE INDEX IF NOT EXISTS transactions_group_cat_idx ON transactions(group_id, category_id);
+        CREATE INDEX IF NOT EXISTS transactions_group_account_idx ON transactions(group_id, account_id);
+        CREATE INDEX IF NOT EXISTS transactions_group_approval_idx ON transactions(group_id, approval_status);
+        COMMIT;
+      `);
+    } catch (err) {
+      sqlite.exec('ROLLBACK;');
+      throw err;
+    } finally {
+      sqlite.pragma('foreign_keys = ON');
+    }
+  }
+
+  sqlite.exec(`
+    CREATE INDEX IF NOT EXISTS transactions_group_account_idx ON transactions(group_id, account_id);
+    CREATE INDEX IF NOT EXISTS transactions_group_approval_idx ON transactions(group_id, approval_status);
+  `);
+
+  // Ensure every existing financial group has at least one default cash account & backfill unlinked txs
+  const runBackfill = sqlite.transaction(() => {
+    const groupsWithoutAccounts = sqlite
+      .prepare(
+        `SELECT id FROM financial_groups g WHERE NOT EXISTS (SELECT 1 FROM cash_accounts a WHERE a.group_id = g.id)`
+      )
+      .all() as Array<{ id: string }>;
+
+    if (groupsWithoutAccounts.length === 0) return;
+
+    const insertAccount = sqlite.prepare(
+      `INSERT OR IGNORE INTO cash_accounts (id, group_id, name, account_type, initial_balance, is_default) VALUES (?, ?, 'Kas Utama', 'CASH', 0, 1)`
+    );
+    const backfillTx = sqlite.prepare(
+      `UPDATE transactions SET account_id = ? WHERE group_id = ? AND account_id IS NULL`
+    );
+
+    for (const g of groupsWithoutAccounts) {
+      try {
+        const accId = uuidv4();
+        const info = insertAccount.run(accId, g.id);
+        if (info.changes > 0) {
+          backfillTx.run(accId, g.id);
+        }
+      } catch {
+        // Group may have been deleted concurrently by a parallel test
+      }
+    }
+  });
+  runBackfill.immediate();
 }
 
 // Auto initialize on load

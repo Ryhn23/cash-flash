@@ -7,12 +7,14 @@ import { Select } from '../ui/Select.js';
 import { Modal } from '../ui/Modal.js';
 import { formatRupiah, formatDateIndo, parseRupiahInput } from '../../utils/format.js';
 import { formatAuditEntry } from '../../utils/auditFormat.js';
+import { useTranslation } from '../../i18n/index.js';
 import type { User, FinancialGroup, AuditLogItem } from '../../types/index.js';
 import { useAppStore } from '../../store/useAppStore.js';
 import clsx from 'clsx';
 
 export const AdminManagementView: React.FC = () => {
   const queryClient = useQueryClient();
+  const { t, lang } = useTranslation();
   const { user: currentUser, activeGroup, setActiveGroup, setActiveTab } = useAppStore();
   const [activeAdminTab, setActiveAdminTab] = useState<'users' | 'groups' | 'audit'>('users');
   const [adminSearch, setAdminSearch] = useState('');
@@ -111,14 +113,14 @@ export const AdminManagementView: React.FC = () => {
     const q = adminSearch.trim().toLowerCase();
     if (!q) return auditLogs;
     return auditLogs.filter((log) => {
-      const entry = formatAuditEntry(log);
+      const entry = formatAuditEntry(log, lang);
       return (
         log.actorName.toLowerCase().includes(q) ||
         entry.label.toLowerCase().includes(q) ||
         entry.summary.toLowerCase().includes(q)
       );
     });
-  }, [auditLogs, adminSearch]);
+  }, [auditLogs, adminSearch, lang]);
 
   const handleRefreshActive = () => {
     if (activeAdminTab === 'users') refetchUsers();
@@ -324,7 +326,7 @@ export const AdminManagementView: React.FC = () => {
                 : 'text-[#4B5563] hover:text-[#111827] hover:bg-[#F7F8FA]'
             )}
           >
-            Pengguna ({users.length})
+            {t('admin.tabUsers', { count: users.length })}
           </button>
           <button
             type="button"
@@ -339,7 +341,7 @@ export const AdminManagementView: React.FC = () => {
                 : 'text-[#4B5563] hover:text-[#111827] hover:bg-[#F7F8FA]'
             )}
           >
-            Grup Keuangan ({groups.length})
+            {t('admin.tabGroups', { count: groups.length })}
           </button>
           <button
             type="button"
@@ -354,7 +356,7 @@ export const AdminManagementView: React.FC = () => {
                 : 'text-[#4B5563] hover:text-[#111827] hover:bg-[#F7F8FA]'
             )}
           >
-            Audit Global
+            {t('admin.tabAudit')}
           </button>
         </div>
 
@@ -365,7 +367,7 @@ export const AdminManagementView: React.FC = () => {
             onClick={handleRefreshActive}
             icon="fa-solid fa-arrows-rotate"
           >
-            Segarkan
+            {t('common.refresh')}
           </Button>
           {activeAdminTab === 'users' && (
             <Button
@@ -374,7 +376,7 @@ export const AdminManagementView: React.FC = () => {
               onClick={() => setIsCreateUserOpen(true)}
               icon="fa-solid fa-user-plus"
             >
-              Tambah Pengguna Baru
+              {t('admin.addUser')}
             </Button>
           )}
           {activeAdminTab === 'groups' && (
@@ -384,7 +386,7 @@ export const AdminManagementView: React.FC = () => {
               onClick={() => setIsCreateGroupOpen(true)}
               icon="fa-solid fa-plus"
             >
-              Buat Grup Baru
+              {t('admin.createGroup')}
             </Button>
           )}
         </div>
@@ -395,42 +397,42 @@ export const AdminManagementView: React.FC = () => {
         {/* Row 1: 4-Column System Telemetry Tiles */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">TOTAL PENGGUNA</span>
+            <span className="label-sm">{t('admin.tileUsers')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
               {users.length}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {activeUsersCount} aktif &bull; {superAdminCount} admin utama
+              {activeUsersCount} {t('settings.active').toLowerCase()} &bull; {superAdminCount} {t('role.SUPER_ADMIN').toLowerCase()}
             </div>
           </div>
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">TOTAL GRUP</span>
+            <span className="label-sm">{t('admin.tileGroups')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
               {groups.length}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {activeGroupsCount} aktif &bull; {archivedGroupsCount} diarsipkan
+              {activeGroupsCount} {t('settings.active').toLowerCase()} &bull; {archivedGroupsCount} {t('settings.archived').toLowerCase()}
             </div>
           </div>
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">TRANSAKSI GLOBAL</span>
+            <span className="label-sm">{t('admin.tileTxGlobal')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
               {totalGlobalTransactions}
             </div>
             <div className="text-[11px] text-[#6B7280] mt-0.5">
-              Akumulasi seluruh buku kas
+              {t('admin.panelGroups')}
             </div>
           </div>
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">PAGU TERKELOLA</span>
+            <span className="label-sm">{t('admin.tileBudget')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
               {formatRupiah(totalGlobalBudget)}
             </div>
             <div className="text-[11px] text-[#6B7280] mt-0.5">
-              Total pagu semua grup
+              {t('settings.tileBudget')}
             </div>
           </div>
         </div>
@@ -441,10 +443,10 @@ export const AdminManagementView: React.FC = () => {
           <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
               {activeAdminTab === 'users'
-                ? 'Daftar Pengguna Sistem'
+                ? t('admin.panelUsers')
                 : activeAdminTab === 'groups'
-                ? 'Daftar Grup Keuangan'
-                : 'Riwayat Audit Global'}
+                ? t('admin.panelGroups')
+                : t('admin.panelAudit')}
             </h2>
 
             <div className="relative w-full sm:w-64">
@@ -455,10 +457,10 @@ export const AdminManagementView: React.FC = () => {
                 type="text"
                 placeholder={
                   activeAdminTab === 'users'
-                    ? 'Cari nama atau email...'
+                    ? t('admin.searchUsers')
                     : activeAdminTab === 'groups'
-                    ? 'Cari nama atau slug grup...'
-                    : 'Cari pelaku atau aktivitas...'
+                    ? t('admin.searchGroups')
+                    : t('admin.searchAudit')
                 }
                 value={adminSearch}
                 onChange={(e) => setAdminSearch(e.target.value)}
@@ -483,12 +485,12 @@ export const AdminManagementView: React.FC = () => {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Nama Pengguna</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colUserName')}</th>
                     <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Email</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Peran Sistem</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Status</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Grup Terdaftar</th>
-                    <th className="px-3 text-right label-sm">Aksi</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colSysRole')}</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('ledger.colStatus')}</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colGroups')}</th>
+                    <th className="px-3 text-right label-sm">{t('ledger.colAction')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -504,7 +506,7 @@ export const AdminManagementView: React.FC = () => {
                       </td>
                       <td className="px-3 tabular-data text-[#4B5563] whitespace-nowrap">{u.email}</td>
                       <td className="px-3 text-xs text-[#374151] whitespace-nowrap">
-                        {u.systemRole === 'SUPER_ADMIN' ? 'Admin Utama' : 'Pengguna Biasa'}
+                        {u.systemRole === 'SUPER_ADMIN' ? t('role.SUPER_ADMIN') : t('role.USER')}
                       </td>
                       <td className="px-3 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 text-xs text-[#374151]">
@@ -514,7 +516,7 @@ export const AdminManagementView: React.FC = () => {
                               u.isActive === 1 ? 'bg-[#15803D]' : 'bg-[#9CA3AF]'
                             )}
                           />
-                          <span>{u.isActive === 1 ? 'Aktif' : 'Nonaktif'}</span>
+                          <span>{u.isActive === 1 ? t('settings.active') : 'Nonaktif'}</span>
                         </span>
                       </td>
                       <td className="px-3">
@@ -523,10 +525,10 @@ export const AdminManagementView: React.FC = () => {
                             u.groups.map((g) => {
                               const roleIndo =
                                 g.groupRole === 'GROUP_MANAGER'
-                                  ? 'Ketua'
+                                  ? t('role.GROUP_MANAGER')
                                   : g.groupRole === 'EDITOR'
-                                  ? 'Pencatat'
-                                  : 'Auditor';
+                                  ? t('role.EDITOR')
+                                  : t('role.VIEWER');
                               return (
                                 <span
                                   key={g.groupId}
@@ -537,7 +539,7 @@ export const AdminManagementView: React.FC = () => {
                               );
                             })
                           ) : (
-                            <span className="text-[11px] text-[#9CA3AF] italic">Belum ada grup</span>
+                            <span className="text-[11px] text-[#9CA3AF] italic">-</span>
                           )}
                         </div>
                       </td>
@@ -548,7 +550,7 @@ export const AdminManagementView: React.FC = () => {
                             onClick={() => setEditingUser(u)}
                             className="px-2 py-1 text-[11px] text-[#1F2937] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
                           >
-                            Ubah / Reset
+                            {t('admin.editReset')}
                           </button>
                           <button
                             type="button"
@@ -560,7 +562,7 @@ export const AdminManagementView: React.FC = () => {
                                 : 'text-[#15803D] hover:bg-emerald-50 border-emerald-300'
                             )}
                           >
-                            {u.isActive === 1 ? 'Nonaktifkan' : 'Aktifkan'}
+                            {u.isActive === 1 ? t('admin.deactivate') : t('admin.activate')}
                           </button>
                           {currentUser?.id !== u.id && (
                             <button
@@ -571,7 +573,7 @@ export const AdminManagementView: React.FC = () => {
                               }}
                               className="px-2 py-1 text-[11px] text-[#C92A2A] hover:bg-rose-50 rounded-[3px] border border-rose-200 font-medium"
                             >
-                              Hapus
+                              {t('common.delete')}
                             </button>
                           )}
                         </div>
@@ -596,13 +598,13 @@ export const AdminManagementView: React.FC = () => {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Nama Grup</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Slug</th>
-                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">Pagu Anggaran</th>
-                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">Anggota</th>
-                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">Transaksi</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Status</th>
-                    <th className="px-3 text-right label-sm">Aksi</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colGroupName')}</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colCode')}</th>
+                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('settings.tileBudget')}</th>
+                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('admin.colMembers')}</th>
+                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colTx')}</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('ledger.colStatus')}</th>
+                    <th className="px-3 text-right label-sm">{t('ledger.colAction')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -630,7 +632,7 @@ export const AdminManagementView: React.FC = () => {
                             )}
                           />
                           <span className={g.isArchived === 1 ? 'text-[#B45309]' : 'text-[#374151]'}>
-                            {g.isArchived === 1 ? 'Diarsipkan' : 'Aktif'}
+                            {g.isArchived === 1 ? t('settings.archived') : t('settings.active')}
                           </span>
                         </span>
                       </td>
@@ -642,14 +644,14 @@ export const AdminManagementView: React.FC = () => {
                             className="px-2 py-1 text-[11px] text-white bg-[#1F2937] hover:bg-[#111827] rounded-[3px] font-medium inline-flex items-center gap-1"
                           >
                             <i className="fa-solid fa-arrow-up-right-from-square text-[9px]" />
-                            <span>Buka</span>
+                            <span>{t('admin.open')}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleOpenEditGroup(g)}
                             className="px-2 py-1 text-[11px] text-[#374151] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
                           >
-                            Ubah
+                            {t('common.edit')}
                           </button>
                           <button
                             type="button"
@@ -659,7 +661,7 @@ export const AdminManagementView: React.FC = () => {
                             }}
                             className="px-2 py-1 text-[11px] text-[#C92A2A] hover:bg-rose-50 rounded-[3px] border border-rose-200 font-medium"
                           >
-                            Hapus
+                            {t('common.delete')}
                           </button>
                         </div>
                       </td>
@@ -683,20 +685,21 @@ export const AdminManagementView: React.FC = () => {
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Waktu</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Pelaku</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Aktivitas</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Keterangan</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colTime')}</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colActor')}</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colActivity')}</th>
+                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colDetail')}</th>
                     <th className="px-3 label-sm">IP Address</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredAuditLogs.map((log) => {
-                    const entry = formatAuditEntry(log);
+                    const entry = formatAuditEntry(log, lang);
                     return (
                       <tr key={log.id} className="h-[34px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA] transition-colors">
                         <td className="px-3 tabular-data text-[#6B7280] whitespace-nowrap">
-                          {formatDateIndo(log.createdAt)} {new Date(log.createdAt).toLocaleTimeString('id-ID')}
+                          {formatDateIndo(log.createdAt, lang)}{' '}
+                          {new Date(log.createdAt).toLocaleTimeString(lang === 'en' ? 'en-US' : 'id-ID')}
                         </td>
                         <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
                           {log.actorName}
@@ -877,7 +880,7 @@ export const AdminManagementView: React.FC = () => {
           />
 
           <Input
-            label="ID Tautan Grup (Slug)"
+            label="Kode Grup"
             placeholder="operasional-2026"
             value={groupSlug}
             onChange={(e) => setGroupSlug(e.target.value.toLowerCase())}
@@ -891,7 +894,7 @@ export const AdminManagementView: React.FC = () => {
             <textarea
               rows={2}
               className="w-full p-2 text-xs rounded-[3px] border border-[#C4CBD4] bg-white text-[#111827] focus:outline-none focus:border-[#1F2937]"
-              placeholder="Keterangan alokasi anggaran..."
+              placeholder="Keterangan anggaran..."
               value={groupDesc}
               onChange={(e) => setGroupDesc(e.target.value)}
             />
@@ -899,7 +902,7 @@ export const AdminManagementView: React.FC = () => {
 
           <div>
             <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-              Pagu Anggaran Awal (Rp)
+              Batas Anggaran (Rp)
             </label>
             <input
               type="text"
@@ -996,7 +999,7 @@ export const AdminManagementView: React.FC = () => {
             />
 
             <Input
-              label="ID Tautan Grup (Slug)"
+              label="Kode Grup"
               value={editGroupSlug}
               onChange={(e) => setEditGroupSlug(e.target.value.toLowerCase())}
               required
@@ -1016,7 +1019,7 @@ export const AdminManagementView: React.FC = () => {
 
             <div>
               <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-                Pagu Anggaran (Rp)
+                Batas Anggaran (Rp)
               </label>
               <input
                 type="text"

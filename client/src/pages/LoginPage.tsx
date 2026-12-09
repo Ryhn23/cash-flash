@@ -3,9 +3,12 @@ import { api } from '../api/client.js';
 import { useAppStore } from '../store/useAppStore.js';
 import { Button } from '../components/ui/Button.js';
 import { Input } from '../components/ui/Input.js';
+import { LanguageSwitcher } from '../components/ui/LanguageSwitcher.js';
+import { useTranslation } from '../i18n/index.js';
 
 export const LoginPage: React.FC = () => {
   const { setUser, setCsrfToken } = useAppStore();
+  const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -24,7 +27,7 @@ export const LoginPage: React.FC = () => {
       setUser(res.user);
       setCsrfToken(res.csrfToken);
     } catch (err: any) {
-      setError(err.message || 'Email atau kata sandi tidak valid');
+      setError(err.message || t('auth.invalidCredentials'));
     } finally {
       setIsLoading(false);
     }
@@ -35,18 +38,21 @@ export const LoginPage: React.FC = () => {
       <div className="sm:mx-auto sm:w-full sm:max-w-sm">
         <div className="bg-white py-7 px-6 border border-[#DFE3E8] rounded-[4px] sm:px-8">
           {/* Brand Header */}
-          <div className="flex items-center gap-2.5 pb-5 mb-5 border-b border-[#ECEFF2]">
-            <div className="w-8 h-8 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center shrink-0">
-              <i className="fa-solid fa-receipt text-sm" />
+          <div className="flex items-center justify-between gap-2 pb-5 mb-5 border-b border-[#ECEFF2]">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center shrink-0">
+                <i className="fa-solid fa-receipt text-sm" />
+              </div>
+              <div>
+                <h1 className="text-base font-bold text-[#111827] tracking-tight leading-tight">
+                  Next-Cash
+                </h1>
+                <p className="text-[11px] text-[#6B7280]">
+                  {t('auth.subtitle')}
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-base font-bold text-[#111827] tracking-tight leading-tight">
-                Next-Cash
-              </h1>
-              <p className="text-[11px] text-[#6B7280]">
-                Sistem Pembukuan &amp; Manajemen Kas
-              </p>
-            </div>
+            <LanguageSwitcher />
           </div>
 
           <form className="space-y-4" onSubmit={handleLogin}>
@@ -58,7 +64,7 @@ export const LoginPage: React.FC = () => {
             )}
 
             <Input
-              label="Alamat Email"
+              label={t('auth.emailLabel')}
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -69,7 +75,7 @@ export const LoginPage: React.FC = () => {
             />
 
             <Input
-              label="Kata Sandi"
+              label={t('auth.passwordLabel')}
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -85,7 +91,7 @@ export const LoginPage: React.FC = () => {
               isLoading={isLoading}
               icon="fa-solid fa-arrow-right-to-bracket"
             >
-              Masuk ke Sistem
+              {t('auth.loginBtn')}
             </Button>
           </form>
         </div>

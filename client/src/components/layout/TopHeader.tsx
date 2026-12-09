@@ -2,6 +2,8 @@ import React from 'react';
 import { useAppStore } from '../../store/useAppStore.js';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher.js';
 import { Button } from '../ui/Button.js';
+import { LanguageSwitcher } from '../ui/LanguageSwitcher.js';
+import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
 export interface TopHeaderProps {
@@ -21,23 +23,27 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     toggleSidebar,
   } = useAppStore();
 
+  const { t } = useTranslation();
+
   const getTabHeading = () => {
     switch (activeTab) {
       case 'dashboard':
-        return 'Ringkasan Keuangan';
+        return t('nav.dashboardTitle');
       case 'ledger':
-        return 'Buku Kas Belanja';
+        return t('nav.ledgerTitle');
+      case 'reports':
+        return t('nav.reportsTitle');
       case 'settings':
-        return 'Pengaturan Grup';
+        return t('nav.settingsTitle');
       case 'admin':
-        return 'Konsol Administrasi';
+        return t('nav.adminTitle');
       default:
-        return 'Ringkasan Keuangan';
+        return t('nav.dashboardTitle');
     }
   };
 
   return (
-    <header className="sticky top-0 z-20 h-11 bg-white border-b border-[#DFE3E8] px-3 sm:px-4 flex items-center justify-between gap-2 no-gradient">
+    <header className="no-print sticky top-0 z-20 h-11 bg-white border-b border-[#DFE3E8] px-3 sm:px-4 flex items-center justify-between gap-2 no-gradient">
       {/* Left: Sidebar toggle & Enterprise Breadcrumb */}
       <div className="flex items-center gap-1.5 min-w-0">
         {/* Mobile sidebar trigger */}
@@ -45,8 +51,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           type="button"
           onClick={onOpenMobileSidebar}
           className="md:hidden w-7 h-7 rounded-[3px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center transition-colors shrink-0"
-          aria-label="Buka Menu Navigasi"
-          title="Buka Navigasi"
+          aria-label={t('nav.openNav')}
+          title={t('nav.openNav')}
         >
           <i className="fa-solid fa-bars text-xs" />
         </button>
@@ -56,8 +62,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           type="button"
           onClick={toggleSidebar}
           className="hidden md:flex w-7 h-7 rounded-[3px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] items-center justify-center transition-colors shrink-0"
-          aria-label={isSidebarVisible ? 'Sembunyikan Sidebar' : 'Tampilkan Sidebar'}
-          title={isSidebarVisible ? 'Sembunyikan Sidebar' : 'Tampilkan Sidebar'}
+          aria-label={isSidebarVisible ? t('nav.hideSidebar') : t('nav.showSidebar')}
+          title={isSidebarVisible ? t('nav.hideSidebar') : t('nav.showSidebar')}
         >
           <i className={clsx('text-xs', isSidebarVisible ? 'fa-solid fa-bars-staggered' : 'fa-solid fa-bars')} />
         </button>
@@ -94,12 +100,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           variant="ghost"
           size="sm"
           onClick={toggleActivityDrawer}
-          title="Riwayat Aktivitas"
-          aria-label="Riwayat Aktivitas"
+          title={t('nav.activityTitle')}
+          aria-label={t('nav.activityTitle')}
           icon="fa-solid fa-clock-rotate-left"
         >
-          <span className="hidden sm:inline">Aktivitas</span>
+          <span className="hidden sm:inline">{t('nav.activity')}</span>
         </Button>
+
+        <LanguageSwitcher />
       </div>
     </header>
   );

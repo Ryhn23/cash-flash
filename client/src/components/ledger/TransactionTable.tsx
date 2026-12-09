@@ -9,21 +9,26 @@ import {
   type SortingState,
   type PaginationState,
 } from '@tanstack/react-table';
-import type { Transaction, GroupCategory, GroupRole } from '../../types/index.js';
+import type { Transaction, GroupCategory, CashAccount, GroupRole } from '../../types/index.js';
 import { formatRupiah, formatQuantity } from '../../utils/format.js';
 import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
+import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
 export interface TransactionTableProps {
   transactions: Transaction[];
   categories: GroupCategory[];
+  accounts?: CashAccount[];
+  closedPeriodsSet?: Set<string>;
   userRole: GroupRole;
   isSuperAdmin: boolean;
   onAddTransaction: () => void;
   onEditTransaction: (tx: Transaction) => void;
   onDeleteTransaction: (tx: Transaction) => void;
   onVerifyDuplicate: (tx: Transaction) => void;
+  onApproveTransaction?: (tx: Transaction) => void;
+  onRejectTransaction?: (tx: Transaction) => void;
   onManageReceipt: (tx: Transaction) => void;
   onExportExcel: () => void;
   onImportExcel: () => void;
@@ -37,12 +42,16 @@ type GroupByMode = 'NONE' | 'CATEGORY' | 'MONTH';
 export const TransactionTable: React.FC<TransactionTableProps> = ({
   transactions,
   categories,
+  accounts = [],
+  closedPeriodsSet,
   userRole,
   isSuperAdmin,
   onAddTransaction,
   onEditTransaction,
   onDeleteTransaction,
   onVerifyDuplicate,
+  onApproveTransaction,
+  onRejectTransaction,
   onManageReceipt,
   onExportExcel,
   onImportExcel,
@@ -52,10 +61,13 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
 }) => {
   const canManage = userRole === 'GROUP_MANAGER' || isSuperAdmin;
   const canEdit = userRole === 'GROUP_MANAGER' || userRole === 'EDITOR' || isSuperAdmin;
+  const { t, lang } = useTranslation();
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [selectedAccount, setSelectedAccount] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>(initialFilterStatus || 'ALL');
+  const [selectedApproval, setSelectedApproval] = useState<string>('ALL');
   const [selectedType, setSelectedType] = useState<string>('ALL');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -69,7 +81,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
 
   useEffect(() => {
     setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-  }, [search, selectedCategory, selectedStatus, selectedType, startDate, endDate]);
+  }, [search, selectedCategory, selectedAccount, selectedStatus, selectedApproval, selectedType, startDate, endDate]);
 
   const filteredData = useMemo(() => {
     return transactions.filter((tx) => {
@@ -102,12 +114,24 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         return false;
       }
 
+      if (selectedAccount !== 'ALL') {
+        if (tx.accountId !== selectedAccount && tx.transferAccountId !== selectedAccount) {
+          return false;
+        }
+      }
+
+      if (selectedApproval !== 'ALL') {
+        if ((tx.approvalStatus || 'APPROVED') !== selectedApproval) {
+          return false;
+        }
+      }
+
       if (startDate && tx.txDate < startDate) return false;
       if (endDate && tx.txDate > endDate) return false;
 
       return true;
     });
-  }, [transactions, search, selectedCategory, selectedStatus, selectedType, startDate, endDate]);
+  }, [transactions, search, selectedCategory, selectedAccount, selectedStatus, selectedApproval, selectedType, startDate, endDate]);
 
   const telemetry = useMemo(() => {
     let expenseTotal = 0;
@@ -117,10 +141,11 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
     let receiptCount = 0;
 
     for (const tx of filteredData) {
+      if (tx.approvalStatus === 'REJECTED') continue;
       if (tx.type === 'INCOME') {
         incomeTotal += tx.totalPrice;
         incomeCount += 1;
-      } else {
+      } else if (tx.type === 'EXPENSE') {
         expenseTotal += tx.totalPrice;
         expenseCount += 1;
       }
@@ -143,7 +168,9 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
   const hasActiveFilter =
     Boolean(search) ||
     selectedCategory !== 'ALL' ||
+    selectedAccount !== 'ALL' ||
     selectedStatus !== 'ALL' ||
+    selectedApproval !== 'ALL' ||
     selectedType !== 'ALL' ||
     Boolean(startDate) ||
     Boolean(endDate);
@@ -151,7 +178,9 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
   const resetFilters = () => {
     setSearch('');
     setSelectedCategory('ALL');
+    setSelectedAccount('ALL');
     setSelectedStatus('ALL');
+    setSelectedApproval('ALL');
     setSelectedType('ALL');
     setStartDate('');
     setEndDate('');
@@ -171,7 +200,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         ),
       }),
       columnHelper.accessor('txDate', {
-        header: 'Tanggal',
+        header: t('ledger.colDate'),
         cell: (info) => (
           <div className="tabular-data text-xs text-[#374151] whitespace-nowrap">
             {info.getValue()}
@@ -179,18 +208,20 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         ),
       }),
       columnHelper.accessor('type', {
-        header: 'Tipe',
+        header: t('ledger.colType'),
         cell: (info) => {
           const type = info.getValue();
-          return type === 'INCOME' ? (
-            <span className="text-xs font-medium text-[#15803D] whitespace-nowrap">Masuk</span>
-          ) : (
-            <span className="text-xs text-[#4B5563] whitespace-nowrap">Keluar</span>
-          );
+          if (type === 'INCOME') {
+            return <span className="text-xs font-medium text-[#15803D] whitespace-nowrap">{t('ledger.typeInShort')}</span>;
+          }
+          if (type === 'TRANSFER') {
+            return <span className="text-xs font-medium text-[#4B5563] whitespace-nowrap">{t('accounts.typeTransfer')}</span>;
+          }
+          return <span className="text-xs text-[#4B5563] whitespace-nowrap">{t('ledger.typeOutShort')}</span>;
         },
       }),
       columnHelper.accessor('description', {
-        header: 'Uraian / Deskripsi',
+        header: t('ledger.colDesc'),
         cell: (info) => {
           const tx = info.row.original;
           return (
@@ -211,28 +242,49 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         },
       }),
       columnHelper.accessor('categoryName', {
-        header: 'Kategori',
+        header: t('ledger.colCategory'),
         cell: (info) => {
           const val = info.getValue();
           return val ? (
             <span className="text-xs text-[#374151] whitespace-nowrap">{val}</span>
+          ) : info.row.original.type === 'TRANSFER' ? (
+            <span className="text-xs text-[#6B7280] whitespace-nowrap">-</span>
           ) : (
             <span className="text-[11px] italic text-[#B45309] whitespace-nowrap">
-              Belum Dikategorikan
+              {t('ledger.uncategorizedLabel')}
+            </span>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: 'accountName',
+        header: t('accounts.colAccount'),
+        cell: (info) => {
+          const tx = info.row.original;
+          if (tx.type === 'TRANSFER') {
+            return (
+              <span className="text-xs text-[#374151] whitespace-nowrap">
+                {tx.accountName || '-'} &rarr; {tx.transferAccountName || '-'}
+              </span>
+            );
+          }
+          return (
+            <span className="text-xs text-[#4B5563] whitespace-nowrap">
+              {tx.accountName || '-'}
             </span>
           );
         },
       }),
       columnHelper.accessor('quantity', {
-        header: () => <span className="text-right block">Qty</span>,
+        header: () => <span className="text-right block">{t('ledger.colQty')}</span>,
         cell: (info) => (
           <div className="text-right tabular-data text-xs text-[#374151]">
-            {formatQuantity(info.getValue())}
+            {formatQuantity(info.getValue(), lang)}
           </div>
         ),
       }),
       columnHelper.accessor('unit', {
-        header: 'Satuan',
+        header: t('ledger.colUnit'),
         cell: (info) => (
           <span className="text-xs text-[#4B5563] whitespace-nowrap">
             {info.getValue()}
@@ -240,7 +292,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         ),
       }),
       columnHelper.accessor('unitPrice', {
-        header: () => <span className="text-right block">Harga Satuan</span>,
+        header: () => <span className="text-right block">{t('ledger.colUnitPrice')}</span>,
         cell: (info) => (
           <div className="text-right tabular-data text-xs text-[#4B5563]">
             {formatRupiah(info.getValue())}
@@ -248,14 +300,20 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         ),
       }),
       columnHelper.accessor('totalPrice', {
-        header: () => <span className="text-right block">Total</span>,
+        header: () => <span className="text-right block">{t('ledger.colTotal')}</span>,
         cell: (info) => {
           const tx = info.row.original;
           return (
             <div
               className={clsx(
                 'text-right tabular-data text-xs font-semibold',
-                tx.type === 'INCOME' ? 'text-[#15803D]' : 'text-[#111827]'
+                tx.approvalStatus === 'REJECTED'
+                  ? 'line-through text-[#9CA3AF]'
+                  : tx.type === 'INCOME'
+                  ? 'text-[#15803D]'
+                  : tx.type === 'TRANSFER'
+                  ? 'text-[#4B5563]'
+                  : 'text-[#111827]'
               )}
             >
               {formatRupiah(info.getValue())}
@@ -264,11 +322,31 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         },
       }),
       columnHelper.accessor('dataStatus', {
-        header: 'Status',
-        cell: (info) => <Badge status={info.getValue()} />,
+        header: t('ledger.colStatus'),
+        cell: (info) => {
+          const tx = info.row.original;
+          return (
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              <Badge status={info.getValue()} />
+              {tx.approvalStatus === 'PENDING' && (
+                <span className="px-1.5 py-0.5 rounded-[2px] bg-amber-50 border border-amber-200 text-[#B45309] text-[10px] font-semibold">
+                  {t('approval.pending')}
+                </span>
+              )}
+              {tx.approvalStatus === 'REJECTED' && (
+                <span
+                  title={tx.approvalNote || undefined}
+                  className="px-1.5 py-0.5 rounded-[2px] bg-rose-50 border border-rose-200 text-[#C92A2A] text-[10px] font-semibold"
+                >
+                  {t('approval.rejected')}
+                </span>
+              )}
+            </div>
+          );
+        },
       }),
       columnHelper.accessor('creatorName', {
-        header: 'Input Oleh',
+        header: t('ledger.colCreator'),
         cell: (info) => (
           <span className="text-xs text-[#6B7280] whitespace-nowrap">
             {info.getValue() || '-'}
@@ -277,7 +355,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
       }),
       columnHelper.display({
         id: 'receipt',
-        header: 'Nota',
+        header: t('ledger.colReceipt'),
         cell: (info) => {
           const tx = info.row.original;
           const hasReceipt = !!tx.receiptPath;
@@ -291,7 +369,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                   ? 'bg-emerald-50 text-[#15803D] border-emerald-200 hover:bg-emerald-100'
                   : 'bg-white text-[#9CA3AF] border-[#DFE3E8] hover:text-[#111827] hover:bg-[#F7F8FA]'
               )}
-              title={hasReceipt ? 'Lihat Nota Terlampir' : 'Unggah Nota'}
+              title={hasReceipt ? t('ledger.viewReceipt') : t('ledger.uploadReceipt')}
             >
               <i className={hasReceipt ? 'fa-solid fa-paperclip' : 'fa-regular fa-file'} />
             </button>
@@ -300,21 +378,58 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
       }),
       columnHelper.display({
         id: 'actions',
-        header: () => <span className="text-right block">Aksi</span>,
+        header: () => <span className="text-right block">{t('ledger.colAction')}</span>,
         cell: (info) => {
           const tx = info.row.original;
+          const isPeriodLocked = closedPeriodsSet?.has(tx.txDate.slice(0, 7)) ?? false;
+          if (isPeriodLocked) {
+            return (
+              <div className="flex items-center justify-end">
+                <span
+                  title={t('periods.lockedTitle', { period: tx.txDate.slice(0, 7) })}
+                  className="w-6 h-6 rounded-[3px] text-[#9CA3AF] flex items-center justify-center"
+                >
+                  <i className="fa-solid fa-lock text-[11px]" />
+                </span>
+              </div>
+            );
+          }
+
           return (
             <div className="flex items-center justify-end gap-1">
+              {tx.approvalStatus === 'PENDING' && canManage && onApproveTransaction && onRejectTransaction && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onApproveTransaction(tx)}
+                    aria-label={t('approval.approve')}
+                    title={t('approval.approve')}
+                    className="w-6 h-6 rounded-[3px] text-[#15803D] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 flex items-center justify-center transition-colors"
+                  >
+                    <i className="fa-solid fa-check text-[10px]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRejectTransaction(tx)}
+                    aria-label={t('approval.reject')}
+                    title={t('approval.reject')}
+                    className="w-6 h-6 rounded-[3px] text-[#C92A2A] bg-rose-50 hover:bg-rose-100 border border-rose-200 flex items-center justify-center transition-colors"
+                  >
+                    <i className="fa-solid fa-xmark text-[10px]" />
+                  </button>
+                </>
+              )}
+
               {tx.dataStatus === 'POTENTIAL_DUPLICATE' && canManage && (
                 <button
                   type="button"
                   onClick={() => onVerifyDuplicate(tx)}
-                  aria-label="Bukan Dobel"
-                  title="Konfirmasi bukan transaksi dobel"
+                  aria-label={t('ledger.notDuplicate')}
+                  title={t('ledger.notDuplicateTitle')}
                   className="h-6 px-2 text-[11px] font-medium text-[#B45309] bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-[3px] transition-colors inline-flex items-center gap-1"
                 >
                   <i className="fa-solid fa-check text-[10px]" />
-                  <span>Bukan Dobel</span>
+                  <span>{t('ledger.notDuplicate')}</span>
                 </button>
               )}
 
@@ -323,7 +438,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                   type="button"
                   onClick={() => onEditTransaction(tx)}
                   className="w-6 h-6 rounded-[3px] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] transition-colors flex items-center justify-center"
-                  title="Ubah Transaksi"
+                  title={t('ledger.editTx')}
                 >
                   <i className="fa-solid fa-pen text-[11px]" />
                 </button>
@@ -334,7 +449,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                   type="button"
                   onClick={() => onDeleteTransaction(tx)}
                   className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#C92A2A] hover:bg-rose-50 transition-colors flex items-center justify-center"
-                  title="Hapus Transaksi"
+                  title={t('ledger.deleteTx')}
                 >
                   <i className="fa-regular fa-trash-can text-[11px]" />
                 </button>
@@ -347,11 +462,16 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
     [
       canManage,
       canEdit,
+      closedPeriodsSet,
       pagination.pageIndex,
       pagination.pageSize,
+      lang,
+      t,
       onEditTransaction,
       onDeleteTransaction,
       onVerifyDuplicate,
+      onApproveTransaction,
+      onRejectTransaction,
       onManageReceipt,
     ]
   );
@@ -413,7 +533,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             </div>
             <input
               type="text"
-              placeholder="Cari uraian, kategori, catatan..."
+              placeholder={t('ledger.searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full h-7 pl-7 pr-6 rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#1F2937]"
@@ -431,29 +551,49 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           </div>
 
           <div className="inline-flex items-center h-7 px-2 rounded-[3px] bg-white border border-[#C4CBD4] text-xs gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Tipe:</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">{t('ledger.filterType')}</span>
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
               className="bg-transparent text-xs font-medium text-[#111827] focus:outline-none cursor-pointer"
               aria-label="Filter Tipe"
             >
-              <option value="ALL">Semua</option>
-              <option value="EXPENSE">Pengeluaran</option>
-              <option value="INCOME">Pemasukan</option>
+              <option value="ALL">{t('common.all')}</option>
+              <option value="EXPENSE">{t('ledger.typeExpense')}</option>
+              <option value="INCOME">{t('ledger.typeIncome')}</option>
+              <option value="TRANSFER">{t('accounts.typeTransfer')}</option>
             </select>
           </div>
 
+          {accounts.length > 0 && (
+            <div className="inline-flex items-center h-7 px-2 rounded-[3px] bg-white border border-[#C4CBD4] text-xs gap-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">{t('accounts.colAccount')}</span>
+              <select
+                value={selectedAccount}
+                onChange={(e) => setSelectedAccount(e.target.value)}
+                className="bg-transparent text-xs font-medium text-[#111827] focus:outline-none cursor-pointer max-w-[130px]"
+                aria-label="Filter Rekening"
+              >
+                <option value="ALL">{t('common.all')}</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="inline-flex items-center h-7 px-2 rounded-[3px] bg-white border border-[#C4CBD4] text-xs gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Kategori:</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">{t('ledger.filterCategory')}</span>
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
               className="bg-transparent text-xs font-medium text-[#111827] focus:outline-none cursor-pointer max-w-[130px]"
               aria-label="Filter Kategori"
             >
-              <option value="ALL">Semua</option>
-              <option value="UNCATEGORIZED">Tanpa Kategori</option>
+              <option value="ALL">{t('common.all')}</option>
+              <option value="UNCATEGORIZED">{t('ledger.uncategorizedOption')}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -463,24 +603,39 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           </div>
 
           <div className="inline-flex items-center h-7 px-2 rounded-[3px] bg-white border border-[#C4CBD4] text-xs gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Status:</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">{t('ledger.filterStatus')}</span>
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
               className="bg-transparent text-xs font-medium text-[#111827] focus:outline-none cursor-pointer"
               aria-label="Filter Status"
             >
-              <option value="ALL">Semua</option>
-              <option value="ANOMALIES">Perlu Cek ({anomalyCount})</option>
-              <option value="OK">OK</option>
-              <option value="POTENTIAL_DUPLICATE">Mungkin Dobel</option>
-              <option value="INCOMPLETE">Belum Lengkap</option>
-              <option value="VERIFIED_DUPLICATE_OK">Verified OK</option>
+              <option value="ALL">{t('common.all')}</option>
+              <option value="ANOMALIES">{t('ledger.needsReviewOption', { count: anomalyCount })}</option>
+              <option value="OK">{t('status.OK')}</option>
+              <option value="POTENTIAL_DUPLICATE">{t('status.POTENTIAL_DUPLICATE')}</option>
+              <option value="INCOMPLETE">{t('status.INCOMPLETE')}</option>
+              <option value="VERIFIED_DUPLICATE_OK">{t('status.VERIFIED_DUPLICATE_OK')}</option>
             </select>
           </div>
 
           <div className="inline-flex items-center h-7 px-2 rounded-[3px] bg-white border border-[#C4CBD4] text-xs gap-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">Periode:</span>
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">{t('approval.approve')}</span>
+            <select
+              value={selectedApproval}
+              onChange={(e) => setSelectedApproval(e.target.value)}
+              className="bg-transparent text-xs font-medium text-[#111827] focus:outline-none cursor-pointer"
+              aria-label="Filter Persetujuan"
+            >
+              <option value="ALL">{t('common.all')}</option>
+              <option value="PENDING">{t('approval.pending')}</option>
+              <option value="APPROVED">{t('approval.approved')}</option>
+              <option value="REJECTED">{t('approval.rejected')}</option>
+            </select>
+          </div>
+
+          <div className="inline-flex items-center h-7 px-2 rounded-[3px] bg-white border border-[#C4CBD4] text-xs gap-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">{t('ledger.filterPeriod')}</span>
             <input
               type="date"
               value={startDate}
@@ -505,7 +660,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               className="h-7 px-2 text-xs font-medium text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] rounded-[3px] inline-flex items-center gap-1 transition-colors"
             >
               <i className="fa-solid fa-rotate-left text-[10px]" />
-              <span>Reset</span>
+              <span>{t('common.reset')}</span>
             </button>
           )}
         </div>
@@ -520,9 +675,9 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               className="bg-transparent text-xs font-medium text-[#111827] focus:outline-none cursor-pointer"
               aria-label="Kelompokkan Baris"
             >
-              <option value="NONE">Tanpa Grup</option>
-              <option value="CATEGORY">Grup: Kategori</option>
-              <option value="MONTH">Grup: Bulan</option>
+              <option value="NONE">{t('ledger.groupNone')}</option>
+              <option value="CATEGORY">{t('ledger.groupCategory')}</option>
+              <option value="MONTH">{t('ledger.groupMonth')}</option>
             </select>
           </div>
 
@@ -532,7 +687,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             onClick={onExportExcel}
             icon="fa-solid fa-file-excel"
           >
-            Unduh Excel (.xlsx)
+            {t('common.exportExcel')}
           </Button>
 
           {canEdit && (
@@ -542,7 +697,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               onClick={onImportExcel}
               icon="fa-solid fa-file-import"
             >
-              Impor Excel
+              {t('common.importExcel')}
             </Button>
           )}
 
@@ -553,7 +708,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               onClick={onSmartImport}
               icon="fa-solid fa-receipt"
             >
-              Pindai Faktur
+              {t('ledger.scanReceipt')}
             </Button>
           )}
 
@@ -564,7 +719,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               onClick={onAddTransaction}
               icon="fa-solid fa-plus"
             >
-              Tambah Transaksi
+              {t('ledger.addTx')}
             </Button>
           )}
         </div>
@@ -575,32 +730,32 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         {/* Row 1: 4-Column Ledger Telemetry Tiles */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">TRANSAKSI TAMPIL</span>
+            <span className="label-sm">{t('ledger.tileTotalTx')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
               {filteredData.length}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              dari {transactions.length} total baris
+              {t('ledger.fromTotalRows', { count: transactions.length })}
             </div>
           </div>
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">BELANJA (FILTER)</span>
+            <span className="label-sm">{t('ledger.tileTotalExpense')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
               {formatRupiah(telemetry.expenseTotal)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {telemetry.expenseCount} transaksi keluar
+              {t('ledger.outTxCount', { count: telemetry.expenseCount })}
             </div>
           </div>
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">PEMASUKAN (FILTER)</span>
+            <span className="label-sm">{t('ledger.tileTotalIncome')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#15803D] mt-1">
               {formatRupiah(telemetry.incomeTotal)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {telemetry.incomeCount} transaksi masuk
+              {t('ledger.inTxCount', { count: telemetry.incomeCount })}
             </div>
           </div>
 
@@ -619,22 +774,22 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                 : 'border-[#DFE3E8]'
             )}
           >
-            <span className="label-sm">KONTROL &amp; NOTA</span>
+            <span className="label-sm">{t('ledger.tileStatusReceipt')}</span>
             <div className="mt-1 flex items-center gap-1.5 text-base sm:text-lg font-semibold">
               {anomalyCount > 0 ? (
                 <span className="inline-flex items-center gap-1.5 text-[#B45309] tabular-data">
                   <span className="w-2 h-2 rounded-full bg-[#D97706] shrink-0" />
-                  <span>{anomalyCount} Perlu Cek</span>
+                  <span>{t('ledger.needsReviewCount', { count: anomalyCount })}</span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-[#15803D]">
                   <span className="w-2 h-2 rounded-full bg-[#15803D] shrink-0" />
-                  <span>Semua Bersih</span>
+                  <span>{t('kpi.allGood')}</span>
                 </span>
               )}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              Bukti nota: {telemetry.receiptCount}/{filteredData.length} baris
+              {t('ledger.receiptCountRows', { count: telemetry.receiptCount, total: filteredData.length })}
             </div>
           </div>
         </div>
@@ -644,11 +799,11 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-                Daftar Transaksi
+                {t('ledger.tableTitle')}
               </h2>
               {groupBy !== 'NONE' && (
                 <span className="text-[11px] text-[#6B7280] px-1.5 py-0.5 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px]">
-                  {groupBy === 'CATEGORY' ? 'Dikelompokkan per Kategori' : 'Dikelompokkan per Bulan'}
+                  {groupBy === 'CATEGORY' ? t('ledger.groupedByCategory') : t('ledger.groupedByMonth')}
                 </span>
               )}
             </div>
@@ -659,11 +814,11 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                   type="button"
                   onClick={onRefresh}
                   className="h-6 px-2 text-[11px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] rounded-[3px] inline-flex items-center gap-1 transition-colors"
-                  title="Segarkan Data"
-                  aria-label="Segarkan Data"
+                  title={t('common.refresh')}
+                  aria-label={t('common.refresh')}
                 >
                   <i className="fa-solid fa-arrows-rotate text-[10px]" />
-                  <span className="hidden sm:inline">Segarkan</span>
+                  <span className="hidden sm:inline">{t('common.refresh')}</span>
                 </button>
               )}
             </div>
@@ -723,7 +878,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                   ) : (
                     <tr>
                       <td colSpan={columns.length} className="py-12 text-center text-[#6B7280] text-xs">
-                        Tidak ada transaksi yang cocok dengan filter.
+                        {t('ledger.noMatchingRows')}
                       </td>
                     </tr>
                   )
@@ -802,7 +957,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           {groupBy === 'NONE' && (
             <div className="bg-[#F7F8FA] border-t border-[#DFE3E8] px-4 py-2 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#4B5563]">
               <div className="flex items-center gap-2 flex-wrap">
-                <span>Tampilkan:</span>
+                <span>{t('ledger.showRows')}</span>
                 <select
                   value={table.getState().pagination.pageSize}
                   onChange={(e) => {
@@ -812,19 +967,23 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                 >
                   {[25, 50, 100].map((size) => (
                     <option key={size} value={size}>
-                      {size} baris
+                      {t('ledger.rowsSuffix', { size })}
                     </option>
                   ))}
-                  <option value={Math.max(filteredData.length, 1000)}>Semua</option>
+                  <option value={Math.max(filteredData.length, 1000)}>{t('common.all')}</option>
                 </select>
                 <span className="text-[#DFE3E8]">|</span>
                 <span className="tabular-data text-[#374151]">
                   {filteredData.length === 0
-                    ? '0 transaksi'
-                    : `${table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1} - ${Math.min(
-                        (table.getState().pagination.pageIndex + 1) * table.getState().pagination.pageSize,
-                        filteredData.length
-                      )} dari ${filteredData.length} transaksi`}
+                    ? t('ledger.zeroTx')
+                    : t('ledger.rangeOf', {
+                        start: table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1,
+                        end: Math.min(
+                          (table.getState().pagination.pageIndex + 1) * table.getState().pagination.pageSize,
+                          filteredData.length
+                        ),
+                        total: filteredData.length,
+                      })}
                 </span>
               </div>
 
@@ -851,8 +1010,10 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                 </button>
 
                 <span className="px-2 tabular-data text-[#374151]">
-                  Hal <strong>{table.getPageCount() === 0 ? 0 : table.getState().pagination.pageIndex + 1}</strong> /{' '}
-                  <strong>{table.getPageCount()}</strong>
+                  {t('ledger.pageOf', {
+                    current: table.getPageCount() === 0 ? 0 : table.getState().pagination.pageIndex + 1,
+                    total: table.getPageCount(),
+                  })}
                 </span>
 
                 <button

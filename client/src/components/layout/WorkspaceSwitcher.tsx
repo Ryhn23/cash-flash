@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client.js';
 import { useAppStore } from '../../store/useAppStore.js';
+import { useTranslation } from '../../i18n/index.js';
 import type { FinancialGroup } from '../../types/index.js';
 import clsx from 'clsx';
 
 export const WorkspaceSwitcher: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const { activeGroup, setActiveGroup } = useAppStore();
+  const { t } = useTranslation();
 
   const { data: groupsData, isLoading } = useQuery<{ success: boolean; groups: FinancialGroup[] }>({
     queryKey: ['groups'],
@@ -31,13 +33,13 @@ export const WorkspaceSwitcher: React.FC = () => {
   const getRoleShort = (role?: string) => {
     switch (role) {
       case 'GROUP_MANAGER':
-        return 'Ketua';
+        return t('role.GROUP_MANAGER');
       case 'EDITOR':
-        return 'Pencatat';
+        return t('role.EDITOR');
       case 'VIEWER':
-        return 'Auditor';
+        return t('role.VIEWER');
       default:
-        return 'Anggota';
+        return t('role.MEMBER');
     }
   };
 
@@ -47,10 +49,10 @@ export const WorkspaceSwitcher: React.FC = () => {
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className="h-7 px-2 rounded-[3px] hover:bg-[#ECEEF2] text-xs font-medium text-[#374151] inline-flex items-center gap-1.5 transition-colors focus:outline-none"
-        title="Pilih Grup Keuangan"
+        title={t('nav.selectGroup')}
       >
         <span className="truncate max-w-[140px] sm:max-w-[220px]">
-          {activeGroup?.name || (isLoading ? 'Memuat...' : 'Pilih Grup')}
+          {activeGroup?.name || (isLoading ? t('nav.loadingGroup') : t('nav.selectGroup'))}
         </span>
         <i
           className={clsx(
@@ -66,7 +68,7 @@ export const WorkspaceSwitcher: React.FC = () => {
           <div className="absolute left-0 top-full mt-1 w-64 bg-white border border-[#C4CBD4] rounded-[3px] z-50 py-1 overflow-hidden shadow-md">
             <div className="px-3 py-1.5 border-b border-[#DFE3E8] bg-[#F7F8FA]">
               <span className="text-[10px] font-semibold text-[#6B7280] uppercase tracking-[0.04em]">
-                Grup Keuangan
+                {t('nav.financialGroups')}
               </span>
             </div>
             <div className="max-h-60 overflow-y-auto divide-y divide-[#ECEFF2]">
@@ -85,7 +87,7 @@ export const WorkspaceSwitcher: React.FC = () => {
                     <div className="min-w-0">
                       <div className="text-[#111827] font-medium truncate">{g.name}</div>
                       <div className="text-[11px] text-[#6B7280] tabular-data">
-                        {g.transactionCount || 0} transaksi &bull; {getRoleShort(g.userRole)}
+                        {t('nav.txCountShort', { count: g.transactionCount || 0 })} &bull; {getRoleShort(g.userRole)}
                       </div>
                     </div>
                     {isSelected && <i className="fa-solid fa-check text-[11px] text-[#111827] shrink-0 ml-2" />}
@@ -94,7 +96,7 @@ export const WorkspaceSwitcher: React.FC = () => {
               })}
               {groups.length === 0 && !isLoading && (
                 <div className="px-3 py-3 text-center text-xs text-[#6B7280]">
-                  Tidak ada grup tersedia
+                  {t('nav.noGroups')}
                 </div>
               )}
             </div>

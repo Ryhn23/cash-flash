@@ -15,10 +15,10 @@ test.describe('E2E Stage 3: GROUP_MANAGER User Workflow (Anomaly Resolution & Gr
 
     // Verify KPI Cards are present
     await expect(page.getByText('TOTAL PENGELUARAN')).toBeVisible();
-    await expect(page.getByText('PAGU ANGGARAN')).toBeVisible();
+    await expect(page.getByText('BATAS ANGGARAN')).toBeVisible();
     await expect(page.getByText('SISA ANGGARAN')).toBeVisible();
     await expect(page.getByText('JUMLAH TRANSAKSI')).toBeVisible();
-    await expect(page.getByText('REKONSILIASI KAS')).toBeVisible();
+    await expect(page.getByText('STATUS SALDO')).toBeVisible();
 
     // Verify Category Breakdown Table
     await expect(page.getByRole('heading', { name: 'Pengeluaran per Kategori' })).toBeVisible();
@@ -26,37 +26,37 @@ test.describe('E2E Stage 3: GROUP_MANAGER User Workflow (Anomaly Resolution & Gr
 
   test('MANAGER can verify duplicate transaction and resolve anomaly flag', async ({ page }) => {
     // Navigate to Ledger
-    await page.locator('button[title="Buku Kas Belanja"]').click();
-    await expect(page.getByRole('heading', { name: 'Buku Kas Belanja' })).toBeVisible();
+    await page.locator('button[title="Transaksi"]').click();
+    await expect(page.getByRole('heading', { name: 'Transaksi' })).toBeVisible();
 
-    // Find row with "Bukan Dobel" button (only GROUP_MANAGER has canManage: true)
-    const bukanDobelBtn = page.getByRole('button', { name: 'Bukan Dobel' }).first();
+    // Find row with "Bukan Ganda" button (only GROUP_MANAGER has canManage: true)
+    const bukanGandaBtn = page.getByRole('button', { name: 'Bukan Ganda' }).first();
     
-    if (await bukanDobelBtn.isVisible()) {
-      await bukanDobelBtn.click();
+    if (await bukanGandaBtn.isVisible()) {
+      await bukanGandaBtn.click();
 
       // Modal opens
       const modal = page.locator('div[role="dialog"]');
       await expect(modal).toBeVisible();
-      await expect(modal.getByRole('heading', { name: 'Konfirmasi Transaksi Bukan Duplikat' })).toBeVisible();
+      await expect(modal.getByRole('heading', { name: 'Konfirmasi Transaksi Ganda' })).toBeVisible();
 
       // Fill mandatory verification note
       const noteInput = modal.locator('textarea');
       await noteInput.fill('Pengeluaran terpisah untuk sesi pagi dan sore yang sah');
 
       // Click Confirm
-      await modal.getByRole('button', { name: 'Konfirmasi Bukan Dobel' }).click();
+      await modal.getByRole('button', { name: /Bukan Ganda/i }).click();
       await expect(modal).not.toBeVisible();
 
-      // Verify row status updated to Verified OK
-      await expect(page.locator('table')).toContainText('Verified OK');
+      // Verify row status updated to Terverifikasi
+      await expect(page.locator('table')).toContainText('Terverifikasi');
     }
   });
 
   test('MANAGER can update group settings and budget limit', async ({ page }) => {
     // Navigate to Group Settings
     await page.locator('button[title="Pengaturan Grup"]').click();
-    await expect(page.getByRole('heading', { name: 'Pengaturan Grup & Pagu' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pengaturan Grup & Anggaran' })).toBeVisible();
 
     // Fill new budget limit
     const budgetInput = page.locator('input[value*="Rp"]').first();

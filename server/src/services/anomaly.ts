@@ -15,8 +15,11 @@ export function evaluateTransactionDataStatus(
   tx: {
     id?: string;
     txDate: string;
+    type?: 'EXPENSE' | 'INCOME' | 'TRANSFER';
     description: string;
     categoryId?: string | null;
+    accountId?: string | null;
+    transferAccountId?: string | null;
     quantity: number;
     unitPrice: number;
     totalPrice: number;
@@ -26,7 +29,19 @@ export function evaluateTransactionDataStatus(
   existingGroupTransactions: Array<Pick<Transaction, 'id' | 'txDate' | 'description' | 'totalPrice' | 'dataStatus'>>
 ): AnomalyCheckResult {
   // 1. Check completeness (DATA_BELUM_LENGKAP)
-  if (
+  if (tx.type === 'TRANSFER') {
+    if (
+      !tx.txDate ||
+      !tx.description ||
+      tx.description.trim() === '' ||
+      tx.totalPrice <= 0 ||
+      !tx.accountId ||
+      !tx.transferAccountId ||
+      tx.accountId === tx.transferAccountId
+    ) {
+      return { status: 'INCOMPLETE', duplicateCount: 0 };
+    }
+  } else if (
     !tx.txDate ||
     !tx.description ||
     tx.description.trim() === '' ||
@@ -87,8 +102,11 @@ export function recalculateGroupAnomalies(groupId: string, targetDates?: string[
     .select({
       id: transactions.id,
       txDate: transactions.txDate,
+      type: transactions.type,
       description: transactions.description,
       categoryId: transactions.categoryId,
+      accountId: transactions.accountId,
+      transferAccountId: transactions.transferAccountId,
       quantity: transactions.quantity,
       unitPrice: transactions.unitPrice,
       totalPrice: transactions.totalPrice,
@@ -111,14 +129,23 @@ export function recalculateGroupAnomalies(groupId: string, targetDates?: string[
   db.transaction((tx) => {
     for (const t of allTxs) {
       // 1. Check incomplete
-      if (
-        !t.txDate ||
-        !t.description ||
-        t.description.trim() === '' ||
-        !t.categoryId ||
-        t.quantity <= 0 ||
-        t.unitPrice <= 0
-      ) {
+      const isIncomplete =
+        t.type === 'TRANSFER'
+          ? !t.txDate ||
+            !t.description ||
+            t.description.trim() === '' ||
+            t.totalPrice <= 0 ||
+            !t.accountId ||
+            !t.transferAccountId ||
+            t.accountId === t.transferAccountId
+          : !t.txDate ||
+            !t.description ||
+            t.description.trim() === '' ||
+            !t.categoryId ||
+            t.quantity <= 0 ||
+            t.unitPrice <= 0;
+
+      if (isIncomplete) {
         if (t.dataStatus !== 'INCOMPLETE') {
           tx.update(transactions)
             .set({ dataStatus: 'INCOMPLETE' })

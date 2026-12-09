@@ -8,6 +8,7 @@ import { CategoryBreakdownTable } from '../components/dashboard/CategoryBreakdow
 import { SpendCharts, TopExpensesPanel } from '../components/dashboard/SpendCharts.js';
 import { Button } from '../components/ui/Button.js';
 import { formatRupiah, formatDateIndo } from '../utils/format.js';
+import { useTranslation } from '../i18n/index.js';
 import clsx from 'clsx';
 
 type PeriodPreset = 'ALL' | '7D' | '30D' | '90D' | 'THIS_MONTH';
@@ -21,6 +22,7 @@ function toIsoDate(d: Date): string {
 
 export const DashboardPage: React.FC = () => {
   const { user, activeGroup, setActiveTab } = useAppStore();
+  const { t, lang } = useTranslation();
   const [period, setPeriod] = useState<PeriodPreset>('ALL');
 
   const { startDate, endDate } = useMemo(() => {
@@ -55,11 +57,11 @@ export const DashboardPage: React.FC = () => {
           <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
             <i className="fa-solid fa-layer-group" />
           </div>
-          <h3 className="text-sm font-semibold text-[#111827]">Belum Ada Grup Keuangan Aktif</h3>
+          <h3 className="text-sm font-semibold text-[#111827]">{t('common.noGroupActiveTitle')}</h3>
           <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">
             {user?.systemRole === 'SUPER_ADMIN'
-              ? 'Buat grup keuangan pertama melalui Konsol Admin.'
-              : 'Hubungi Administrator untuk mendapatkan akses grup pembukuan.'}
+              ? t('common.noGroupAdminDesc')
+              : t('common.noGroupMemberDesc')}
           </p>
           {user?.systemRole === 'SUPER_ADMIN' && (
             <Button
@@ -69,7 +71,7 @@ export const DashboardPage: React.FC = () => {
               onClick={() => setActiveTab('admin')}
               icon="fa-solid fa-shield-halved"
             >
-              Buka Konsol Admin
+              {t('common.openAdmin')}
             </Button>
           )}
         </div>
@@ -81,22 +83,23 @@ export const DashboardPage: React.FC = () => {
     return (
       <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex flex-col items-center justify-center text-[#6B7280]">
         <i className="fa-solid fa-circle-notch fa-spin text-xl mb-2 text-[#1F2937]" />
-        <p className="text-xs font-medium">Memuat ringkasan {activeGroup.name}...</p>
+        <p className="text-xs font-medium">{t('dashboard.loading', { name: activeGroup.name })}</p>
       </div>
     );
   }
 
   const kpis = data?.kpis;
+  const accountBalances = data?.accountBalances || [];
   const categories = data?.categoryBreakdown || [];
   const timeline = data?.timeline || [];
   const topExpenses = data?.topExpenses || [];
 
   const periodOptions: Array<{ id: PeriodPreset; label: string }> = [
-    { id: 'ALL', label: 'Semua' },
-    { id: '7D', label: '7 Hari' },
-    { id: '30D', label: '30 Hari' },
-    { id: '90D', label: '90 Hari' },
-    { id: 'THIS_MONTH', label: 'Bulan Ini' },
+    { id: 'ALL', label: t('dashboard.periodAll') },
+    { id: '7D', label: t('dashboard.period7d') },
+    { id: '30D', label: t('dashboard.period30d') },
+    { id: '90D', label: t('dashboard.period90d') },
+    { id: 'THIS_MONTH', label: t('dashboard.periodMonth') },
   ];
 
   const handleExportExcel = () => {
@@ -128,7 +131,7 @@ export const DashboardPage: React.FC = () => {
 
           {startDate && endDate && (
             <span className="text-[11px] text-[#6B7280] tabular-data hidden sm:inline">
-              {formatDateIndo(startDate)} &ndash; {formatDateIndo(endDate)}
+              {formatDateIndo(startDate, lang)} &ndash; {formatDateIndo(endDate, lang)}
             </span>
           )}
         </div>
@@ -140,7 +143,7 @@ export const DashboardPage: React.FC = () => {
             onClick={() => refetch()}
             icon="fa-solid fa-arrows-rotate"
           >
-            Segarkan
+            {t('common.refresh')}
           </Button>
           <Button
             variant="ghost"
@@ -148,7 +151,7 @@ export const DashboardPage: React.FC = () => {
             onClick={handleExportExcel}
             icon="fa-solid fa-file-excel"
           >
-            Unduh Excel
+            {t('common.exportExcelShort')}
           </Button>
           <Button
             variant="primary"
@@ -156,7 +159,7 @@ export const DashboardPage: React.FC = () => {
             onClick={() => setActiveTab('ledger')}
             icon="fa-solid fa-table-list"
           >
-            Buka Buku Kas
+            {t('dashboard.openLedger')}
           </Button>
         </div>
       </div>
@@ -167,14 +170,14 @@ export const DashboardPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <i className="fa-solid fa-triangle-exclamation text-xs shrink-0" />
             <span>
-              <strong>Selisih Rekonsiliasi:</strong>{' '}
+              <strong>{t('dashboard.balanceDiffLabel')}</strong>{' '}
               <span className="tabular-data">
-                Total Kas ({formatRupiah(kpis.sumFromLedger)}) &ne; Total Rincian ({formatRupiah(kpis.sumFromCategoryBreakdown)})
+                {t('dashboard.totalCash')} ({formatRupiah(kpis.sumFromLedger)}) &ne; {t('dashboard.totalBreakdown')} ({formatRupiah(kpis.sumFromCategoryBreakdown)})
               </span>
             </span>
           </div>
           <span className="tabular-data font-semibold px-2 py-0.5 rounded-[3px] bg-white border border-rose-200">
-            Selisih {formatRupiah(Math.abs(kpis.sumFromLedger - kpis.sumFromCategoryBreakdown))}
+            {t('dashboard.diff')} {formatRupiah(Math.abs(kpis.sumFromLedger - kpis.sumFromCategoryBreakdown))}
           </span>
         </div>
       )}
@@ -188,6 +191,60 @@ export const DashboardPage: React.FC = () => {
             timeline={timeline}
             onFilterAnomalies={() => setActiveTab('ledger')}
           />
+
+          {/* Row 1b: Cash Accounts Balance Strip */}
+          {accountBalances.length > 0 && (
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="label-sm">{t('accounts.title')}</span>
+                  <span className="text-xs font-semibold tabular-data text-[#111827]">
+                    &bull; {t('accounts.totalBalance')}: {formatRupiah(kpis.totalCashBalance || 0)}
+                  </span>
+                </div>
+                {(kpis.pendingApprovalCount || 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('ledger')}
+                    className="px-2 py-0.5 rounded-[3px] bg-amber-50 border border-amber-200 text-[#B45309] text-[11px] font-semibold tabular-data hover:bg-amber-100 transition-colors"
+                  >
+                    {t('approval.pendingBanner', { count: kpis.pendingApprovalCount || 0 })}
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {accountBalances.map((acc) => {
+                  const icon =
+                    acc.accountType === 'BANK'
+                      ? 'fa-solid fa-building-columns'
+                      : acc.accountType === 'EWALLET'
+                      ? 'fa-solid fa-mobile-screen-button'
+                      : 'fa-solid fa-wallet';
+                  return (
+                    <div
+                      key={acc.id}
+                      className="px-3 py-2 rounded-[3px] border border-[#DFE3E8] bg-[#F7F8FA] flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-6 h-6 rounded-[3px] bg-white border border-[#DFE3E8] text-[#374151] flex items-center justify-center text-[11px] shrink-0">
+                          <i className={icon} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-[#111827] truncate">{acc.name}</div>
+                          <div className="text-[10px] text-[#6B7280] tabular-data truncate">
+                            {acc.accountNumber || acc.accountType}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-xs font-semibold tabular-data text-[#111827] shrink-0">
+                        {formatRupiah(acc.currentBalance)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Row 2: Category Distribution Donut & Cash Flow Bar Analytics */}
           <SpendCharts

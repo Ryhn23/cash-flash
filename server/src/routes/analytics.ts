@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { eq, and, desc, gte, lte, sql, type SQL } from 'drizzle-orm';
+import { eq, and, ne, desc, gte, lte, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
   groupCategories,
@@ -8,6 +8,7 @@ import {
 } from '../db/schema.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
+import { getGroupAccountBalances } from '../services/accounts.js';
 import type { AppEnv } from '../types/env.js';
 
 export const analyticsRouter = new Hono<AppEnv>();
@@ -26,9 +27,11 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
   const startDate = rawStart && DATE_REGEX.test(rawStart) ? rawStart : undefined;
   const endDate = rawEnd && DATE_REGEX.test(rawEnd) ? rawEnd : undefined;
 
-  const baseFilters: SQL[] = [eq(transactions.groupId, groupId)];
-  if (startDate) baseFilters.push(gte(transactions.txDate, startDate));
-  if (endDate) baseFilters.push(lte(transactions.txDate, endDate));
+  const dateFilters: SQL[] = [eq(transactions.groupId, groupId)];
+  if (startDate) dateFilters.push(gte(transactions.txDate, startDate));
+  if (endDate) dateFilters.push(lte(transactions.txDate, endDate));
+
+  const baseFilters: SQL[] = [...dateFilters, ne(transactions.approvalStatus, 'REJECTED')];
   const whereClause = and(...baseFilters);
 
   // 1. Compute KPI & statistical metrics using native SQLite aggregations
@@ -36,6 +39,7 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
     .select({
       totalExpense: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
       totalIncome: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'INCOME' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+      totalTransfer: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'TRANSFER' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
       totalTransactions: sql<number>`COUNT(*)`,
       expenseCount: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'EXPENSE' THEN 1 ELSE 0 END), 0)`,
       incomeCount: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'INCOME' THEN 1 ELSE 0 END), 0)`,
@@ -44,6 +48,8 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       minExpense: sql<number>`COALESCE(MIN(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE NULL END), 0)`,
       receiptCount: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.receiptPath} IS NOT NULL AND ${transactions.receiptPath} != '' THEN 1 ELSE 0 END), 0)`,
       needsReviewCount: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.dataStatus} IN ('POTENTIAL_DUPLICATE', 'INCOMPLETE') THEN 1 ELSE 0 END), 0)`,
+      pendingApprovalCount: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.approvalStatus} = 'PENDING' THEN 1 ELSE 0 END), 0)`,
+      pendingApprovalAmount: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.approvalStatus} = 'PENDING' AND ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
     })
     .from(transactions)
     .where(whereClause)
@@ -51,6 +57,7 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
 
   const totalExpense = Number(kpiRow?.totalExpense || 0);
   const totalIncome = Number(kpiRow?.totalIncome || 0);
+  const totalTransfer = Number(kpiRow?.totalTransfer || 0);
   const totalTransactions = Number(kpiRow?.totalTransactions || 0);
   const expenseCount = Number(kpiRow?.expenseCount || 0);
   const incomeCount = Number(kpiRow?.incomeCount || 0);
@@ -61,6 +68,11 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
   const receiptCoveragePct =
     totalTransactions > 0 ? Math.round((receiptCount / totalTransactions) * 100) : 0;
   const needsReviewCount = Number(kpiRow?.needsReviewCount || 0);
+  const pendingApprovalCount = Number(kpiRow?.pendingApprovalCount || 0);
+  const pendingApprovalAmount = Number(kpiRow?.pendingApprovalAmount || 0);
+
+  const accountBalances = getGroupAccountBalances(groupId, endDate);
+  const totalCashBalance = accountBalances.reduce((sum, a) => sum + a.currentBalance, 0);
 
   // 2. Fetch group categories
   const categories = db
@@ -212,6 +224,8 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
     kpis: {
       totalExpense,
       totalIncome,
+      totalTransfer,
+      totalCashBalance,
       budgetEffective,
       remainingBalance,
       remainingPercentage,
@@ -225,10 +239,13 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       receiptCoveragePct,
       budgetUtilizationPct,
       needsReviewCount,
+      pendingApprovalCount,
+      pendingApprovalAmount,
       reconciliationStatus,
       sumFromLedger,
       sumFromCategoryBreakdown,
     },
+    accountBalances,
     categoryBreakdown,
     timeline,
     topExpenses,

@@ -130,3 +130,38 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #9CA3AF;
 }
+
+/* Print-ready Financial Report Styling */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #111827 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-reset-pad {
+    padding-left: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+  }
+
+  .print-card {
+    break-inside: avoid;
+    border-color: #D1D5DB !important;
+    box-shadow: none !important;
+  }
+}

@@ -10,6 +10,7 @@ import {
   groupMembers,
   groupCategories,
   groupUnits,
+  cashAccounts,
   users,
   transactions,
   type FinancialGroup,
@@ -185,6 +186,18 @@ groupsRouter.post('/', requireSuperAdmin, zValidator('json', createGroupSchema),
         })
         .run();
     }
+
+    // 5. Populate default cash account
+    tx.insert(cashAccounts)
+      .values({
+        id: uuidv4(),
+        groupId,
+        name: 'Kas Utama',
+        accountType: 'CASH',
+        initialBalance: 0,
+        isDefault: 1,
+      })
+      .run();
   });
 
   recordAuditLog({
@@ -230,6 +243,8 @@ groupsRouter.patch(
         .optional(),
       description: z.string().trim().transform(stripHtml).optional(),
       budgetLimit: z.number().int().min(0).optional(),
+      approvalEnabled: z.number().int().min(0).max(1).optional(),
+      approvalThreshold: z.number().int().min(0).optional(),
       isArchived: z.number().int().min(0).max(1).optional(),
     })
   ),
@@ -256,7 +271,14 @@ groupsRouter.patch(
       action: 'UPDATE_GROUP',
       entityType: 'GROUP',
       entityId: groupId,
-      oldValues: { name: group.name, slug: group.slug, budgetLimit: group.budgetLimit, isArchived: group.isArchived },
+      oldValues: {
+        name: group.name,
+        slug: group.slug,
+        budgetLimit: group.budgetLimit,
+        approvalEnabled: group.approvalEnabled,
+        approvalThreshold: group.approvalThreshold,
+        isArchived: group.isArchived,
+      },
       newValues: updates,
     });
 

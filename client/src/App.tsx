@@ -1,6 +1,7 @@
 import React, { useEffect, useState, Suspense } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAppStore } from './store/useAppStore.js';
+import { useTranslation } from './i18n/index.js';
 import { api } from './api/client.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { Sidebar } from './components/layout/Sidebar.js';
@@ -15,6 +16,9 @@ const DashboardPage = React.lazy(() =>
 const LedgerPage = React.lazy(() =>
   import('./pages/LedgerPage.js').then((m) => ({ default: m.LedgerPage }))
 );
+const ReportsPage = React.lazy(() =>
+  import('./pages/ReportsPage.js').then((m) => ({ default: m.ReportsPage }))
+);
 const GroupSettingsView = React.lazy(() =>
   import('./components/settings/GroupSettingsView.js').then((m) => ({ default: m.GroupSettingsView }))
 );
@@ -25,12 +29,15 @@ const ActivityFeedDrawer = React.lazy(() =>
   import('./components/audit/ActivityFeedDrawer.js').then((m) => ({ default: m.ActivityFeedDrawer }))
 );
 
-const ViewSuspenseFallback: React.FC = () => (
-  <div className="py-24 flex flex-col items-center justify-center text-[#6B7280]">
-    <i className="fa-solid fa-circle-notch fa-spin text-xl text-[#1F2937] mb-2" />
-    <span className="text-xs font-medium">Memuat tampilan...</span>
-  </div>
-);
+const ViewSuspenseFallback: React.FC = () => {
+  const { t } = useTranslation();
+  return (
+    <div className="py-24 flex flex-col items-center justify-center text-[#6B7280]">
+      <i className="fa-solid fa-circle-notch fa-spin text-xl text-[#1F2937] mb-2" />
+      <span className="text-xs font-medium">{t('common.loading')}</span>
+    </div>
+  );
+};
 
 export const App: React.FC = () => {
   const {
@@ -40,9 +47,15 @@ export const App: React.FC = () => {
     activeTab,
     activeGroup,
     isSidebarVisible,
+    language,
   } = useAppStore();
+  const { t } = useTranslation();
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
 
   // Check existing session on boot
   useEffect(() => {
@@ -78,7 +91,7 @@ export const App: React.FC = () => {
           <i className="fa-solid fa-receipt text-sm" />
         </div>
         <i className="fa-solid fa-circle-notch fa-spin text-base text-[#1F2937]" />
-        <span className="text-xs font-medium text-[#4B5563] mt-2">Memeriksa sesi...</span>
+        <span className="text-xs font-medium text-[#4B5563] mt-2">{t('common.checkingSession')}</span>
       </div>
     );
   }
@@ -104,7 +117,7 @@ export const App: React.FC = () => {
       {/* 2. Main Fluid Workspace */}
       <div
         className={clsx(
-          'flex-1 flex flex-col min-w-0 transition-all duration-150 ease-in-out',
+          'print-reset-pad flex-1 flex flex-col min-w-0 transition-all duration-150 ease-in-out',
           isSidebarVisible ? 'md:pl-[72px]' : 'pl-0'
         )}
       >
@@ -118,6 +131,7 @@ export const App: React.FC = () => {
           <Suspense fallback={<ViewSuspenseFallback />}>
             {activeTab === 'dashboard' && <DashboardPage />}
             {activeTab === 'ledger' && <LedgerPage />}
+            {activeTab === 'reports' && <ReportsPage />}
             {activeTab === 'settings' && (
               activeGroup ? (
                 <GroupSettingsView group={activeGroup} canManage={canManage} />
@@ -127,9 +141,9 @@ export const App: React.FC = () => {
                     <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
                       <i className="fa-solid fa-sliders" />
                     </div>
-                    <h3 className="text-sm font-semibold text-[#111827]">Belum Ada Grup Keuangan</h3>
+                    <h3 className="text-sm font-semibold text-[#111827]">{t('common.noGroupTitle')}</h3>
                     <p className="text-xs text-[#6B7280] mt-1">
-                      Pilih grup keuangan aktif terlebih dahulu untuk mengakses pengaturan.
+                      {t('common.noGroupSelectDesc')}
                     </p>
                   </div>
                 </div>

@@ -11,20 +11,20 @@ test.describe('E2E Stage 5: SUPER_ADMIN User Workflow (System Governance & Unive
   });
 
   test('SUPER_ADMIN can access Admin Panel tab in sidebar', async ({ page }) => {
-    const adminTab = page.locator('button[title="Konsol Admin"]');
+    const adminTab = page.locator('button[title="Manajemen Sistem"]');
     await expect(adminTab).toBeVisible();
     await adminTab.click();
 
     // Verify Admin Header and Tabs
-    await expect(page.getByRole('heading', { name: 'Konsol Administrasi' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Manajemen Sistem' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Pengguna/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Grup Keuangan/ })).toBeVisible();
     await expect(page.getByRole('main').getByRole('button', { name: /Riwayat Aktivitas|Audit Global/i })).toBeVisible();
   });
 
   test('SUPER_ADMIN can create a new system user via modal', async ({ page }) => {
-    await page.locator('button[title="Konsol Admin"]').click();
-    await expect(page.getByRole('heading', { name: 'Konsol Administrasi' })).toBeVisible();
+    await page.locator('button[title="Manajemen Sistem"]').click();
+    await expect(page.getByRole('heading', { name: 'Manajemen Sistem' })).toBeVisible();
 
     // Click "Tambah Pengguna Baru"
     await page.getByRole('button', { name: 'Tambah Pengguna Baru' }).click();
@@ -49,8 +49,8 @@ test.describe('E2E Stage 5: SUPER_ADMIN User Workflow (System Governance & Unive
   });
 
   test('SUPER_ADMIN can inspect global financial groups and audit logs', async ({ page }) => {
-    await page.locator('button[title="Konsol Admin"]').click();
-    await expect(page.getByRole('heading', { name: 'Konsol Administrasi' })).toBeVisible();
+    await page.locator('button[title="Manajemen Sistem"]').click();
+    await expect(page.getByRole('heading', { name: 'Manajemen Sistem' })).toBeVisible();
 
     // Switch to Grup Keuangan tab
     await page.getByRole('button', { name: /Grup Keuangan/ }).click();
@@ -63,8 +63,8 @@ test.describe('E2E Stage 5: SUPER_ADMIN User Workflow (System Governance & Unive
 
   test('SUPER_ADMIN has universal access to Belanja Safir ledger with full mutation power', async ({ page }) => {
     // Navigate to Ledger
-    await page.locator('button[title="Buku Kas Belanja"]').click();
-    await expect(page.getByRole('heading', { name: 'Buku Kas Belanja' })).toBeVisible();
+    await page.locator('button[title="Transaksi"]').click();
+    await expect(page.getByRole('heading', { name: 'Transaksi' })).toBeVisible();
 
     // Verify Super Admin can add transactions
     await expect(page.getByRole('button', { name: 'Tambah Transaksi' })).toBeVisible();

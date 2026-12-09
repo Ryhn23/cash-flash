@@ -10,6 +10,7 @@ import {
 import type { AnalyticsKpis, TimelineItem } from '../../types/index.js';
 import { formatRupiah, formatDateIndo } from '../../utils/format.js';
 import { useAppStore } from '../../store/useAppStore.js';
+import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
 export interface KpiCardsProps {
@@ -24,6 +25,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
   onFilterAnomalies,
 }) => {
   const { setActiveTab } = useAppStore();
+  const { t, lang } = useTranslation();
 
   const handleAnomalyClick = () => {
     setActiveTab('ledger');
@@ -50,7 +52,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
     if (active && payload && payload.length) {
       return (
         <div className="floating-overlay px-2.5 py-1.5 rounded-[3px] text-xs no-gradient">
-          <div className="text-[11px] text-[#6B7280]">{formatDateIndo(label)}</div>
+          <div className="text-[11px] text-[#6B7280]">{formatDateIndo(label, lang)}</div>
           <div className="font-semibold text-[#111827] tabular-data">
             {formatRupiah(payload[0].value)}
           </div>
@@ -64,9 +66,9 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
     if (active && payload && payload.length) {
       return (
         <div className="floating-overlay px-2.5 py-1.5 rounded-[3px] text-xs no-gradient">
-          <div className="text-[11px] text-[#6B7280]">{formatDateIndo(label)}</div>
+          <div className="text-[11px] text-[#6B7280]">{formatDateIndo(label, lang)}</div>
           <div className="font-semibold text-[#111827] tabular-data">
-            {payload[0].value} transaksi
+            {t('kpi.txTooltipCount', { count: payload[0].value })}
           </div>
         </div>
       );
@@ -80,7 +82,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
       <div className="lg:col-span-5 bg-white border border-[#DFE3E8] rounded-[4px] p-4 flex flex-col justify-between">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <span className="label-sm">SISA ANGGARAN</span>
+            <span className="label-sm">{t('kpi.remainingBudget')}</span>
             <span
               className={clsx(
                 'inline-flex items-center px-2 py-0.5 rounded-[3px] text-[11px] font-medium tabular-data',
@@ -91,7 +93,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
                   : 'bg-[#F0FDF4] text-[#15803D]'
               )}
             >
-              {kpis.remainingPercentage}% tersisa
+              {t('kpi.remainingPct', { pct: kpis.remainingPercentage })}
             </span>
           </div>
 
@@ -107,7 +109,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
           <div className="mt-2.5 pt-2.5 border-t border-[#ECEFF2] grid grid-cols-2 gap-3 text-xs">
             <div>
               <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#6B7280] block">
-                PAGU ANGGARAN
+                {t('kpi.budgetLimit')}
               </span>
               <span className="tabular-data font-semibold text-[#111827] mt-0.5 block">
                 {formatRupiah(kpis.budgetEffective)}
@@ -115,7 +117,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
             </div>
             <div>
               <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#6B7280] block">
-                TOTAL PENGELUARAN
+                {t('kpi.totalExpense')}
               </span>
               <span className="tabular-data font-semibold text-[#111827] mt-0.5 block">
                 {formatRupiah(kpis.totalExpense)}{' '}
@@ -153,7 +155,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
             </ResponsiveContainer>
           ) : (
             <div className="h-full flex items-center justify-center text-[11px] text-[#9CA3AF] border border-dashed border-[#ECEFF2] rounded-[3px]">
-              Belum ada histori pergerakan saldo
+              {t('kpi.noBalanceHistory')}
             </div>
           )}
         </div>
@@ -161,29 +163,30 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
 
       {/* Col 2: 3 Stacked Statistical Tiles */}
       <div className="lg:col-span-3 flex flex-col gap-3">
-        {/* Tile A: Belanja Tertinggi */}
         <div className="flex-1 bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 flex flex-col justify-center">
-          <span className="label-sm">BELANJA TERTINGGI</span>
+          <span className="label-sm">{t('kpi.maxExpense')}</span>
           <div className="text-base sm:text-lg font-semibold tabular-data text-[#111827] mt-1">
             {formatRupiah(kpis.maxExpense ?? 0)}
           </div>
           <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-            Terendah: {formatRupiah(kpis.minExpense ?? 0)}
+            {t('kpi.minExpense', { amount: formatRupiah(kpis.minExpense ?? 0) })}
           </div>
         </div>
 
-        {/* Tile B: Rata-rata Belanja */}
         <div className="flex-1 bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 flex flex-col justify-center">
-          <span className="label-sm">RATA-RATA BELANJA</span>
+          <span className="label-sm">{t('kpi.avgExpense')}</span>
           <div className="text-base sm:text-lg font-semibold tabular-data text-[#111827] mt-1">
             {formatRupiah(kpis.avgExpense ?? 0)}
           </div>
           <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-            Bukti nota: {kpis.receiptCoveragePct ?? 0}% ({kpis.receiptCount ?? 0}/{kpis.totalTransactions})
+            {t('kpi.receiptCoverage', {
+              pct: kpis.receiptCoveragePct ?? 0,
+              count: kpis.receiptCount ?? 0,
+              total: kpis.totalTransactions,
+            })}
           </div>
         </div>
 
-        {/* Tile C: Rekonsiliasi & Verifikasi */}
         <div
           onClick={hasAnomalies ? handleAnomalyClick : undefined}
           className={clsx(
@@ -194,7 +197,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
           )}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="label-sm">REKONSILIASI KAS</span>
+            <span className="label-sm">{t('kpi.balanceStatus')}</span>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#111827]">
               <span
                 className={clsx(
@@ -202,17 +205,17 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
                   isReconciled ? 'bg-[#15803D]' : 'bg-[#C92A2A]'
                 )}
               />
-              <span>{kpis.reconciliationStatus}</span>
+              <span>{isReconciled ? t('kpi.matched') : t('kpi.mismatch')}</span>
             </span>
           </div>
           <div className="mt-1.5 flex items-center justify-between text-xs">
-            <span className="text-[#6B7280]">Anomali Data:</span>
+            <span className="text-[#6B7280]">{t('kpi.needsReview')}</span>
             {hasAnomalies ? (
               <span className="font-semibold text-[#B45309] tabular-data">
-                {kpis.needsReviewCount} Baris &rarr; Tinjau
+                {t('kpi.reviewAction', { count: kpis.needsReviewCount })}
               </span>
             ) : (
-              <span className="text-[#15803D] font-medium">Semua Bersih</span>
+              <span className="text-[#15803D] font-medium">{t('kpi.allGood')}</span>
             )}
           </div>
         </div>
@@ -221,18 +224,20 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
       {/* Col 3: Transaction Activity Panel */}
       <div className="lg:col-span-4 bg-white border border-[#DFE3E8] rounded-[4px] p-4 flex flex-col justify-between">
         <div>
-          <span className="label-sm">JUMLAH TRANSAKSI</span>
+          <span className="label-sm">{t('kpi.txCount')}</span>
           <div className="flex items-baseline gap-2.5 mt-1">
             <span className="text-2xl sm:text-[26px] font-semibold tabular-data text-[#111827]">
               {kpis.totalTransactions}
             </span>
             <span className="text-xs text-[#6B7280] tabular-data">
-              {kpis.expenseCount ?? kpis.totalTransactions} keluar &bull; {kpis.incomeCount ?? 0} masuk
+              {t('kpi.outInSummary', {
+                outCount: kpis.expenseCount ?? kpis.totalTransactions,
+                inCount: kpis.incomeCount ?? 0,
+              })}
             </span>
           </div>
         </div>
 
-        {/* Embedded Daily Transaction Count Area Chart */}
         <div className="h-32 w-full mt-3">
           {countChartData.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
@@ -245,7 +250,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
                 </defs>
                 <XAxis
                   dataKey="date"
-                  tickFormatter={formatDateIndo}
+                  tickFormatter={(d) => formatDateIndo(d, lang)}
                   tick={{ fontSize: 10, fill: '#6B7280', fontFamily: 'IBM Plex Sans' }}
                   axisLine={{ stroke: '#ECEFF2' }}
                   tickLine={false}
@@ -265,7 +270,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
             </ResponsiveContainer>
           ) : (
             <div className="h-full flex items-center justify-center text-[11px] text-[#9CA3AF] border border-dashed border-[#ECEFF2] rounded-[3px]">
-              Belum ada aktivitas transaksi
+              {t('kpi.noTxActivity')}
             </div>
           )}
         </div>

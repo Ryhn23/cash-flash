@@ -6,6 +6,7 @@ import {
   groupMembers,
   groupCategories,
   groupUnits,
+  cashAccounts,
   transactions,
 } from './schema.js';
 import { hashPassword } from '../utils/security.js';
@@ -181,6 +182,31 @@ export async function runSeed() {
       .run();
   }
 
+  // Cash Accounts
+  const kasUtamaId = uuidv4();
+  const bcaId = uuidv4();
+  db.insert(cashAccounts)
+    .values([
+      {
+        id: kasUtamaId,
+        groupId: safirGroupId,
+        name: 'Kas Utama',
+        accountType: 'CASH',
+        initialBalance: 25000000,
+        isDefault: 1,
+      },
+      {
+        id: bcaId,
+        groupId: safirGroupId,
+        name: 'Rekening Operasional BCA',
+        accountType: 'BANK',
+        accountNumber: '8820-1142',
+        initialBalance: 50000000,
+        isDefault: 0,
+      },
+    ])
+    .run();
+
   // Transactions (Including duplicate test cases: Token Listrik & Kipas Kamar)
   const initialTransactions = [
     {
@@ -334,6 +360,7 @@ export async function runSeed() {
   ];
 
   for (const t of initialTransactions) {
+    const accountId = t.totalPrice >= 1500000 ? bcaId : kasUtamaId;
     db.insert(transactions)
       .values({
         id: uuidv4(),
@@ -342,11 +369,13 @@ export async function runSeed() {
         type: t.type,
         description: t.description,
         categoryId: t.category ? catMap.get(t.category) || null : null,
+        accountId,
         quantity: t.quantity,
         unit: t.unit,
         unitPrice: t.unitPrice,
         totalPrice: t.totalPrice,
         dataStatus: 'OK',
+        approvalStatus: 'APPROVED',
         verificationNote: t.note,
         createdBy: t.creator,
         updatedBy: t.creator,

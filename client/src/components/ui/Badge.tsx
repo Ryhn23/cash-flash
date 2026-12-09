@@ -1,6 +1,7 @@
 import React from 'react';
 import clsx from 'clsx';
 import type { DataStatus } from '../../types/index.js';
+import { useTranslation } from '../../i18n/index.js';
 
 export interface BadgeProps {
   variant?: 'ok' | 'warning' | 'error' | 'primary' | 'neutral';
@@ -17,6 +18,7 @@ export const Badge: React.FC<BadgeProps> = ({
   children,
   className,
 }) => {
+  const { t } = useTranslation();
   let computedVariant = variant || 'neutral';
   let text = children;
 
@@ -24,19 +26,19 @@ export const Badge: React.FC<BadgeProps> = ({
     switch (status) {
       case 'OK':
         computedVariant = 'ok';
-        text = text || 'OK';
+        text = text || t('status.OK');
         break;
       case 'VERIFIED_DUPLICATE_OK':
         computedVariant = 'ok';
-        text = text || 'Verified OK';
+        text = text || t('status.VERIFIED_DUPLICATE_OK');
         break;
       case 'POTENTIAL_DUPLICATE':
         computedVariant = 'warning';
-        text = text || 'Mungkin Dobel';
+        text = text || t('status.POTENTIAL_DUPLICATE');
         break;
       case 'INCOMPLETE':
         computedVariant = 'error';
-        text = text || 'Belum Lengkap';
+        text = text || t('status.INCOMPLETE');
         break;
     }
   }

@@ -4,6 +4,7 @@ import { Button } from '../ui/Button.js';
 import { Badge } from '../ui/Badge.js';
 import { api } from '../../api/client.js';
 import { formatRupiah } from '../../utils/format.js';
+import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
 export interface ExcelImportModalProps {
@@ -25,6 +26,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<any | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { t } = useTranslation();
 
   const handleFileDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -106,7 +108,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Impor Data Excel"
+      title={t('modal.excelTitle')}
       maxWidth="2xl"
     >
       <div className="space-y-3">
@@ -147,7 +149,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                 </div>
                 <div className="flex items-center justify-center gap-2 pt-1.5">
                   <Button variant="secondary" size="sm" onClick={reset}>
-                    Pilih Berkas Lain
+                    {t('modal.excelOtherFile')}
                   </Button>
                   <Button
                     variant="primary"
@@ -156,17 +158,17 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                     isLoading={isPreviewing}
                     icon="fa-solid fa-magnifying-glass"
                   >
-                    Uji Validasi Data
+                    {t('modal.excelValidate')}
                   </Button>
                 </div>
               </div>
             ) : (
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold text-[#111827]">
-                  Pilih atau tarik berkas Excel ke sini
+                  {t('modal.excelDrop')}
                 </div>
                 <p className="text-[11px] text-[#6B7280]">
-                  Mendukung .xlsx, .xls, .csv (maksimal 5MB)
+                  {t('modal.excelFormats')}
                 </p>
                 <div className="pt-1.5">
                   <Button
@@ -175,7 +177,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                     size="sm"
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    Jelajahi Berkas
+                    {t('modal.excelBrowse')}
                   </Button>
                 </div>
               </div>
@@ -186,25 +188,25 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
           <div className="space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <div className="p-2 bg-white border border-[#DFE3E8] rounded-[3px] text-center">
-                <div className="text-[10px] text-[#6B7280] font-semibold uppercase">Total Baris</div>
+                <div className="text-[10px] text-[#6B7280] font-semibold uppercase">{t('modal.excelTotalRows')}</div>
                 <div className="text-base font-semibold tabular-data text-[#111827]">
                   {report.totalRows}
                 </div>
               </div>
               <div className="p-2 bg-[#F0FDF4] border border-emerald-200 rounded-[3px] text-center">
-                <div className="text-[10px] text-[#15803D] font-semibold uppercase">Valid</div>
+                <div className="text-[10px] text-[#15803D] font-semibold uppercase">{t('modal.excelValid')}</div>
                 <div className="text-base font-semibold tabular-data text-[#15803D]">
                   {report.validCount}
                 </div>
               </div>
               <div className="p-2 bg-[#FFFBEB] border border-amber-200 rounded-[3px] text-center">
-                <div className="text-[10px] text-[#B45309] font-semibold uppercase">Mungkin Dobel</div>
+                <div className="text-[10px] text-[#B45309] font-semibold uppercase">{t('status.POTENTIAL_DUPLICATE')}</div>
                 <div className="text-base font-semibold tabular-data text-[#B45309]">
                   {report.duplicateCount}
                 </div>
               </div>
               <div className="p-2 bg-[#FEF2F2] border border-rose-200 rounded-[3px] text-center">
-                <div className="text-[10px] text-[#C92A2A] font-semibold uppercase">Tidak Lengkap</div>
+                <div className="text-[10px] text-[#C92A2A] font-semibold uppercase">{t('modal.excelIncomplete')}</div>
                 <div className="text-base font-semibold tabular-data text-[#C92A2A]">
                   {report.incompleteCount}
                 </div>
@@ -217,11 +219,11 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                 <thead className="sticky top-0 bg-[#F3F4F6] border-b border-[#DFE3E8]">
                   <tr className="h-8">
                     <th className="py-1.5 px-3 w-10 text-center label-sm">#</th>
-                    <th className="py-1.5 px-3 label-sm">Tanggal</th>
-                    <th className="py-1.5 px-3 label-sm">Uraian</th>
-                    <th className="py-1.5 px-3 label-sm">Kategori</th>
-                    <th className="py-1.5 px-3 text-right label-sm">Total (Rp)</th>
-                    <th className="py-1.5 px-3 text-center label-sm">Status</th>
+                    <th className="py-1.5 px-3 label-sm">{t('ledger.colDate')}</th>
+                    <th className="py-1.5 px-3 label-sm">{t('ledger.colDesc')}</th>
+                    <th className="py-1.5 px-3 label-sm">{t('ledger.colCategory')}</th>
+                    <th className="py-1.5 px-3 text-right label-sm">{t('ledger.colTotal')} (Rp)</th>
+                    <th className="py-1.5 px-3 text-center label-sm">{t('ledger.colStatus')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECEFF2]">
@@ -256,11 +258,11 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
             <div className="flex items-center justify-between pt-2.5 border-t border-[#DFE3E8]">
               <Button variant="secondary" size="sm" onClick={reset}>
-                Unggah File Lain
+                {t('modal.excelOtherFile')}
               </Button>
               <div className="flex items-center gap-2">
                 <Button variant="secondary" size="sm" onClick={onClose}>
-                  Tutup
+                  {t('common.close')}
                 </Button>
                 <Button
                   variant="primary"
@@ -270,7 +272,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   disabled={report.validCount + report.duplicateCount === 0}
                   icon="fa-solid fa-cloud-arrow-up"
                 >
-                  Simpan ({report.validCount + report.duplicateCount} Baris)
+                  {t('modal.excelCommit', { count: report.validCount + report.duplicateCount })}
                 </Button>
               </div>
             </div>

@@ -29,8 +29,8 @@ describe('Human-Readable Audit Log Formatter', () => {
     assert.match(entry.summary, /Rp\s*0/);
     assert.equal(entry.changes.length, 3);
     assert.deepEqual(entry.changes[0], { label: 'Nama', singleValue: 'BELANJA SAFIR' });
-    assert.deepEqual(entry.changes[1], { label: 'Tautan Grup', singleValue: 'belanja-safir' });
-    assert.equal(entry.changes[2].label, 'Pagu Anggaran');
+    assert.deepEqual(entry.changes[1], { label: 'Kode Grup', singleValue: 'belanja-safir' });
+    assert.equal(entry.changes[2].label, 'Batas Anggaran');
   });
 
   it('formats UPDATE_GROUP showing only changed fields with old and new values', () => {
@@ -45,7 +45,7 @@ describe('Human-Readable Audit Log Formatter', () => {
     assert.equal(entry.label, 'Mengubah pengaturan grup');
     assert.match(entry.summary, /85\.000\.000/);
     assert.equal(entry.changes.length, 1);
-    assert.equal(entry.changes[0].label, 'Pagu Anggaran');
+    assert.equal(entry.changes[0].label, 'Batas Anggaran');
     assert.match(entry.changes[0].oldValue!, /50\.000\.000/);
     assert.match(entry.changes[0].newValue!, /85\.000\.000/);
   });

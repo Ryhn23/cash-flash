@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { eq, desc } from 'drizzle-orm';
+import { eq, and, ne } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
   financialGroups,
@@ -14,6 +14,7 @@ import { authMiddleware } from '../middleware/auth.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { recordAuditLog } from '../services/audit.js';
+import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
 import {
   generateSafirExcelWorkbook,
   parseAndValidateExcel,
@@ -63,7 +64,13 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     .from(transactions)
     .leftJoin(groupCategories, eq(transactions.categoryId, groupCategories.id))
     .innerJoin(users, eq(transactions.createdBy, users.id))
-    .where(eq(transactions.groupId, groupId))
+    .where(
+      and(
+        eq(transactions.groupId, groupId),
+        ne(transactions.approvalStatus, 'REJECTED'),
+        ne(transactions.type, 'TRANSFER')
+      )
+    )
     .orderBy(transactions.txDate, transactions.createdAt)
     .all();
 
@@ -162,6 +169,15 @@ excelRouter.post(
 
     if (rows.length === 0) {
       return c.json({ success: false, error: 'Tidak ada baris yang valid untuk diimpor' }, 400);
+    }
+
+    for (const r of rows) {
+      if (isPeriodClosed(groupId, r.txDate)) {
+        return c.json(
+          { success: false, error: `Periode ${extractPeriod(r.txDate)} sudah ditutup buku` },
+          403
+        );
+      }
     }
 
     const insertedCount = await commitImportedRows(groupId, actor.id, rows as any);

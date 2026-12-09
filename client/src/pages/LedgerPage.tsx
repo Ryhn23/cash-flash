@@ -2,18 +2,21 @@ import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client.js';
 import { useAppStore } from '../store/useAppStore.js';
-import type { Transaction, GroupCategory } from '../types/index.js';
+import type { Transaction, GroupCategory, CashAccount, ClosedPeriodItem } from '../types/index.js';
 import { TransactionTable } from '../components/ledger/TransactionTable.js';
 import { TransactionModal } from '../components/ledger/TransactionModal.js';
 import { DuplicateResolutionModal } from '../components/ledger/DuplicateResolutionModal.js';
+import { ApprovalRejectModal } from '../components/ledger/ApprovalRejectModal.js';
 import { ExcelImportModal } from '../components/ledger/ExcelImportModal.js';
 import { ReceiptModal } from '../components/ledger/ReceiptModal.js';
 import { SmartImportModal } from '../components/ledger/SmartImportModal.js';
 import { Button } from '../components/ui/Button.js';
+import { useTranslation } from '../i18n/index.js';
 
 export const LedgerPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { activeGroup, user, setActiveTab } = useAppStore();
+  const { t } = useTranslation();
 
   // Modals state
   const [isAddEditOpen, setIsAddEditOpen] = useState(false);
@@ -21,6 +24,9 @@ export const LedgerPage: React.FC = () => {
 
   const [isVerifyOpen, setIsVerifyOpen] = useState(false);
   const [verifyTx, setVerifyTx] = useState<Transaction | null>(null);
+
+  const [isRejectOpen, setIsRejectOpen] = useState(false);
+  const [rejectTx, setRejectTx] = useState<Transaction | null>(null);
 
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isSmartImportOpen, setIsSmartImportOpen] = useState(false);
@@ -51,6 +57,25 @@ export const LedgerPage: React.FC = () => {
   });
   const units = unitData?.units || ['Unit', 'Paket', 'Pcs', 'Lusin', 'Liter', 'Kg'];
 
+  // Fetch cash accounts
+  const { data: accountsData } = useQuery<{ success: boolean; accounts: CashAccount[] }>({
+    queryKey: ['accounts', activeGroup?.id],
+    queryFn: () => (activeGroup ? api.get(`/api/groups/${activeGroup.id}/accounts`) : Promise.resolve({ success: true, accounts: [] })),
+    enabled: !!activeGroup,
+  });
+  const accounts = accountsData?.accounts || [];
+
+  // Fetch closed periods
+  const { data: periodsData } = useQuery<{ success: boolean; closedPeriods: ClosedPeriodItem[] }>({
+    queryKey: ['periods', activeGroup?.id],
+    queryFn: () => (activeGroup ? api.get(`/api/groups/${activeGroup.id}/periods`) : Promise.resolve({ success: true, closedPeriods: [] })),
+    enabled: !!activeGroup,
+  });
+  const closedPeriodsSet = React.useMemo(
+    () => new Set((periodsData?.closedPeriods || []).map((p) => p.period)),
+    [periodsData]
+  );
+
   if (!activeGroup) {
     return (
       <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex items-center justify-center">
@@ -58,9 +83,9 @@ export const LedgerPage: React.FC = () => {
           <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
             <i className="fa-solid fa-table-list" />
           </div>
-          <h3 className="text-sm font-semibold text-[#111827]">Belum Ada Grup Keuangan Aktif</h3>
+          <h3 className="text-sm font-semibold text-[#111827]">{t('common.noGroupActiveTitle')}</h3>
           <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">
-            Pilih atau buat grup keuangan terlebih dahulu untuk mencatat transaksi.
+            {t('common.noGroupLedgerDesc')}
           </p>
           {user?.systemRole === 'SUPER_ADMIN' && (
             <Button
@@ -70,7 +95,7 @@ export const LedgerPage: React.FC = () => {
               onClick={() => setActiveTab('admin')}
               icon="fa-solid fa-shield-halved"
             >
-              Buka Konsol Admin
+              {t('common.openAdmin')}
             </Button>
           )}
         </div>
@@ -87,15 +112,21 @@ export const LedgerPage: React.FC = () => {
     }
     queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
   };
 
   // Handle Delete Transaction
   const handleDeleteTransaction = async (tx: Transaction) => {
-    if (!confirm(`Hapus transaksi "${tx.description}" (${tx.txDate})?`)) return;
+    if (!confirm(t('ledger.confirmDelete', { desc: tx.description, date: tx.txDate }))) return;
     try {
       await api.delete(`/api/groups/${activeGroup.id}/transactions/${tx.id}`);
       queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
     } catch (err: any) {
       alert(err.message || 'Gagal menghapus transaksi');
     }
@@ -110,6 +141,32 @@ export const LedgerPage: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['audit-logs', activeGroup.id] });
   };
 
+  // Handle Approve / Reject Transaction
+  const handleApproveTransaction = async (tx: Transaction) => {
+    try {
+      await api.post(`/api/groups/${activeGroup.id}/transactions/${tx.id}/approve`, {});
+      queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['audit-logs', activeGroup.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal menyetujui transaksi');
+    }
+  };
+
+  const handleRejectTransaction = async (note: string) => {
+    if (!rejectTx) return;
+    await api.post(`/api/groups/${activeGroup.id}/transactions/${rejectTx.id}/reject`, { note });
+    queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['audit-logs', activeGroup.id] });
+  };
+
   // Handle Direct Export Excel
   const handleExportExcel = () => {
     window.location.href = `/api/groups/${activeGroup.id}/export`;
@@ -120,12 +177,14 @@ export const LedgerPage: React.FC = () => {
       {isLoadingTx ? (
         <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex flex-col items-center justify-center text-[#6B7280]">
           <i className="fa-solid fa-circle-notch fa-spin text-xl mb-2 text-[#1F2937]" />
-          <p className="text-xs font-medium">Memuat buku kas transaksi...</p>
+          <p className="text-xs font-medium">{t('ledger.loading')}</p>
         </div>
       ) : (
         <TransactionTable
           transactions={transactions}
           categories={categories}
+          accounts={accounts}
+          closedPeriodsSet={closedPeriodsSet}
           userRole={activeGroup.userRole || 'VIEWER'}
           isSuperAdmin={user?.systemRole === 'SUPER_ADMIN'}
           onAddTransaction={() => {
@@ -140,6 +199,11 @@ export const LedgerPage: React.FC = () => {
           onVerifyDuplicate={(tx) => {
             setVerifyTx(tx);
             setIsVerifyOpen(true);
+          }}
+          onApproveTransaction={handleApproveTransaction}
+          onRejectTransaction={(tx) => {
+            setRejectTx(tx);
+            setIsRejectOpen(true);
           }}
           onManageReceipt={(tx) => {
             setReceiptTx(tx);
@@ -159,7 +223,19 @@ export const LedgerPage: React.FC = () => {
         onSubmit={handleSubmitTransaction}
         transaction={selectedTx}
         categories={categories}
+        accounts={accounts}
         units={units}
+      />
+
+      {/* Approval Reject Modal */}
+      <ApprovalRejectModal
+        isOpen={isRejectOpen}
+        onClose={() => {
+          setIsRejectOpen(false);
+          setRejectTx(null);
+        }}
+        onConfirm={handleRejectTransaction}
+        transaction={rejectTx}
       />
 
       {/* Smart Invoice Import Modal */}

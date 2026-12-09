@@ -1,6 +1,7 @@
 import React from 'react';
 import type { CategoryBreakdownItem } from '../../types/index.js';
 import { formatRupiah } from '../../utils/format.js';
+import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
 export interface CategoryBreakdownTableProps {
@@ -12,6 +13,7 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
   categories,
   totalExpense,
 }) => {
+  const { t } = useTranslation();
   const totalCount = categories.reduce((sum, c) => sum + c.count, 0);
   const totalAllocation = categories.reduce((sum, c) => sum + c.allocation, 0);
 
@@ -19,10 +21,10 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
     <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
       <div className="px-4 py-2.5 border-b border-[#DFE3E8] flex items-center justify-between bg-white">
         <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-          Pengeluaran per Kategori
+          {t('breakdown.title')}
         </h2>
         <span className="text-xs text-[#6B7280] tabular-data">
-          {categories.length} kategori
+          {t('breakdown.catCount', { count: categories.length })}
         </span>
       </div>
 
@@ -31,12 +33,12 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
           <thead>
             <tr className="bg-[#F3F4F6] border-b border-[#DFE3E8] h-8">
               <th className="px-3 w-10 text-center label-sm border-r border-[#E5E7EB]/80">#</th>
-              <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Kategori</th>
-              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">Trx</th>
-              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">Alokasi</th>
-              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">Realisasi</th>
-              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">Porsi</th>
-              <th className="px-3 w-32 label-sm">Distribusi</th>
+              <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colCategory')}</th>
+              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colTx')}</th>
+              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colBudget')}</th>
+              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colExpense')}</th>
+              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">%</th>
+              <th className="px-3 w-32 label-sm">{t('breakdown.colShare')}</th>
             </tr>
           </thead>
           <tbody>
@@ -62,7 +64,7 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
                         )}
                       />
                       <span className={clsx(isUncategorized && 'italic text-[#B45309] font-semibold')}>
-                        {cat.name}
+                        {isUncategorized ? t('ledger.uncategorizedLabel') : cat.name}
                       </span>
                     </div>
                   </td>
@@ -96,7 +98,7 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
           <tfoot>
             <tr className="bg-[#F7F8FA] border-t-2 border-[#1F2937] font-semibold text-[#111827] h-9">
               <td colSpan={2} className="px-3 uppercase tracking-wider text-[11px]">
-                Total Keseluruhan
+                {t('breakdown.total')}
               </td>
               <td className="px-3 text-right tabular-data text-xs">{totalCount}</td>
               <td className="px-3 text-right tabular-data text-xs text-[#6B7280]">

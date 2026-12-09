@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAppStore } from '../../store/useAppStore.js';
 import { api } from '../../api/client.js';
+import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
 export interface SidebarProps {
@@ -19,6 +20,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
     isSidebarVisible,
   } = useAppStore();
 
+  const { t } = useTranslation();
+
   const handleLogout = async () => {
     try {
       await api.post('/api/auth/logout');
@@ -31,21 +34,27 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
   const navItems = [
     {
       id: 'dashboard',
-      shortLabel: 'Ringkasan',
-      title: 'Ringkasan',
+      shortLabel: t('nav.dashboard'),
+      title: t('nav.dashboard'),
       icon: 'fa-solid fa-chart-pie',
     },
     {
       id: 'ledger',
-      shortLabel: 'Buku Kas',
-      title: 'Buku Kas Belanja',
+      shortLabel: t('nav.ledger'),
+      title: t('nav.ledgerTitle'),
       icon: 'fa-solid fa-table-list',
       badge: anomalyCount > 0 ? anomalyCount : undefined,
     },
     {
+      id: 'reports',
+      shortLabel: t('nav.reports'),
+      title: t('nav.reportsTitle'),
+      icon: 'fa-solid fa-file-lines',
+    },
+    {
       id: 'settings',
-      shortLabel: 'Pengaturan',
-      title: 'Pengaturan Grup',
+      shortLabel: t('nav.settings'),
+      title: t('nav.settingsTitle'),
       icon: 'fa-solid fa-sliders',
     },
   ];
@@ -53,8 +62,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
   if (user?.systemRole === 'SUPER_ADMIN') {
     navItems.push({
       id: 'admin',
-      shortLabel: 'Admin',
-      title: 'Konsol Admin',
+      shortLabel: t('nav.admin'),
+      title: t('nav.adminTitle'),
       icon: 'fa-solid fa-shield-halved',
     });
   }
@@ -76,7 +85,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
             type="button"
             onClick={onCloseMobile}
             className="p-1 text-[#6B7280] hover:text-[#111827] rounded-[3px]"
-            aria-label="Tutup Menu"
+            aria-label={t('nav.closeNav')}
           >
             <i className="fa-solid fa-xmark text-sm" />
           </button>
@@ -135,7 +144,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
             toggleActivityDrawer();
             onCloseMobile();
           }}
-          title="Riwayat Aktivitas"
+          title={t('nav.activityTitle')}
           className={clsx(
             'w-full text-[#4B5563] hover:bg-[#ECEEF2]/70 hover:text-[#111827] transition-colors',
             isMobileDrawer
@@ -145,14 +154,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
         >
           <i className="fa-solid fa-clock-rotate-left text-xs" />
           <span className={clsx(isMobileDrawer ? '' : 'text-[10px] leading-tight')}>
-            {isMobileDrawer ? 'Riwayat Aktivitas' : 'Log'}
+            {isMobileDrawer ? t('nav.activityTitle') : t('nav.activityLog')}
           </span>
         </button>
 
         <button
           type="button"
           onClick={handleLogout}
-          title="Keluar Akun"
+          title={t('nav.logoutTitle')}
           className={clsx(
             'w-full text-[#4B5563] hover:bg-rose-50 hover:text-[#C92A2A] transition-colors',
             isMobileDrawer
@@ -161,7 +170,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
           )}
         >
           <i className="fa-solid fa-arrow-right-from-bracket text-xs" />
-          <span className={clsx(isMobileDrawer ? '' : 'text-[10px] leading-tight')}>Keluar</span>
+          <span className={clsx(isMobileDrawer ? '' : 'text-[10px] leading-tight')}>{t('nav.logout')}</span>
         </button>
       </div>
     </div>
@@ -172,7 +181,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
       {/* Desktop Collapsible 72px Icon Rail */}
       <aside
         className={clsx(
-          'hidden md:block fixed inset-y-0 left-0 z-30 w-[72px] transition-transform duration-150 ease-in-out',
+          'no-print hidden md:block fixed inset-y-0 left-0 z-30 w-[72px] transition-transform duration-150 ease-in-out',
           !isSidebarVisible && '-translate-x-full pointer-events-none'
         )}
       >

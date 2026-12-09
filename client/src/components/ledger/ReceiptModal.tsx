@@ -3,6 +3,7 @@ import { Modal } from '../ui/Modal.js';
 import { Button } from '../ui/Button.js';
 import { api } from '../../api/client.js';
 import { formatRupiah } from '../../utils/format.js';
+import { useTranslation } from '../../i18n/index.js';
 import type { Transaction } from '../../types/index.js';
 
 export interface ReceiptModalProps {
@@ -24,6 +25,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { t } = useTranslation();
 
   if (!transaction) return null;
 
@@ -56,7 +58,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Lampiran Nota"
+      title={t('modal.receiptTitle')}
       maxWidth="xl"
     >
       <div className="space-y-3">
@@ -76,7 +78,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         {hasExistingReceipt && receiptUrl ? (
           <div className="border border-[#DFE3E8] rounded-[3px] overflow-hidden bg-[#F7F8FA] p-2">
             <div className="flex items-center justify-between pb-1.5 px-1 text-xs text-[#6B7280]">
-              <span className="font-medium text-[#374151]">Berkas Terlampir</span>
+              <span className="font-medium text-[#374151]">{t('modal.receiptAttached')}</span>
               <a
                 href={receiptUrl}
                 target="_blank"
@@ -84,7 +86,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
                 className="text-[#1F2937] hover:underline font-medium flex items-center gap-1 text-[11px]"
               >
                 <i className="fa-solid fa-arrow-up-right-from-square text-[10px]" />
-                <span>Buka Penuh</span>
+                <span>{t('modal.receiptOpenFull')}</span>
               </a>
             </div>
 
@@ -103,14 +105,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         ) : (
           <div className="p-4 border border-dashed border-[#C4CBD4] rounded-[3px] text-center text-xs text-[#6B7280] bg-[#F7F8FA]">
             <i className="fa-solid fa-receipt text-lg text-[#9CA3AF] mb-1" />
-            <p>Belum ada berkas nota yang dilampirkan.</p>
+            <p>{t('modal.receiptEmpty')}</p>
           </div>
         )}
 
         {/* Upload Form */}
         <form onSubmit={handleUpload} className="pt-2 border-t border-[#DFE3E8] space-y-2.5">
           <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em]">
-            {hasExistingReceipt ? 'Ganti Nota (JPG, PNG, PDF, WEBP)' : 'Unggah Nota (JPG, PNG, PDF, WEBP)'}
+            {hasExistingReceipt ? t('modal.receiptReplace') : t('modal.receiptUpload')}
           </label>
 
           <input
@@ -129,12 +131,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               onClick={() => fileInputRef.current?.click()}
               icon="fa-solid fa-paperclip"
             >
-              {file ? file.name : 'Pilih Berkas...'}
+              {file ? file.name : t('modal.receiptChoose')}
             </Button>
 
             {file && (
               <Button type="submit" variant="primary" size="sm" isLoading={isUploading}>
-                Unggah Sekarang
+                {t('modal.receiptUploadNow')}
               </Button>
             )}
           </div>
@@ -142,7 +144,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
 
         <div className="pt-2.5 border-t border-[#DFE3E8] flex justify-end">
           <Button variant="secondary" size="sm" onClick={onClose}>
-            Tutup
+            {t('common.close')}
           </Button>
         </div>
       </div>

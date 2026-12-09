@@ -1,11 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client.js';
 import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { Modal } from '../ui/Modal.js';
 import { formatRupiah, parseRupiahInput } from '../../utils/format.js';
-import type { FinancialGroup, GroupMember, GroupCategory, User } from '../../types/index.js';
+import { useTranslation } from '../../i18n/index.js';
+import type {
+  FinancialGroup,
+  GroupMember,
+  GroupCategory,
+  CashAccount,
+  PeriodSummaryItem,
+  User,
+} from '../../types/index.js';
 import clsx from 'clsx';
 
 export interface GroupSettingsViewProps {
@@ -13,18 +21,44 @@ export interface GroupSettingsViewProps {
   canManage: boolean;
 }
 
-type SettingsTab = 'general' | 'categories' | 'units' | 'members';
+type SettingsTab = 'general' | 'accounts' | 'periods' | 'categories' | 'units' | 'members';
 
 export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, canManage }) => {
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
   const [activeSubTab, setActiveSubTab] = useState<SettingsTab>('general');
 
   // Group Details Form State
   const [name, setName] = useState(group.name);
   const [description, setDescription] = useState(group.description || '');
   const [budgetLimit, setBudgetLimit] = useState(group.budgetLimit);
+  const [approvalEnabled, setApprovalEnabled] = useState<number>(group.approvalEnabled || 0);
+  const [approvalThreshold, setApprovalThreshold] = useState<number>(group.approvalThreshold || 0);
   const [isSavingGroup, setIsSavingGroup] = useState(false);
   const [groupSaveMsg, setGroupSaveMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setName(group.name);
+    setDescription(group.description || '');
+    setBudgetLimit(group.budgetLimit);
+    setApprovalEnabled(group.approvalEnabled || 0);
+    setApprovalThreshold(group.approvalThreshold || 0);
+  }, [group]);
+
+  // Cash Account Form State
+  const [newAccName, setNewAccName] = useState('');
+  const [newAccType, setNewAccType] = useState<'CASH' | 'BANK' | 'EWALLET' | 'PETTY_CASH'>('BANK');
+  const [newAccNumber, setNewAccNumber] = useState('');
+  const [newAccBalance, setNewAccBalance] = useState(0);
+  const [isAddingAcc, setIsAddingAcc] = useState(false);
+
+  // Period Lock State
+  const [closeMonth, setCloseMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [closeNote, setCloseNote] = useState('');
+  const [isClosingPeriod, setIsClosingPeriod] = useState(false);
 
   // New Category State
   const [newCatName, setNewCatName] = useState('');
@@ -61,6 +95,20 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   });
   const members = memberData?.members || [];
 
+  // Fetch cash accounts
+  const { data: accountsData } = useQuery<{ success: boolean; accounts: CashAccount[] }>({
+    queryKey: ['accounts', group.id],
+    queryFn: () => api.get(`/api/groups/${group.id}/accounts`),
+  });
+  const accounts = accountsData?.accounts || [];
+
+  // Fetch period summaries
+  const { data: periodsData } = useQuery<{ success: boolean; summary: PeriodSummaryItem[] }>({
+    queryKey: ['periods', group.id],
+    queryFn: () => api.get(`/api/groups/${group.id}/periods`),
+  });
+  const periodSummaries = periodsData?.summary || [];
+
   // Fetch all users for adding member
   const { data: allUsersData } = useQuery<{ success: boolean; users: User[] }>({
     queryKey: ['users'],
@@ -85,9 +133,12 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
         name: name.trim(),
         description: description.trim(),
         budgetLimit,
+        approvalEnabled,
+        approvalThreshold,
       });
       queryClient.invalidateQueries({ queryKey: ['groups'] });
-      setGroupSaveMsg('Pengaturan grup berhasil disimpan!');
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+      setGroupSaveMsg(t('settings.savedSuccess'));
       setTimeout(() => setGroupSaveMsg(null), 3000);
     } catch (err: any) {
       alert(err.message || 'Gagal menyimpan pengaturan');
@@ -173,11 +224,85 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
     }
   };
 
+  const handleAddAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newAccName.trim()) return;
+    setIsAddingAcc(true);
+    try {
+      await api.post(`/api/groups/${group.id}/accounts`, {
+        name: newAccName.trim(),
+        accountType: newAccType,
+        accountNumber: newAccNumber.trim() || null,
+        initialBalance: newAccBalance,
+      });
+      setNewAccName('');
+      setNewAccNumber('');
+      setNewAccBalance(0);
+      queryClient.invalidateQueries({ queryKey: ['accounts', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal menambah rekening');
+    } finally {
+      setIsAddingAcc(false);
+    }
+  };
+
+  const handleSetDefaultAccount = async (accountId: string) => {
+    try {
+      await api.patch(`/api/groups/${group.id}/accounts/${accountId}`, { isDefault: 1 });
+      queryClient.invalidateQueries({ queryKey: ['accounts', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal mengubah rekening utama');
+    }
+  };
+
+  const handleDeleteAccount = async (acc: CashAccount) => {
+    if (!confirm(t('accounts.confirmDelete', { name: acc.name }))) return;
+    try {
+      await api.delete(`/api/groups/${group.id}/accounts/${acc.id}`);
+      queryClient.invalidateQueries({ queryKey: ['accounts', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal menghapus rekening');
+    }
+  };
+
+  const handleClosePeriod = async (periodToClose: string, noteText?: string) => {
+    setIsClosingPeriod(true);
+    try {
+      await api.post(`/api/groups/${group.id}/periods/close`, {
+        period: periodToClose,
+        note: noteText?.trim() || undefined,
+      });
+      setCloseNote('');
+      queryClient.invalidateQueries({ queryKey: ['periods', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal menutup periode');
+    } finally {
+      setIsClosingPeriod(false);
+    }
+  };
+
+  const handleReopenPeriod = async (periodToOpen: string) => {
+    if (!confirm(t('periods.confirmReopen', { period: periodToOpen }))) return;
+    try {
+      await api.delete(`/api/groups/${group.id}/periods/${periodToOpen}`);
+      queryClient.invalidateQueries({ queryKey: ['periods', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal membuka kembali periode');
+    }
+  };
+
   const tabs: Array<{ id: SettingsTab; label: string }> = [
-    { id: 'general', label: 'Umum & Pagu' },
-    { id: 'categories', label: `Kategori (${categories.length})` },
-    { id: 'units', label: `Satuan (${units.length})` },
-    { id: 'members', label: `Anggota (${members.length})` },
+    { id: 'general', label: t('settings.tabGeneral') },
+    { id: 'accounts', label: `${t('accounts.title')} (${accounts.length})` },
+    { id: 'periods', label: `${t('periods.tabTitle')} (${periodSummaries.filter((p) => p.isClosed).length})` },
+    { id: 'categories', label: t('settings.tabCategories', { count: categories.length }) },
+    { id: 'units', label: t('settings.tabUnits', { count: units.length }) },
+    { id: 'members', label: t('settings.tabMembers', { count: members.length }) },
   ];
 
   return (
@@ -207,7 +332,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
 
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-medium text-[#6B7280] px-2 py-1 bg-white border border-[#DFE3E8] rounded-[3px]">
-            {canManage ? 'Akses Pengelola' : 'Akses Terbatas'}
+            {canManage ? t('settings.accessFull') : t('settings.accessLimited')}
           </span>
           {activeSubTab === 'members' && canManage && (
             <Button
@@ -216,7 +341,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
               onClick={() => setIsAddMemberOpen(true)}
               icon="fa-solid fa-user-plus"
             >
-              Tambah Anggota
+              {t('settings.addMember')}
             </Button>
           )}
         </div>
@@ -227,53 +352,53 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
         {/* Row 1: 4-Column Group Telemetry Tiles */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">PAGU ANGGARAN</span>
+            <span className="label-sm">{t('settings.tileBudget')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
               {formatRupiah(budgetLimit)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5 truncate">
-              Slug: {group.slug}
+              {t('admin.colCode')}: {group.slug}
             </div>
           </div>
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">KATEGORI BELANJA</span>
+            <span className="label-sm">{t('settings.tileCategories')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {categories.length} pos
+              {t('breakdown.catCount', { count: categories.length })}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              Total alokasi: {formatRupiah(totalCategoryAllocation)}
+              {t('settings.totalCatBudget')}: {formatRupiah(totalCategoryAllocation)}
             </div>
           </div>
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">SATUAN ITEM</span>
+            <span className="label-sm">{t('settings.tileUnits')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {units.length} satuan
+              {units.length}
             </div>
             <div className="text-[11px] text-[#6B7280] mt-0.5">
-              Tersedia untuk pencatatan kas
+              {t('settings.unitListTitle')}
             </div>
           </div>
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">ANGGOTA TIM</span>
+            <span className="label-sm">{t('settings.tileMembers')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {members.length} orang
+              {members.length}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {managerCount} ketua &bull; {editorCount} pencatat &bull; {viewerCount} auditor
+              {managerCount} {t('role.GROUP_MANAGER').toLowerCase()} &bull; {editorCount} {t('role.EDITOR').toLowerCase()} &bull; {viewerCount} {t('role.VIEWER').toLowerCase()}
             </div>
           </div>
         </div>
 
-        {/* Tab 1: Umum & Pagu */}
+        {/* Tab 1: Umum & Anggaran */}
         {activeSubTab === 'general' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
             <div className="lg:col-span-7 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
               <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white">
                 <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-                  Pengaturan Grup &amp; Pagu
+                  {t('settings.generalTitle')}
                 </h2>
               </div>
 
@@ -287,7 +412,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
 
                 <form onSubmit={handleSaveGroup} className="space-y-3.5">
                   <Input
-                    label="Nama Grup Keuangan"
+                    label={t('settings.groupName')}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     disabled={!canManage}
@@ -296,7 +421,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
 
                   <div>
                     <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-                      Keterangan Grup
+                      {t('settings.groupDesc')}
                     </label>
                     <textarea
                       rows={3}
@@ -309,7 +434,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
 
                   <div>
                     <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-                      Pagu Anggaran Keseluruhan (Rp)
+                      {t('settings.budgetLimit')}
                     </label>
                     <input
                       type="text"
@@ -320,10 +445,41 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                     />
                   </div>
 
+                  {/* Approval Policy */}
+                  <div className="p-3 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px] space-y-2.5">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.03em] text-[#374151]">
+                      {t('approval.sectionTitle')}
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-[#111827] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={approvalEnabled === 1}
+                        onChange={(e) => setApprovalEnabled(e.target.checked ? 1 : 0)}
+                        disabled={!canManage}
+                        className="rounded-[2px] border-[#C4CBD4]"
+                      />
+                      <span>{t('approval.enableLabel')}</span>
+                    </label>
+                    {approvalEnabled === 1 && (
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                          {t('approval.thresholdLabel')}
+                        </label>
+                        <input
+                          type="text"
+                          className="w-full input-base tabular-data font-semibold text-[#111827]"
+                          value={formatRupiah(approvalThreshold)}
+                          onChange={(e) => setApprovalThreshold(parseRupiahInput(e.target.value))}
+                          disabled={!canManage}
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   {canManage && (
                     <div className="pt-2 border-t border-[#ECEFF2] flex justify-end">
                       <Button type="submit" variant="primary" size="sm" isLoading={isSavingGroup}>
-                        Simpan Perubahan
+                        {t('common.save')}
                       </Button>
                     </div>
                   )}
@@ -334,16 +490,16 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
             <div className="lg:col-span-5 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
               <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white">
                 <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-                  Ringkasan Profil Grup
+                  {t('settings.profileSummary')}
                 </h3>
               </div>
               <div className="divide-y divide-[#ECEFF2] text-xs">
                 <div className="px-4 py-2.5 flex items-center justify-between">
-                  <span className="text-[#6B7280]">ID Tautan (Slug)</span>
+                  <span className="text-[#6B7280]">{t('settings.groupSlug')}</span>
                   <span className="font-medium text-[#111827] tabular-data">{group.slug}</span>
                 </div>
                 <div className="px-4 py-2.5 flex items-center justify-between">
-                  <span className="text-[#6B7280]">Status Operasional</span>
+                  <span className="text-[#6B7280]">{t('settings.opStatus')}</span>
                   <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
                     <span
                       className={clsx(
@@ -351,21 +507,255 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                         group.isArchived === 1 ? 'bg-[#D97706]' : 'bg-[#15803D]'
                       )}
                     />
-                    <span>{group.isArchived === 1 ? 'Diarsipkan' : 'Aktif'}</span>
+                    <span>{group.isArchived === 1 ? t('settings.archived') : t('settings.active')}</span>
                   </span>
                 </div>
                 <div className="px-4 py-2.5 flex items-center justify-between">
-                  <span className="text-[#6B7280]">Hak Akses Anda</span>
+                  <span className="text-[#6B7280]">{t('settings.yourAccess')}</span>
                   <span className="font-medium text-[#111827]">
-                    {canManage ? 'Pengelola Penuh' : 'Terbatas'}
+                    {canManage ? t('settings.fullManager') : t('settings.accessLimited')}
                   </span>
                 </div>
                 <div className="px-4 py-2.5 flex items-center justify-between">
-                  <span className="text-[#6B7280]">Total Alokasi Kategori</span>
+                  <span className="text-[#6B7280]">{t('settings.totalCatBudget')}</span>
                   <span className="font-semibold text-[#111827] tabular-data">
                     {formatRupiah(totalCategoryAllocation)}
                   </span>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 1b: Rekening Kas */}
+        {activeSubTab === 'accounts' && (
+          <div className="space-y-3">
+            {canManage && (
+              <form
+                onSubmit={handleAddAccount}
+                className="bg-white border border-[#DFE3E8] rounded-[4px] p-3 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end"
+              >
+                <div className="sm:col-span-4">
+                  <Input
+                    label={t('accounts.colName')}
+                    placeholder={t('accounts.namePlaceholder')}
+                    value={newAccName}
+                    onChange={(e) => setNewAccName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                    {t('accounts.colType')}
+                  </label>
+                  <select
+                    value={newAccType}
+                    onChange={(e) => setNewAccType(e.target.value as any)}
+                    className="w-full input-base"
+                  >
+                    <option value="CASH">{t('accounts.typeCash')}</option>
+                    <option value="BANK">{t('accounts.typeBank')}</option>
+                    <option value="EWALLET">{t('accounts.typeEwallet')}</option>
+                    <option value="PETTY_CASH">{t('accounts.typePettyCash')}</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <Input
+                    label={t('accounts.colNumber')}
+                    placeholder={t('accounts.numberPlaceholder')}
+                    value={newAccNumber}
+                    onChange={(e) => setNewAccNumber(e.target.value)}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                    {t('accounts.colInitial')}
+                  </label>
+                  <input
+                    type="text"
+                    className="w-full input-base tabular-data"
+                    value={formatRupiah(newAccBalance)}
+                    onChange={(e) => setNewAccBalance(parseRupiahInput(e.target.value))}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Button type="submit" variant="primary" size="sm" isLoading={isAddingAcc} icon="fa-solid fa-plus" className="w-full">
+                    {t('accounts.addTitle')}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#DFE3E8] text-[11px] font-semibold uppercase tracking-[0.03em] text-[#4B5563] bg-[#F7F8FA]">
+                      <th className="py-2 px-3">{t('accounts.colName')}</th>
+                      <th className="py-2 px-3">{t('accounts.colType')}</th>
+                      <th className="py-2 px-3">{t('accounts.colNumber')}</th>
+                      <th className="py-2 px-3 text-right">{t('accounts.colInitial')}</th>
+                      <th className="py-2 px-3 text-right">{t('accounts.colCurrent')}</th>
+                      <th className="py-2 px-3">{t('accounts.colDefault')}</th>
+                      {canManage && <th className="py-2 px-3 text-right">{t('ledger.colAction')}</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECEFF2] text-xs">
+                    {accounts.map((acc) => (
+                      <tr key={acc.id} className="hover:bg-[#F7F8FA]">
+                        <td className="py-2 px-3 font-medium text-[#111827]">{acc.name}</td>
+                        <td className="py-2 px-3 text-[#4B5563]">{acc.accountType}</td>
+                        <td className="py-2 px-3 text-[#6B7280] tabular-data">{acc.accountNumber || '-'}</td>
+                        <td className="py-2 px-3 text-right tabular-data text-[#4B5563]">
+                          {formatRupiah(acc.initialBalance)}
+                        </td>
+                        <td className="py-2 px-3 text-right tabular-data font-semibold text-[#111827]">
+                          {formatRupiah(acc.currentBalance)}
+                        </td>
+                        <td className="py-2 px-3">
+                          {acc.isDefault === 1 ? (
+                            <span className="px-1.5 py-0.5 rounded-[2px] bg-[#ECEEF2] text-[#111827] text-[10px] font-semibold">
+                              {t('accounts.defaultBadge')}
+                            </span>
+                          ) : canManage ? (
+                            <button
+                              type="button"
+                              onClick={() => handleSetDefaultAccount(acc.id)}
+                              className="text-[11px] text-[#4B5563] hover:text-[#111827] hover:underline"
+                            >
+                              {t('accounts.setDefault')}
+                            </button>
+                          ) : (
+                            '-'
+                          )}
+                        </td>
+                        {canManage && (
+                          <td className="py-2 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAccount(acc)}
+                              className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#C92A2A] hover:bg-rose-50 inline-flex items-center justify-center"
+                              title={t('ledger.deleteTx')}
+                            >
+                              <i className="fa-regular fa-trash-can text-[11px]" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 1c: Tutup Buku Periode */}
+        {activeSubTab === 'periods' && (
+          <div className="space-y-3">
+            {canManage && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (closeMonth) handleClosePeriod(closeMonth, closeNote);
+                }}
+                className="bg-white border border-[#DFE3E8] rounded-[4px] p-3 flex flex-wrap items-end gap-2"
+              >
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                    {t('periods.colPeriod')}
+                  </label>
+                  <input
+                    type="month"
+                    value={closeMonth}
+                    onChange={(e) => setCloseMonth(e.target.value)}
+                    required
+                    className="input-base tabular-data"
+                  />
+                </div>
+                <div className="flex-1 min-w-[180px]">
+                  <Input
+                    label={t('modal.notes')}
+                    placeholder={t('periods.notePlaceholder')}
+                    value={closeNote}
+                    onChange={(e) => setCloseNote(e.target.value)}
+                  />
+                </div>
+                <Button type="submit" variant="primary" size="sm" isLoading={isClosingPeriod} icon="fa-solid fa-lock">
+                  {t('periods.closeBtn')}
+                </Button>
+              </form>
+            )}
+
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#DFE3E8] text-[11px] font-semibold uppercase tracking-[0.03em] text-[#4B5563] bg-[#F7F8FA]">
+                      <th className="py-2 px-3">{t('periods.colPeriod')}</th>
+                      <th className="py-2 px-3 text-right">{t('periods.colTx')}</th>
+                      <th className="py-2 px-3 text-right">{t('reports.colOutflow')}</th>
+                      <th className="py-2 px-3 text-right">{t('reports.colInflow')}</th>
+                      <th className="py-2 px-3">{t('periods.colStatus')}</th>
+                      <th className="py-2 px-3">{t('periods.colClosedBy')}</th>
+                      {canManage && <th className="py-2 px-3 text-right">{t('ledger.colAction')}</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECEFF2] text-xs">
+                    {periodSummaries.map((p) => (
+                      <tr key={p.period} className="hover:bg-[#F7F8FA]">
+                        <td className="py-2 px-3 font-semibold tabular-data text-[#111827]">{p.period}</td>
+                        <td className="py-2 px-3 text-right tabular-data text-[#4B5563]">
+                          {p.txCount}
+                          {p.pendingCount > 0 && (
+                            <span className="ml-1 text-[10px] text-[#B45309]">({p.pendingCount} pending)</span>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-right tabular-data text-[#111827]">
+                          {formatRupiah(p.totalExpense)}
+                        </td>
+                        <td className="py-2 px-3 text-right tabular-data text-[#15803D]">
+                          {formatRupiah(p.totalIncome)}
+                        </td>
+                        <td className="py-2 px-3">
+                          {p.isClosed ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-[#ECEEF2] text-[#111827] text-[10px] font-semibold">
+                              <i className="fa-solid fa-lock text-[9px]" />
+                              {t('periods.statusClosed')}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-emerald-50 text-[#15803D] text-[10px] font-semibold">
+                              <i className="fa-solid fa-lock-open text-[9px]" />
+                              {t('periods.statusOpen')}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-[#6B7280]">{p.closedByName || '-'}</td>
+                        {canManage && (
+                          <td className="py-2 px-3 text-right">
+                            {p.isClosed ? (
+                              <button
+                                type="button"
+                                onClick={() => handleReopenPeriod(p.period)}
+                                className="px-2 py-1 text-[11px] font-medium rounded-[3px] border border-[#C4CBD4] bg-white hover:bg-[#ECEEF2] text-[#111827]"
+                              >
+                                {t('periods.reopenBtn')}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleClosePeriod(p.period)}
+                                className="px-2 py-1 text-[11px] font-medium rounded-[3px] border border-[#C4CBD4] bg-white hover:bg-[#ECEEF2] text-[#111827]"
+                              >
+                                {t('periods.closeBtn')}
+                              </button>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -376,9 +766,9 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
             <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-                Daftar Kategori Belanja
+                {t('settings.catListTitle')}
               </h2>
-              <span className="text-xs text-[#6B7280] tabular-data">{categories.length} kategori</span>
+              <span className="text-xs text-[#6B7280] tabular-data">{t('breakdown.catCount', { count: categories.length })}</span>
             </div>
 
             {canManage && (
@@ -388,8 +778,8 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
               >
                 <div className="flex-1 w-full">
                   <Input
-                    label="Nama Kategori Baru"
-                    placeholder="Contoh: Honorarium, Dokumentasi..."
+                    label={t('settings.newCatName')}
+                    placeholder="Operasional, Perlengkapan..."
                     value={newCatName}
                     onChange={(e) => setNewCatName(e.target.value)}
                     required
@@ -397,7 +787,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                 </div>
                 <div className="w-full sm:w-44">
                   <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-                    Alokasi Pagu (Rp)
+                    {t('settings.newCatBudget')}
                   </label>
                   <input
                     type="text"
@@ -408,7 +798,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                   />
                 </div>
                 <Button type="submit" variant="primary" size="md" isLoading={isAddingCat} icon="fa-solid fa-plus">
-                  Tambah Kategori
+                  {t('settings.addCatBtn')}
                 </Button>
               </form>
             )}
@@ -418,9 +808,9 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                 <thead>
                   <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
                     <th className="px-4 w-12 text-center label-sm border-r border-[#E5E7EB]/80">#</th>
-                    <th className="px-4 label-sm border-r border-[#E5E7EB]/80">Nama Kategori</th>
-                    <th className="px-4 text-right label-sm border-r border-[#E5E7EB]/80">Alokasi Pagu</th>
-                    <th className="px-4 text-right label-sm">Porsi Pagu</th>
+                    <th className="px-4 label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colCategory')}</th>
+                    <th className="px-4 text-right label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colBudget')}</th>
+                    <th className="px-4 text-right label-sm">%</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -449,9 +839,9 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
             <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-                Daftar Satuan Item
+                {t('settings.unitListTitle')}
               </h2>
-              <span className="text-xs text-[#6B7280] tabular-data">{units.length} satuan</span>
+              <span className="text-xs text-[#6B7280] tabular-data">{units.length}</span>
             </div>
 
             {canManage && (
@@ -461,15 +851,15 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
               >
                 <div className="w-64">
                   <Input
-                    label="Tambah Satuan Baru"
-                    placeholder="Contoh: Galon, Rim, Dus..."
+                    label={t('settings.newUnitName')}
+                    placeholder="Rim, Box..."
                     value={newUnitName}
                     onChange={(e) => setNewUnitName(e.target.value)}
                     required
                   />
                 </div>
                 <Button type="submit" variant="primary" size="md" icon="fa-solid fa-plus">
-                  Tambah
+                  {t('common.add')}
                 </Button>
               </form>
             )}
@@ -492,9 +882,9 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
             <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-                Daftar Anggota &amp; Hak Akses
+                {t('settings.memberListTitle')}
               </h2>
-              <span className="text-xs text-[#6B7280] tabular-data">{members.length} anggota</span>
+              <span className="text-xs text-[#6B7280] tabular-data">{members.length}</span>
             </div>
 
             <div className="overflow-x-auto">
@@ -503,8 +893,8 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                   <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
                     <th className="px-4 label-sm border-r border-[#E5E7EB]/80">Nama</th>
                     <th className="px-4 label-sm border-r border-[#E5E7EB]/80">Email</th>
-                    <th className="px-4 label-sm border-r border-[#E5E7EB]/80">Peran Grup</th>
-                    {canManage && <th className="px-4 text-right label-sm">Aksi</th>}
+                    <th className="px-4 label-sm border-r border-[#E5E7EB]/80">{t('admin.colSysRole')}</th>
+                    {canManage && <th className="px-4 text-right label-sm">{t('ledger.colAction')}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -526,17 +916,17 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                             onChange={(e) => handleUpdateRole(m.userId, e.target.value as any)}
                             className="h-7 px-2 rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#111827] focus:outline-none focus:border-[#1F2937]"
                           >
-                            <option value="GROUP_MANAGER">Ketua / Bendahara Utama</option>
-                            <option value="EDITOR">Staf Pencatat / Panitia</option>
-                            <option value="VIEWER">Auditor / Pengawas</option>
+                            <option value="GROUP_MANAGER">{t('role.GROUP_MANAGER')}</option>
+                            <option value="EDITOR">{t('role.EDITOR')}</option>
+                            <option value="VIEWER">{t('role.VIEWER')}</option>
                           </select>
                         ) : (
                           <span className="text-xs text-[#374151]">
                             {m.groupRole === 'GROUP_MANAGER'
-                              ? 'Ketua / Bendahara'
+                              ? t('role.GROUP_MANAGER')
                               : m.groupRole === 'EDITOR'
-                              ? 'Staf Pencatat'
-                              : 'Auditor'}
+                              ? t('role.EDITOR')
+                              : t('role.VIEWER')}
                           </span>
                         )}
                       </td>
@@ -605,9 +995,9 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
               onChange={(e) => setSelectedGroupRole(e.target.value as any)}
               required
             >
-              <option value="GROUP_MANAGER">Ketua / Bendahara (GROUP_MANAGER)</option>
-              <option value="EDITOR">Staf Pencatat (EDITOR)</option>
-              <option value="VIEWER">Auditor / Pengawas (VIEWER)</option>
+              <option value="GROUP_MANAGER">Pengelola (GROUP_MANAGER)</option>
+              <option value="EDITOR">Editor (EDITOR)</option>
+              <option value="VIEWER">Pengamat (VIEWER)</option>
             </select>
           </div>
 

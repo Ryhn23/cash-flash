@@ -34,6 +34,8 @@ export const financialGroups = sqliteTable('financial_groups', {
   slug: text('slug').notNull().unique(),
   description: text('description'),
   budgetLimit: integer('budget_limit').notNull().default(0),
+  approvalEnabled: integer('approval_enabled').notNull().default(0),
+  approvalThreshold: integer('approval_threshold').notNull().default(0),
   isArchived: integer('is_archived').notNull().default(0),
   createdBy: text('created_by').notNull().references(() => users.id),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -71,14 +73,43 @@ export const groupUnits = sqliteTable('group_units', {
   groupUnitNameIdx: uniqueIndex('group_units_group_name_idx').on(table.groupId, table.name),
 }));
 
+// Cash Accounts table (Multi-account / source of funds per group)
+export const cashAccounts = sqliteTable('cash_accounts', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').notNull().references(() => financialGroups.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  accountType: text('account_type', { enum: ['CASH', 'BANK', 'EWALLET', 'PETTY_CASH'] }).notNull().default('CASH'),
+  accountNumber: text('account_number'),
+  initialBalance: integer('initial_balance').notNull().default(0),
+  isDefault: integer('is_default').notNull().default(0),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => ({
+  groupAccountNameIdx: uniqueIndex('cash_accounts_group_name_idx').on(table.groupId, table.name),
+  groupAccountIdx: index('cash_accounts_group_idx').on(table.groupId),
+}));
+
+// Closed Periods table (Period Locking per group, YYYY-MM)
+export const closedPeriods = sqliteTable('closed_periods', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').notNull().references(() => financialGroups.id, { onDelete: 'cascade' }),
+  period: text('period').notNull(), // YYYY-MM
+  closedBy: text('closed_by').notNull().references(() => users.id),
+  closedAt: text('closed_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+  note: text('note'),
+}, (table) => ({
+  groupPeriodIdx: uniqueIndex('closed_periods_group_period_idx').on(table.groupId, table.period),
+}));
+
 // 6. Transactions table
 export const transactions = sqliteTable('transactions', {
   id: text('id').primaryKey(),
   groupId: text('group_id').notNull().references(() => financialGroups.id, { onDelete: 'cascade' }),
   txDate: text('tx_date').notNull(), // ISO YYYY-MM-DD
-  type: text('type', { enum: ['EXPENSE', 'INCOME'] }).notNull().default('EXPENSE'),
+  type: text('type', { enum: ['EXPENSE', 'INCOME', 'TRANSFER'] }).notNull().default('EXPENSE'),
   description: text('description').notNull(),
   categoryId: text('category_id').references(() => groupCategories.id, { onDelete: 'set null' }),
+  accountId: text('account_id').references(() => cashAccounts.id, { onDelete: 'set null' }),
+  transferAccountId: text('transfer_account_id').references(() => cashAccounts.id, { onDelete: 'set null' }),
   quantity: real('quantity').notNull(),
   unit: text('unit').notNull(),
   unitPrice: real('unit_price').notNull(),
@@ -86,6 +117,12 @@ export const transactions = sqliteTable('transactions', {
   dataStatus: text('data_status', { 
     enum: ['OK', 'INCOMPLETE', 'POTENTIAL_DUPLICATE', 'VERIFIED_DUPLICATE_OK'] 
   }).notNull().default('OK'),
+  approvalStatus: text('approval_status', {
+    enum: ['APPROVED', 'PENDING', 'REJECTED']
+  }).notNull().default('APPROVED'),
+  approvedBy: text('approved_by').references(() => users.id),
+  approvedAt: text('approved_at'),
+  approvalNote: text('approval_note'),
   verificationNote: text('verification_note'),
   verifiedBy: text('verified_by').references(() => users.id),
   receiptPath: text('receipt_path'),
@@ -98,6 +135,8 @@ export const transactions = sqliteTable('transactions', {
   groupIdx: index('transactions_group_idx').on(table.groupId),
   groupStatusIdx: index('transactions_group_status_idx').on(table.groupId, table.dataStatus),
   groupCategoryIdx: index('transactions_group_cat_idx').on(table.groupId, table.categoryId),
+  groupAccountIdx: index('transactions_group_account_idx').on(table.groupId, table.accountId),
+  groupApprovalIdx: index('transactions_group_approval_idx').on(table.groupId, table.approvalStatus),
 }));
 
 // 7. Audit Logs table
@@ -123,5 +162,7 @@ export type FinancialGroup = typeof financialGroups.$inferSelect;
 export type GroupMember = typeof groupMembers.$inferSelect;
 export type GroupCategory = typeof groupCategories.$inferSelect;
 export type GroupUnit = typeof groupUnits.$inferSelect;
+export type CashAccount = typeof cashAccounts.$inferSelect;
+export type ClosedPeriod = typeof closedPeriods.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type AuditLog = typeof auditLogs.$inferSelect;

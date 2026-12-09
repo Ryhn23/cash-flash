@@ -1,7 +1,9 @@
 export type SystemRole = 'SUPER_ADMIN' | 'USER';
 export type GroupRole = 'GROUP_MANAGER' | 'EDITOR' | 'VIEWER';
-export type TransactionType = 'EXPENSE' | 'INCOME';
+export type TransactionType = 'EXPENSE' | 'INCOME' | 'TRANSFER';
 export type DataStatus = 'OK' | 'INCOMPLETE' | 'POTENTIAL_DUPLICATE' | 'VERIFIED_DUPLICATE_OK';
+export type ApprovalStatus = 'APPROVED' | 'PENDING' | 'REJECTED';
+export type AccountType = 'CASH' | 'BANK' | 'EWALLET' | 'PETTY_CASH';
 
 export interface User {
   id: string;
@@ -24,6 +26,8 @@ export interface FinancialGroup {
   slug: string;
   description: string | null;
   budgetLimit: number;
+  approvalEnabled?: number;
+  approvalThreshold?: number;
   isArchived: number;
   userRole?: GroupRole;
   memberCount?: number;
@@ -48,6 +52,102 @@ export interface GroupCategory {
   budgetAllocation: number;
 }
 
+export interface CashAccount {
+  id: string;
+  groupId: string;
+  name: string;
+  accountType: AccountType;
+  accountNumber: string | null;
+  initialBalance: number;
+  isDefault: number;
+  createdAt: string;
+  totalIn: number;
+  totalOut: number;
+  currentBalance: number;
+  txCount: number;
+}
+
+export interface ClosedPeriodItem {
+  id: string;
+  groupId: string;
+  period: string;
+  closedBy: string;
+  closedByName: string;
+  closedAt: string;
+  note: string | null;
+}
+
+export interface PeriodSummaryItem {
+  period: string;
+  txCount: number;
+  pendingCount: number;
+  totalExpense: number;
+  totalIncome: number;
+  isClosed: boolean;
+  closedAt: string | null;
+  closedByName: string | null;
+  note: string | null;
+}
+
+export interface FinancialReport {
+  period: string;
+  prevPeriod: string;
+  isClosed: boolean;
+  groupName: string;
+  budgetLimit: number;
+  generatedAt: string;
+  current: {
+    totalExpense: number;
+    totalIncome: number;
+    netCashflow: number;
+    totalTransfer: number;
+    txCount: number;
+    pendingCount: number;
+  };
+  previous: {
+    totalExpense: number;
+    totalIncome: number;
+    netCashflow: number;
+    txCount: number;
+  };
+  delta: {
+    expenseDiff: number;
+    expensePct: number | null;
+    incomeDiff: number;
+    incomePct: number | null;
+    netDiff: number;
+  };
+  budgetVsActual: Array<{
+    id: string | null;
+    name: string;
+    budgetAllocation: number;
+    actual: number;
+    prevActual: number;
+    variance: number;
+    utilizationPct: number;
+    momPct: number | null;
+  }>;
+  accountCashflow: Array<{
+    id: string;
+    name: string;
+    accountType: AccountType;
+    accountNumber: string | null;
+    openingBalance: number;
+    inflow: number;
+    outflow: number;
+    transferIn: number;
+    transferOut: number;
+    closingBalance: number;
+  }>;
+  monthlyTrend: Array<{
+    period: string;
+    expense: number;
+    income: number;
+    net: number;
+  }>;
+  topExpenses: TopExpenseItem[];
+}
+
 export interface Transaction {
   id: string;
   groupId: string;
@@ -56,11 +156,19 @@ export interface Transaction {
   description: string;
   categoryId: string | null;
   categoryName?: string | null;
+  accountId?: string | null;
+  accountName?: string | null;
+  transferAccountId?: string | null;
+  transferAccountName?: string | null;
   quantity: number;
   unit: string;
   unitPrice: number;
   totalPrice: number;
   dataStatus: DataStatus;
+  approvalStatus?: ApprovalStatus;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  approvalNote?: string | null;
   verificationNote: string | null;
   verifiedBy: string | null;
   receiptPath: string | null;
@@ -73,6 +181,8 @@ export interface Transaction {
 export interface AnalyticsKpis {
   totalExpense: number;
   totalIncome: number;
+  totalTransfer?: number;
+  totalCashBalance?: number;
   budgetEffective: number;
   remainingBalance: number;
   remainingPercentage: number;
@@ -86,6 +196,8 @@ export interface AnalyticsKpis {
   receiptCoveragePct?: number;
   budgetUtilizationPct?: number;
   needsReviewCount: number;
+  pendingApprovalCount?: number;
+  pendingApprovalAmount?: number;
   reconciliationStatus: 'OK - Sama' | 'Selisih';
   sumFromLedger: number;
   sumFromCategoryBreakdown: number;
@@ -120,6 +232,7 @@ export interface TopExpenseItem {
 
 export interface AnalyticsReport {
   kpis: AnalyticsKpis;
+  accountBalances?: CashAccount[];
   categoryBreakdown: CategoryBreakdownItem[];
   timeline: TimelineItem[];
   topExpenses: TopExpenseItem[];

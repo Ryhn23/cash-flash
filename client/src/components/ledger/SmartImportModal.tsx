@@ -6,6 +6,7 @@ import { Select } from '../ui/Select.js';
 import { api } from '../../api/client.js';
 import type { GroupCategory } from '../../types/index.js';
 import { formatRupiah, parseRupiahInput } from '../../utils/format.js';
+import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
 export interface SmartImportModalProps {
@@ -49,6 +50,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const { t } = useTranslation();
 
   const resetState = () => {
     setStep('UPLOAD');
@@ -210,15 +212,15 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
     setSaveError(null);
 
     if (!description.trim()) {
-      setSaveError('Uraian belanja wajib diisi');
+      setSaveError(t('modal.errDescRequired'));
       return;
     }
     if (quantity <= 0) {
-      setSaveError('Jumlah kuantitas harus lebih dari 0');
+      setSaveError(t('modal.errQtyPositive'));
       return;
     }
     if (totalPrice <= 0) {
-      setSaveError('Total harga harus lebih dari Rp 0');
+      setSaveError(t('modal.errTotalPositive'));
       return;
     }
 
@@ -251,13 +253,13 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={handleClose}
-      title="Pindai Faktur &amp; Nota"
+      title={t('modal.smartTitle')}
       maxWidth={step === 'REVIEW' ? '2xl' : 'lg'}
     >
       {step === 'UPLOAD' ? (
         <div className="space-y-3">
           <p className="text-xs text-[#4B5563]">
-            Unggah foto nota atau faktur (JPG, PNG, WEBP) untuk ekstraksi teks otomatis secara lokal.
+            {t('modal.smartHint')}
           </p>
 
           {scanError && (
@@ -304,15 +306,15 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
             ) : (
               <div className="space-y-1.5">
                 <i className="fa-solid fa-cloud-arrow-up text-2xl text-[#9CA3AF]" />
-                <p className="text-xs font-semibold text-[#111827]">Pilih atau seret gambar faktur ke sini</p>
-                <p className="text-[11px] text-[#6B7280]">JPG, PNG, atau WEBP (Maks. 15 MB)</p>
+                <p className="text-xs font-semibold text-[#111827]">{t('modal.smartDrop')}</p>
+                <p className="text-[11px] text-[#6B7280]">{t('modal.smartFormats')}</p>
               </div>
             )}
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-[#DFE3E8]">
             <Button type="button" variant="secondary" size="sm" onClick={handleClose} disabled={isScanning}>
-              Batal
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -323,7 +325,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
               isLoading={isScanning}
               icon="fa-solid fa-magnifying-glass"
             >
-              {isScanning ? 'Memindai...' : 'Mulai Pindai'}
+              {isScanning ? t('modal.smartScanningBtn') : t('modal.smartScanBtn')}
             </Button>
           </div>
         </div>
@@ -333,14 +335,14 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
           <div className="bg-[#F0FDF4] border border-emerald-200 px-3 py-2 rounded-[3px] text-xs text-[#15803D] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <i className="fa-solid fa-circle-check text-xs" />
-              <span>Periksa hasil ekstraksi di bawah sebelum menyimpan.</span>
+              <span>{t('modal.smartReviewHint')}</span>
             </div>
             <button
               type="button"
               onClick={() => setStep('UPLOAD')}
               className="text-xs font-semibold underline hover:text-emerald-900"
             >
-              Ganti Gambar
+              {t('modal.smartChangeImg')}
             </button>
           </div>
 
@@ -355,7 +357,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
             {/* Left: Receipt Preview */}
             <div className="border border-[#DFE3E8] rounded-[3px] p-2 bg-[#F7F8FA] flex flex-col items-center justify-center min-h-[280px] max-h-[440px] overflow-hidden">
               <span className="text-[10px] font-semibold text-[#6B7280] uppercase tracking-wider mb-2 self-start">
-                Pratinjau Nota
+                {t('modal.smartPreview')}
               </span>
               {previewUrl ? (
                 <div className="relative w-full h-full flex items-center justify-center overflow-auto max-h-[380px]">
@@ -374,28 +376,28 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
             <div className="space-y-2.5">
               <div className="grid grid-cols-2 gap-2">
                 <Input
-                  label="Tanggal Transaksi"
+                  label={t('modal.txDate')}
                   type="date"
                   value={txDate}
                   onChange={(e) => setTxDate(e.target.value)}
                   required
                 />
                 <Select
-                  label="Jenis Transaksi"
+                  label={t('modal.txType')}
                   value={type}
                   onChange={(e) => setType(e.target.value as 'EXPENSE' | 'INCOME')}
                 >
-                  <option value="EXPENSE">Pengeluaran</option>
-                  <option value="INCOME">Pemasukan</option>
+                  <option value="EXPENSE">{t('ledger.typeExpense')}</option>
+                  <option value="INCOME">{t('ledger.typeIncome')}</option>
                 </Select>
               </div>
 
               <Select
-                label="Kategori Anggaran"
+                label={t('modal.txCategory')}
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
               >
-                <option value="">-- Tanpa Kategori --</option>
+                <option value="">{t('modal.txCategorySelect')}</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -404,16 +406,16 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
               </Select>
 
               <Input
-                label="Uraian / Nama Barang"
+                label={t('modal.txDesc')}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Contoh: Kertas HVS A4 70gr"
+                placeholder={t('modal.txDescPlaceholder')}
                 required
               />
 
               <div className="grid grid-cols-2 gap-2">
                 <Input
-                  label="Jumlah (Qty)"
+                  label={t('modal.qty')}
                   type="number"
                   step="any"
                   min="0.01"
@@ -423,7 +425,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                 />
 
                 <Select
-                  label="Satuan"
+                  label={t('modal.unit')}
                   value={unit}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -436,16 +438,16 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                       {u}
                     </option>
                   ))}
-                  <option value="CUSTOM">+ Satuan Lainnya</option>
+                  <option value="CUSTOM">{t('modal.unitCustomOption')}</option>
                 </Select>
               </div>
 
               {isCustomUnit && (
                 <Input
-                  label="Tulis Satuan Kustom"
+                  label={t('modal.unit')}
                   value={customUnit}
                   onChange={(e) => setCustomUnit(e.target.value)}
-                  placeholder="Misal: Rim, Galon, Lembar"
+                  placeholder={t('modal.unitCustomPlaceholder')}
                   required
                 />
               )}
@@ -453,7 +455,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
               {/* Mode switch & Pricing */}
               <div className="bg-[#F7F8FA] p-2.5 rounded-[3px] border border-[#DFE3E8] space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#374151]">Perhitungan:</span>
+                  <span className="font-semibold text-[#374151]">{t('modal.calcMethod')}</span>
                   <div className="flex gap-1 text-[11px]">
                     <button
                       type="button"
@@ -465,7 +467,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                           : 'bg-white text-[#4B5563] border border-[#C4CBD4]'
                       )}
                     >
-                      Qty &times; Satuan
+                      {t('modal.calcForward')}
                     </button>
                     <button
                       type="button"
@@ -477,7 +479,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                           : 'bg-white text-[#4B5563] border border-[#C4CBD4]'
                       )}
                     >
-                      Bagi Total
+                      {t('modal.calcReverse')}
                     </button>
                   </div>
                 </div>
@@ -485,7 +487,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[10px] font-semibold text-[#374151] uppercase mb-1">
-                      Harga Satuan (Rp)
+                      {t('modal.unitPrice')} (Rp)
                     </label>
                     <input
                       type="text"
@@ -501,7 +503,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
 
                   <div>
                     <label className="block text-[10px] font-semibold text-[#374151] uppercase mb-1">
-                      Total Harga (Rp) *
+                      {t('modal.totalPrice')} (Rp) *
                     </label>
                     <input
                       type="text"
@@ -518,17 +520,17 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
               </div>
 
               <Input
-                label="Catatan / No Faktur"
+                label={t('modal.notes')}
                 value={verificationNote}
                 onChange={(e) => setVerificationNote(e.target.value)}
-                placeholder="Nomor faktur atau catatan toko"
+                placeholder={t('modal.notesPlaceholder')}
               />
             </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2.5 border-t border-[#DFE3E8]">
             <Button type="button" variant="secondary" size="sm" onClick={handleClose} disabled={isSaving}>
-              Batal
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -537,7 +539,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
               isLoading={isSaving}
               icon="fa-solid fa-check"
             >
-              Simpan Transaksi &amp; Lampiran
+              {t('modal.smartSaveBtn')}
             </Button>
           </div>
         </form>

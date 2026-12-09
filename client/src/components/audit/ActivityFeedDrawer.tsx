@@ -6,11 +6,13 @@ import { api } from '../../api/client.js';
 import type { AuditLogItem } from '../../types/index.js';
 import { formatDateIndo } from '../../utils/format.js';
 import { formatAuditEntry } from '../../utils/auditFormat.js';
+import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
 export const ActivityFeedDrawer: React.FC = () => {
   const { isActivityDrawerOpen, setActivityDrawerOpen, activeGroup } = useAppStore();
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
+  const { t, lang } = useTranslation();
 
   const { data, isLoading, refetch } = useQuery<{ success: boolean; logs: AuditLogItem[] }>({
     queryKey: ['audit-logs', activeGroup?.id],
@@ -51,9 +53,9 @@ export const ActivityFeedDrawer: React.FC = () => {
                     <i className="fa-solid fa-clock-rotate-left" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-[#111827]">Riwayat Aktivitas &amp; Log</h3>
+                    <h3 className="text-sm font-semibold text-[#111827]">{t('audit.drawerTitle')}</h3>
                     <p className="text-[11px] text-[#6B7280]">
-                      Grup: {activeGroup?.name || '-'}
+                      {t('audit.groupPrefix')} {activeGroup?.name || '-'}
                     </p>
                   </div>
                 </div>
@@ -83,15 +85,15 @@ export const ActivityFeedDrawer: React.FC = () => {
                 {isLoading ? (
                   <div className="py-12 text-center text-xs text-[#6B7280]">
                     <i className="fa-solid fa-circle-notch fa-spin text-base mb-2 text-[#1F2937]" />
-                    <div>Memuat riwayat aktivitas...</div>
+                    <div>{t('audit.loading')}</div>
                   </div>
                 ) : logs.length === 0 ? (
                   <div className="py-12 text-center text-xs text-[#6B7280]">
-                    Belum ada riwayat aktivitas pada grup ini.
+                    {t('audit.empty')}
                   </div>
                 ) : (
                   logs.map((log) => {
-                    const entry = formatAuditEntry(log);
+                    const entry = formatAuditEntry(log, lang);
                     const isExpanded = expandedLogId === log.id;
 
                     return (
@@ -102,8 +104,8 @@ export const ActivityFeedDrawer: React.FC = () => {
                             <span>{entry.label}</span>
                           </span>
                           <span className="text-[11px] text-[#6B7280] tabular-data shrink-0">
-                            {formatDateIndo(log.createdAt)}{' '}
-                            {new Date(log.createdAt).toLocaleTimeString('id-ID', {
+                            {formatDateIndo(log.createdAt, lang)}{' '}
+                            {new Date(log.createdAt).toLocaleTimeString(lang === 'en' ? 'en-US' : 'id-ID', {
                               hour: '2-digit',
                               minute: '2-digit',
                             })}
@@ -115,7 +117,7 @@ export const ActivityFeedDrawer: React.FC = () => {
                         </p>
 
                         <div className="mt-1 flex items-center justify-between text-[11px] text-[#6B7280]">
-                          <span>Oleh {log.actorName}</span>
+                          <span>{t('audit.byActor', { name: log.actorName })}</span>
 
                           {entry.changes.length > 0 && (
                             <button
@@ -123,7 +125,7 @@ export const ActivityFeedDrawer: React.FC = () => {
                               onClick={() => setExpandedLogId(isExpanded ? null : log.id)}
                               className="text-[#374151] hover:text-[#111827] hover:underline inline-flex items-center gap-1 font-medium"
                             >
-                              <span>{isExpanded ? 'Tutup detail' : 'Detail'}</span>
+                              <span>{isExpanded ? t('audit.hideDetail') : t('audit.showDetail')}</span>
                               <i
                                 className={clsx(
                                   'fa-solid text-[9px]',

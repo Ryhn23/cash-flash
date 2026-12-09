@@ -15,6 +15,7 @@ import {
 import type { CategoryBreakdownItem, TimelineItem, TopExpenseItem } from '../../types/index.js';
 import { formatRupiah, formatCompactRupiah, formatDateIndo } from '../../utils/format.js';
 import { Badge } from '../ui/Badge.js';
+import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
 const CHART_PALETTE = [
@@ -40,6 +41,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
   totalExpense,
 }) => {
   const [barMode, setBarMode] = useState<'CATEGORY' | 'CASHFLOW'>('CATEGORY');
+  const { t, lang } = useTranslation();
 
   const activeCategories = [...categories]
     .filter((c) => c.total > 0)
@@ -58,7 +60,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
             {formatRupiah(data.total)}
           </div>
           <div className="text-[#6B7280] text-[11px] mt-0.5 tabular-data">
-            {data.count} transaksi ({data.percentage}%)
+            {t('kpi.txTooltipCount', { count: data.count })} ({data.percentage}%)
           </div>
         </div>
       );
@@ -71,7 +73,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
       return (
         <div className="floating-overlay p-2.5 rounded-[3px] text-xs no-gradient">
           <div className="font-semibold text-[#111827] mb-1">
-            {barMode === 'CASHFLOW' ? formatDateIndo(label) : label}
+            {barMode === 'CASHFLOW' ? formatDateIndo(label, lang) : label}
           </div>
           {payload.map((p: any, i: number) => (
             <div key={i} className="flex items-center justify-between gap-3 text-[#374151]">
@@ -96,10 +98,10 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
       <div className="lg:col-span-5 bg-white border border-[#DFE3E8] rounded-[4px] p-4 flex flex-col">
         <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#ECEFF2]">
           <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-            Distribusi per Kategori
+            {t('charts.distTitle')}
           </h3>
           <span className="text-[11px] text-[#6B7280] tabular-data">
-            {activeCategories.length} pos aktif
+            {t('charts.activeCats', { count: activeCategories.length })}
           </span>
         </div>
 
@@ -133,10 +135,10 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
               </ResponsiveContainer>
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4 text-center">
                 <span className="text-[10px] uppercase tracking-wider text-[#6B7280] font-semibold">
-                  Belanja
+                  {t('charts.centerExpense')}
                 </span>
                 <span className="text-sm font-semibold text-[#111827] tabular-data leading-tight mt-0.5">
-                  {formatCompactRupiah(totalExpense)}
+                  {formatCompactRupiah(totalExpense, lang)}
                 </span>
               </div>
             </div>
@@ -166,7 +168,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
           </div>
         ) : (
           <div className="h-48 flex items-center justify-center text-xs text-[#6B7280]">
-            Belum ada data pengeluaran pada periode ini
+            {t('charts.noExpensePeriod')}
           </div>
         )}
       </div>
@@ -175,7 +177,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
       <div className="lg:col-span-7 bg-white border border-[#DFE3E8] rounded-[4px] p-4 flex flex-col">
         <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-[#ECEFF2]">
           <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-            {barMode === 'CATEGORY' ? 'Realisasi Belanja per Pos' : 'Arus Kas Harian'}
+            {barMode === 'CATEGORY' ? t('charts.catSummaryTitle') : t('charts.cashflowDailyTitle')}
           </h3>
 
           <div className="inline-flex items-center bg-[#F7F8FA] p-0.5 rounded-[3px] border border-[#DFE3E8] text-[11px]">
@@ -189,7 +191,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                   : 'text-[#6B7280] hover:text-[#111827]'
               )}
             >
-              Per Kategori
+              {t('charts.tabCategory')}
             </button>
             <button
               type="button"
@@ -201,7 +203,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                   : 'text-[#6B7280] hover:text-[#111827]'
               )}
             >
-              Arus Kas Harian
+              {t('charts.tabCashflow')}
             </button>
           </div>
         </div>
@@ -221,7 +223,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                     tickFormatter={(v: string) => (v.length > 12 ? `${v.slice(0, 11)}…` : v)}
                   />
                   <YAxis
-                    tickFormatter={(val) => formatCompactRupiah(val)}
+                    tickFormatter={(val) => formatCompactRupiah(val, lang)}
                     tick={{ fontSize: 10, fill: '#6B7280', fontFamily: 'IBM Plex Sans' }}
                     axisLine={false}
                     tickLine={false}
@@ -231,7 +233,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                   <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'IBM Plex Sans' }} />
                   <Bar
                     dataKey="total"
-                    name="Realisasi"
+                    name={t('charts.expense')}
                     fill="#2C5282"
                     radius={[2, 2, 0, 0]}
                     barSize={26}
@@ -240,7 +242,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                   {hasAllocations && (
                     <Bar
                       dataKey="allocation"
-                      name="Alokasi"
+                      name={t('charts.budget')}
                       fill="#CBD5E1"
                       radius={[2, 2, 0, 0]}
                       barSize={26}
@@ -251,7 +253,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
               </ResponsiveContainer>
             ) : (
               <div className="h-full flex items-center justify-center text-xs text-[#6B7280]">
-                Belum ada data pengeluaran
+                {t('charts.noExpense')}
               </div>
             )
           ) : timeline.length > 0 ? (
@@ -260,13 +262,13 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#ECEFF2" />
                 <XAxis
                   dataKey="date"
-                  tickFormatter={formatDateIndo}
+                  tickFormatter={(d) => formatDateIndo(d, lang)}
                   tick={{ fontSize: 10, fill: '#6B7280', fontFamily: 'IBM Plex Sans' }}
                   axisLine={{ stroke: '#DFE3E8' }}
                   tickLine={false}
                 />
                 <YAxis
-                  tickFormatter={(val) => formatCompactRupiah(val)}
+                  tickFormatter={(val) => formatCompactRupiah(val, lang)}
                   tick={{ fontSize: 10, fill: '#6B7280', fontFamily: 'IBM Plex Sans' }}
                   axisLine={false}
                   tickLine={false}
@@ -276,7 +278,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                 <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'IBM Plex Sans' }} />
                 <Bar
                   dataKey="expense"
-                  name="Pengeluaran"
+                  name={t('charts.expense')}
                   fill="#1F2937"
                   radius={[2, 2, 0, 0]}
                   barSize={18}
@@ -284,7 +286,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                 />
                 <Bar
                   dataKey="income"
-                  name="Pemasukan"
+                  name={t('charts.income')}
                   fill="#15803D"
                   radius={[2, 2, 0, 0]}
                   barSize={18}
@@ -294,7 +296,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
             </ResponsiveContainer>
           ) : (
             <div className="h-full flex items-center justify-center text-xs text-[#6B7280]">
-              Belum ada riwayat transaksi pada periode ini
+              {t('charts.noTimelinePeriod')}
             </div>
           )}
         </div>
@@ -312,18 +314,20 @@ export const TopExpensesPanel: React.FC<TopExpensesPanelProps> = ({
   topExpenses,
   onOpenLedger,
 }) => {
+  const { t, lang } = useTranslation();
+
   return (
     <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden flex flex-col">
       <div className="px-4 py-2.5 border-b border-[#DFE3E8] flex items-center justify-between bg-white">
         <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-          Transaksi Nominal Tertinggi
+          {t('charts.topExpensesTitle')}
         </h3>
         <button
           type="button"
           onClick={onOpenLedger}
           className="text-[11px] font-medium text-[#1F2937] hover:underline"
         >
-          Lihat Semua &rarr;
+          {t('charts.viewAll')}
         </button>
       </div>
 
@@ -342,7 +346,7 @@ export const TopExpensesPanel: React.FC<TopExpensesPanelProps> = ({
                   {tx.description}
                 </div>
                 <div className="text-[11px] text-[#6B7280] tabular-data truncate">
-                  {formatDateIndo(tx.txDate)} &bull; {tx.categoryName}
+                  {formatDateIndo(tx.txDate, lang)} &bull; {tx.categoryName}
                 </div>
               </div>
             </div>
@@ -358,7 +362,7 @@ export const TopExpensesPanel: React.FC<TopExpensesPanelProps> = ({
 
         {topExpenses.length === 0 && (
           <div className="py-10 text-center text-xs text-[#6B7280]">
-            Belum ada data pengeluaran dicatat.
+            {t('charts.noExpensesRecorded')}
           </div>
         )}
       </div>

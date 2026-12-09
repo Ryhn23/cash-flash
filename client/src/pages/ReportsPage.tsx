@@ -1,0 +1,449 @@
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from 'recharts';
+import { api } from '../api/client.js';
+import { useAppStore } from '../store/useAppStore.js';
+import type { FinancialReport } from '../types/index.js';
+import { Button } from '../components/ui/Button.js';
+import { formatRupiah, formatCompactRupiah } from '../utils/format.js';
+import { useTranslation } from '../i18n/index.js';
+import clsx from 'clsx';
+
+function shiftMonth(ym: string, delta: number): string {
+  const [yStr, mStr] = ym.split('-');
+  const d = new Date(Number(yStr), Number(mStr) - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export const ReportsPage: React.FC = () => {
+  const { user, activeGroup, setActiveTab } = useAppStore();
+  const { t, lang } = useTranslation();
+  const [selectedMonth, setSelectedMonth] = useState<string>('');
+
+  const { data, isLoading } = useQuery<{ success: boolean } & FinancialReport>({
+    queryKey: ['reports', activeGroup?.id, selectedMonth],
+    queryFn: () => {
+      if (!activeGroup) return Promise.reject('No group');
+      const qs = selectedMonth ? `?month=${encodeURIComponent(selectedMonth)}` : '';
+      return api.get(`/api/groups/${activeGroup.id}/reports${qs}`);
+    },
+    enabled: !!activeGroup,
+  });
+
+  if (!activeGroup) {
+    return (
+      <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex items-center justify-center">
+        <div className="bg-white border border-[#DFE3E8] rounded-[4px] p-6 text-center max-w-sm w-full">
+          <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
+            <i className="fa-solid fa-file-lines" />
+          </div>
+          <h3 className="text-sm font-semibold text-[#111827]">{t('common.noGroupActiveTitle')}</h3>
+          <p className="text-xs text-[#6B7280] mt-1">{t('common.noGroupMemberDesc')}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isLoading || !data) {
+    return (
+      <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex flex-col items-center justify-center text-[#6B7280]">
+        <i className="fa-solid fa-circle-notch fa-spin text-xl mb-2 text-[#1F2937]" />
+        <p className="text-xs font-medium">{t('common.loading')}</p>
+      </div>
+    );
+  }
+
+  const activePeriod = selectedMonth || data.period;
+  const utilizationPct =
+    data.budgetLimit > 0
+      ? Number(((data.current.totalExpense / data.budgetLimit) * 100).toFixed(1))
+      : 0;
+
+  const accountTypeLabel = (type: string) => {
+    switch (type) {
+      case 'BANK':
+        return t('accounts.typeBank');
+      case 'EWALLET':
+        return t('accounts.typeEwallet');
+      case 'PETTY_CASH':
+        return t('accounts.typePettyCash');
+      default:
+        return t('accounts.typeCash');
+    }
+  };
+
+  const renderDeltaBadge = (pct: number | null, invertGood = false) => {
+    if (pct === null) {
+      return <span className="text-[10px] text-[#6B7280] tabular-data">N/A</span>;
+    }
+    const isZero = pct === 0;
+    const isUp = pct > 0;
+    const isGood = invertGood ? !isUp : isUp;
+    return (
+      <span
+        className={clsx(
+          'inline-flex items-center gap-0.5 text-[10px] font-semibold tabular-data px-1.5 py-0.5 rounded-[2px]',
+          isZero
+            ? 'bg-[#F3F4F6] text-[#6B7280]'
+            : isGood
+            ? 'bg-emerald-50 text-[#15803D]'
+            : 'bg-rose-50 text-[#C92A2A]'
+        )}
+      >
+        {isUp ? '+' : ''}
+        {pct}% MoM
+      </span>
+    );
+  };
+
+  return (
+    <div className="flex flex-col">
+      {/* Control Toolbar (Hidden on Print) */}
+      <div className="no-print bg-[#F7F8FA] border-b border-[#DFE3E8] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSelectedMonth(shiftMonth(activePeriod, -1))}
+            className="w-7 h-7 bg-white border border-[#C4CBD4] rounded-[3px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center text-xs"
+            aria-label={t('reports.prevMonth')}
+          >
+            <i className="fa-solid fa-chevron-left text-[10px]" />
+          </button>
+
+          <input
+            type="month"
+            value={activePeriod}
+            onChange={(e) => setSelectedMonth(e.target.value)}
+            aria-label={t('reports.monthLabel')}
+            className="input-base h-7 px-2 text-xs tabular-data"
+          />
+
+          <button
+            type="button"
+            onClick={() => setSelectedMonth(shiftMonth(activePeriod, 1))}
+            className="w-7 h-7 bg-white border border-[#C4CBD4] rounded-[3px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center text-xs"
+            aria-label="Next Month"
+          >
+            <i className="fa-solid fa-chevron-right text-[10px]" />
+          </button>
+
+          <span
+            className={clsx(
+              'ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] text-[11px] font-semibold border',
+              data.isClosed
+                ? 'bg-[#ECEEF2] text-[#111827] border-[#C4CBD4]'
+                : 'bg-white text-[#15803D] border-emerald-200'
+            )}
+          >
+            <i className={clsx('text-[10px]', data.isClosed ? 'fa-solid fa-lock' : 'fa-solid fa-lock-open')} />
+            <span>{data.isClosed ? t('periods.statusClosed') : t('periods.statusOpen')}</span>
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => (window.location.href = `/api/groups/${activeGroup.id}/export`)}
+            icon="fa-solid fa-file-excel"
+          >
+            {t('common.exportExcelShort')}
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => window.print()}
+            icon="fa-solid fa-print"
+          >
+            {t('reports.printPdf')}
+          </Button>
+        </div>
+      </div>
+
+      {/* Report Body */}
+      <div className="bg-[#F4F5F7] print-reset-pad p-3 sm:p-4 space-y-3 min-h-[calc(100vh-88px)]">
+        {/* Print-only Formal Letterhead */}
+        <div className="hidden print-only border-b-2 border-[#111827] pb-3 mb-4">
+          <div className="flex items-baseline justify-between">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                Next-Cash &bull; {t('nav.reportsTitle')}
+              </div>
+              <h2 className="text-lg font-bold text-[#111827]">{data.groupName}</h2>
+            </div>
+            <div className="text-right text-xs text-[#374151] tabular-data">
+              <div className="font-semibold">
+                {t('periods.colPeriod')}: {data.period}
+              </div>
+              <div>
+                {t('reports.preparedBy')}: {user?.name || '-'}
+              </div>
+              <div className="text-[10px] text-[#6B7280]">
+                {t('reports.generatedAt')}: {new Date(data.generatedAt).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 1: 4 MoM Executive Tiles */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
+            <div className="flex items-center justify-between gap-2">
+              <span className="label-sm">{t('kpi.totalExpense')}</span>
+              {renderDeltaBadge(data.delta.expensePct, true)}
+            </div>
+            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
+              {formatRupiah(data.current.totalExpense)}
+            </div>
+            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
+              {t('reports.prevMonth')}: {formatRupiah(data.previous.totalExpense)}
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
+            <div className="flex items-center justify-between gap-2">
+              <span className="label-sm">{t('ledger.typeIncome')}</span>
+              {renderDeltaBadge(data.delta.incomePct, false)}
+            </div>
+            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#15803D] mt-1">
+              {formatRupiah(data.current.totalIncome)}
+            </div>
+            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
+              {t('reports.prevMonth')}: {formatRupiah(data.previous.totalIncome)}
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
+            <span className="label-sm">{t('reports.netCashflow')}</span>
+            <div
+              className={clsx(
+                'text-lg sm:text-xl font-semibold tabular-data mt-1',
+                data.current.netCashflow >= 0 ? 'text-[#15803D]' : 'text-[#C92A2A]'
+              )}
+            >
+              {formatRupiah(data.current.netCashflow)}
+            </div>
+            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
+              {t('reports.prevMonth')}: {formatRupiah(data.previous.netCashflow)}
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
+            <span className="label-sm">{t('reports.budgetUtilization')}</span>
+            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
+              {data.budgetLimit > 0 ? `${utilizationPct}%` : '-'}
+            </div>
+            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
+              {t('kpi.budgetLimit')}: {formatRupiah(data.budgetLimit)}
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2: Cash Flow by Account */}
+        <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
+          <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-[#F7F8FA] flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-[#111827] uppercase tracking-wider">
+              {t('reports.accountCashflowTitle')}
+            </h3>
+            <span className="text-[11px] text-[#6B7280] tabular-data">{data.period}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#DFE3E8] text-[11px] font-semibold uppercase tracking-[0.03em] text-[#4B5563] bg-[#F7F8FA]">
+                  <th className="py-2 px-3">{t('accounts.colName')}</th>
+                  <th className="py-2 px-3">{t('accounts.colType')}</th>
+                  <th className="py-2 px-3 text-right">{t('reports.colOpening')}</th>
+                  <th className="py-2 px-3 text-right">{t('reports.colInflow')}</th>
+                  <th className="py-2 px-3 text-right">{t('reports.colOutflow')}</th>
+                  <th className="py-2 px-3 text-right">{t('reports.colTransferNet')}</th>
+                  <th className="py-2 px-3 text-right">{t('reports.colClosing')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#ECEFF2] text-xs">
+                {data.accountCashflow.map((acc) => {
+                  const netTransfer = acc.transferIn - acc.transferOut;
+                  return (
+                    <tr key={acc.id} className="hover:bg-[#F7F8FA]">
+                      <td className="py-2 px-3 font-medium text-[#111827]">
+                        {acc.name}
+                        {acc.accountNumber && (
+                          <span className="ml-1.5 text-[11px] text-[#6B7280] tabular-data">
+                            ({acc.accountNumber})
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-[#4B5563]">{accountTypeLabel(acc.accountType)}</td>
+                      <td className="py-2 px-3 text-right tabular-data text-[#374151]">
+                        {formatRupiah(acc.openingBalance)}
+                      </td>
+                      <td className="py-2 px-3 text-right tabular-data text-[#15803D]">
+                        {formatRupiah(acc.inflow)}
+                      </td>
+                      <td className="py-2 px-3 text-right tabular-data text-[#C92A2A]">
+                        {formatRupiah(acc.outflow)}
+                      </td>
+                      <td className="py-2 px-3 text-right tabular-data text-[#4B5563]">
+                        {netTransfer >= 0 ? `+${formatRupiah(netTransfer)}` : formatRupiah(netTransfer)}
+                      </td>
+                      <td className="py-2 px-3 text-right tabular-data font-semibold text-[#111827]">
+                        {formatRupiah(acc.closingBalance)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Row 3: Budget vs Actual + 6-Month Trend */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+          <div className="lg:col-span-7 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
+            <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-[#F7F8FA] flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-[#111827] uppercase tracking-wider">
+                {t('reports.budgetVsActualTitle')}
+              </h3>
+              <span className="text-[11px] text-[#6B7280] tabular-data">{data.period}</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#DFE3E8] text-[11px] font-semibold uppercase tracking-[0.03em] text-[#4B5563] bg-[#F7F8FA]">
+                    <th className="py-2 px-3">{t('ledger.colCategory')}</th>
+                    <th className="py-2 px-3 text-right">{t('reports.colBudget')}</th>
+                    <th className="py-2 px-3 text-right">{t('reports.colActual')}</th>
+                    <th className="py-2 px-3 text-right">{t('reports.colPrev')}</th>
+                    <th className="py-2 px-3 text-right">{t('reports.colVariance')}</th>
+                    <th className="py-2 px-3 text-right">{t('reports.colUtil')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#ECEFF2] text-xs">
+                  {data.budgetVsActual.map((row) => (
+                    <tr key={row.id || 'uncat'} className="hover:bg-[#F7F8FA]">
+                      <td className="py-2 px-3 font-medium text-[#111827]">{row.name}</td>
+                      <td className="py-2 px-3 text-right tabular-data text-[#4B5563]">
+                        {formatRupiah(row.budgetAllocation)}
+                      </td>
+                      <td className="py-2 px-3 text-right tabular-data font-medium text-[#111827]">
+                        {formatRupiah(row.actual)}
+                      </td>
+                      <td className="py-2 px-3 text-right tabular-data text-[#6B7280]">
+                        {formatRupiah(row.prevActual)}
+                      </td>
+                      <td
+                        className={clsx(
+                          'py-2 px-3 text-right tabular-data font-medium',
+                          row.variance >= 0 ? 'text-[#15803D]' : 'text-[#C92A2A]'
+                        )}
+                      >
+                        {formatRupiah(row.variance)}
+                      </td>
+                      <td className="py-2 px-3 text-right tabular-data text-[#374151]">
+                        {row.budgetAllocation > 0 ? `${row.utilizationPct}%` : '-'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 space-y-3">
+            {/* 6-Month Trend Chart */}
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] p-3 print-card">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-semibold text-[#111827] uppercase tracking-wider">
+                  {t('reports.trendTitle')}
+                </h3>
+                <span className="text-[11px] text-[#6B7280] tabular-data">{data.period}</span>
+              </div>
+              <div className="h-44 no-print">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={data.monthlyTrend} margin={{ top: 6, right: 6, left: -12, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#ECEFF2" vertical={false} />
+                    <XAxis dataKey="period" tick={{ fontSize: 10, fill: '#6B7280' }} />
+                    <YAxis
+                      tick={{ fontSize: 10, fill: '#6B7280' }}
+                      tickFormatter={(v) => formatCompactRupiah(Number(v), lang)}
+                    />
+                    <Tooltip
+                      formatter={(value: any) => formatRupiah(Number(value))}
+                      contentStyle={{ fontSize: 11, borderRadius: 3, borderColor: '#C4CBD4' }}
+                    />
+                    <Bar dataKey="income" name={t('ledger.typeIncome')} fill="#15803D" radius={[2, 2, 0, 0]} />
+                    <Bar dataKey="expense" name={t('ledger.typeExpense')} fill="#1F2937" radius={[2, 2, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              {/* Compact Numeric Trend Table (always visible on print) */}
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-left border-collapse text-[11px]">
+                  <thead>
+                    <tr className="border-b border-[#DFE3E8] text-[#4B5563]">
+                      <th className="py-1 px-2">{t('periods.colPeriod')}</th>
+                      <th className="py-1 px-2 text-right">{t('reports.colInflow')}</th>
+                      <th className="py-1 px-2 text-right">{t('reports.colOutflow')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#ECEFF2] tabular-data">
+                    {data.monthlyTrend.map((m) => (
+                      <tr key={m.period}>
+                        <td className="py-1 px-2 font-medium text-[#111827]">{m.period}</td>
+                        <td className="py-1 px-2 text-right text-[#15803D]">{formatRupiah(m.income)}</td>
+                        <td className="py-1 px-2 text-right text-[#111827]">{formatRupiah(m.expense)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Top Expenses */}
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
+              <div className="px-3 py-2 border-b border-[#DFE3E8] bg-[#F7F8FA] flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-[#111827] uppercase tracking-wider">
+                  {t('reports.topExpensesTitle')}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('ledger')}
+                  className="no-print text-[11px] font-medium text-[#1F2937] hover:underline"
+                >
+                  {t('dashboard.openLedger')}
+                </button>
+              </div>
+              <div className="divide-y divide-[#ECEFF2] text-xs">
+                {data.topExpenses.length === 0 ? (
+                  <div className="p-4 text-center text-[#6B7280]">{t('charts.noData')}</div>
+                ) : (
+                  data.topExpenses.map((item) => (
+                    <div key={item.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium text-[#111827] truncate">{item.description}</div>
+                        <div className="text-[11px] text-[#6B7280] tabular-data">
+                          {item.txDate} &bull; {item.categoryName}
+                        </div>
+                      </div>
+                      <div className="font-semibold tabular-data text-[#111827] shrink-0">
+                        {formatRupiah(item.totalPrice)}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
