@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useId } from 'react';
+import { motion } from 'framer-motion';
 import { useTranslation } from '../../i18n/index.js';
+import { EASE_CORPORATE, MOTION_DURATION } from '../../utils/motion.js';
 import clsx from 'clsx';
 
 export const LanguageSwitcher: React.FC<{ className?: string }> = ({ className }) => {
   const { lang, setLanguage } = useTranslation();
+  const id = useId();
 
   return (
     <div
@@ -19,26 +22,40 @@ export const LanguageSwitcher: React.FC<{ className?: string }> = ({ className }
         onClick={() => setLanguage('id')}
         aria-pressed={lang === 'id'}
         className={clsx(
-          'px-1.5 h-full rounded-[2px] font-semibold transition-colors',
+          'relative px-1.5 h-full rounded-[2px] font-semibold transition-colors',
           lang === 'id'
-            ? 'bg-[#1F2937] text-white'
+            ? 'text-white'
             : 'text-[#6B7280] hover:text-[#111827]'
         )}
       >
-        ID
+        {lang === 'id' && (
+          <motion.span
+            layoutId={`lang-pill-${id}`}
+            transition={{ duration: MOTION_DURATION.fast, ease: EASE_CORPORATE }}
+            className="absolute inset-0 bg-[#1F2937] rounded-[2px] pointer-events-none"
+          />
+        )}
+        <span className="relative z-10">ID</span>
       </button>
       <button
         type="button"
         onClick={() => setLanguage('en')}
         aria-pressed={lang === 'en'}
         className={clsx(
-          'px-1.5 h-full rounded-[2px] font-semibold transition-colors',
+          'relative px-1.5 h-full rounded-[2px] font-semibold transition-colors',
           lang === 'en'
-            ? 'bg-[#1F2937] text-white'
+            ? 'text-white'
             : 'text-[#6B7280] hover:text-[#111827]'
         )}
       >
-        EN
+        {lang === 'en' && (
+          <motion.span
+            layoutId={`lang-pill-${id}`}
+            transition={{ duration: MOTION_DURATION.fast, ease: EASE_CORPORATE }}
+            className="absolute inset-0 bg-[#1F2937] rounded-[2px] pointer-events-none"
+          />
+        )}
+        <span className="relative z-10">EN</span>
       </button>
     </div>
   );

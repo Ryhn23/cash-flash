@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { EASE_CORPORATE, MOTION_DURATION } from '../../utils/motion.js';
 import clsx from 'clsx';
 
 export interface ModalProps {
@@ -56,7 +57,7 @@ export const Modal: React.FC<ModalProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.1 }}
+            transition={{ duration: MOTION_DURATION.fast, ease: EASE_CORPORATE }}
             className="fixed inset-0 bg-black/45"
             onClick={onClose}
             aria-hidden="true"
@@ -64,10 +65,10 @@ export const Modal: React.FC<ModalProps> = ({
 
           {/* Dialog Container */}
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.1 }}
+            initial={{ opacity: 0, scale: 0.98, y: 6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.985, y: 4 }}
+            transition={{ duration: MOTION_DURATION.base, ease: EASE_CORPORATE }}
             className={clsx(
               'relative w-full bg-white rounded-[4px] border border-[#C4CBD4] overflow-hidden z-10 no-gradient my-8 shadow-lg',
               maxWidthClass

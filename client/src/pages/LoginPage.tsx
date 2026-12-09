@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../api/client.js';
+import { EASE_CORPORATE, MOTION_DURATION } from '../utils/motion.js';
 import { useAppStore } from '../store/useAppStore.js';
 import { Button } from '../components/ui/Button.js';
 import { Input } from '../components/ui/Input.js';
@@ -35,7 +37,12 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 no-gradient">
-      <div className="sm:mx-auto sm:w-full sm:max-w-sm">
+      <motion.div
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: MOTION_DURATION.drawer, ease: EASE_CORPORATE }}
+        className="sm:mx-auto sm:w-full sm:max-w-sm"
+      >
         <div className="bg-white py-7 px-6 border border-[#DFE3E8] rounded-[4px] sm:px-8">
           {/* Brand Header */}
           <div className="flex items-center justify-between gap-2 pb-5 mb-5 border-b border-[#ECEFF2]">
@@ -56,12 +63,21 @@ export const LoginPage: React.FC = () => {
           </div>
 
           <form className="space-y-4" onSubmit={handleLogin}>
-            {error && (
-              <div role="alert" className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
-                <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
-                <span>{error}</span>
-              </div>
-            )}
+            <AnimatePresence>
+              {error && (
+                <motion.div
+                  initial={{ opacity: 0, y: -3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -3 }}
+                  transition={{ duration: MOTION_DURATION.fast, ease: EASE_CORPORATE }}
+                  role="alert"
+                  className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2"
+                >
+                  <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
+                  <span>{error}</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <Input
               label={t('auth.emailLabel')}
@@ -95,7 +111,7 @@ export const LoginPage: React.FC = () => {
             </Button>
           </form>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };

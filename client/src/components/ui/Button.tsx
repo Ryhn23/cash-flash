@@ -19,7 +19,7 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseClasses =
-    'inline-flex items-center justify-center font-medium rounded-[3px] transition-colors select-none no-gradient focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap';
+    'inline-flex items-center justify-center font-medium rounded-[3px] transition-[color,background-color,border-color,box-shadow,transform] duration-150 ease-out active:scale-[0.985] motion-reduce:active:scale-100 select-none no-gradient focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 whitespace-nowrap';
 
   const sizeClasses = {
     sm: 'h-7 text-xs px-2.5 gap-1.5',

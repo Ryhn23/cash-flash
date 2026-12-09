@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
 import { useAppStore } from '../store/useAppStore.js';
 import { useTranslation } from '../i18n/index.js';
 import { HELP_CONTENT, HelpTargetTab } from '../data/helpContent.js';
 import { Button } from '../components/ui/Button.js';
+import { SectionFade, ExpandablePanel } from '../utils/motion.js';
 
 type HelpSectionTab = 'all' | 'workflow' | 'features' | 'useCases' | 'faq';
 
@@ -154,6 +156,7 @@ export const HelpPage: React.FC = () => {
         </div>
       )}
 
+      <SectionFade key={section} className="space-y-4">
       {/* Section 1: Standard Workflow + Role Matrix */}
       {showWorkflow && (filteredWorkflow.length > 0 || filteredRoles.length > 0) && (
         <div className="space-y-4">
@@ -414,17 +417,22 @@ export const HelpPage: React.FC = () => {
                       )}
                     />
                   </button>
-                  {isOpen && (
-                    <div className="px-4 pb-3 text-xs text-[#4B5563] leading-relaxed">
-                      {item.answer}
-                    </div>
-                  )}
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <ExpandablePanel>
+                        <div className="px-4 pb-3 text-xs text-[#4B5563] leading-relaxed">
+                          {item.answer}
+                        </div>
+                      </ExpandablePanel>
+                    )}
+                  </AnimatePresence>
                 </div>
               );
             })}
           </div>
         </div>
       )}
+      </SectionFade>
     </div>
   );
 };

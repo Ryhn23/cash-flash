@@ -7,6 +7,7 @@ import { LoginPage } from './pages/LoginPage.js';
 import { Sidebar } from './components/layout/Sidebar.js';
 import { TopHeader } from './components/layout/TopHeader.js';
 import type { AnalyticsReport } from './types/index.js';
+import { PageTransition } from './utils/motion.js';
 import clsx from 'clsx';
 
 // Lazy-loaded route views to optimize initial bundle size
@@ -135,31 +136,33 @@ export const App: React.FC = () => {
 
         <main className="flex-1 w-full">
           <Suspense fallback={<ViewSuspenseFallback />}>
-            {activeTab === 'dashboard' && <DashboardPage />}
-            {activeTab === 'ledger' && <LedgerPage />}
-            {activeTab === 'documents' && <DocumentsPage />}
-            {activeTab === 'reports' && <ReportsPage />}
-            {activeTab === 'settings' && (
-              activeGroup ? (
-                <GroupSettingsView group={activeGroup} canManage={canManage} />
-              ) : (
-                <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex items-center justify-center">
-                  <div className="bg-white border border-[#DFE3E8] rounded-[4px] p-6 text-center max-w-sm w-full">
-                    <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
-                      <i className="fa-solid fa-sliders" />
+            <PageTransition key={`${activeTab}-${activeGroup?.id ?? 'none'}`}>
+              {activeTab === 'dashboard' && <DashboardPage />}
+              {activeTab === 'ledger' && <LedgerPage />}
+              {activeTab === 'documents' && <DocumentsPage />}
+              {activeTab === 'reports' && <ReportsPage />}
+              {activeTab === 'settings' && (
+                activeGroup ? (
+                  <GroupSettingsView group={activeGroup} canManage={canManage} />
+                ) : (
+                  <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex items-center justify-center">
+                    <div className="bg-white border border-[#DFE3E8] rounded-[4px] p-6 text-center max-w-sm w-full">
+                      <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
+                        <i className="fa-solid fa-sliders" />
+                      </div>
+                      <h3 className="text-sm font-semibold text-[#111827]">{t('common.noGroupTitle')}</h3>
+                      <p className="text-xs text-[#6B7280] mt-1">
+                        {t('common.noGroupSelectDesc')}
+                      </p>
                     </div>
-                    <h3 className="text-sm font-semibold text-[#111827]">{t('common.noGroupTitle')}</h3>
-                    <p className="text-xs text-[#6B7280] mt-1">
-                      {t('common.noGroupSelectDesc')}
-                    </p>
                   </div>
-                </div>
-              )
-            )}
-            {activeTab === 'admin' && user.systemRole === 'SUPER_ADMIN' && (
-              <AdminManagementView />
-            )}
-            {activeTab === 'help' && <HelpPage />}
+                )
+              )}
+              {activeTab === 'admin' && user.systemRole === 'SUPER_ADMIN' && (
+                <AdminManagementView />
+              )}
+              {activeTab === 'help' && <HelpPage />}
+            </PageTransition>
           </Suspense>
         </main>
       </div>

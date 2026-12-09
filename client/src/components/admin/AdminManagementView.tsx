@@ -8,6 +8,7 @@ import { Modal } from '../ui/Modal.js';
 import { formatRupiah, formatDateIndo, parseRupiahInput } from '../../utils/format.js';
 import { formatAuditEntry } from '../../utils/auditFormat.js';
 import { useTranslation } from '../../i18n/index.js';
+import { SectionFade } from '../../utils/motion.js';
 import type { User, FinancialGroup, AuditLogItem } from '../../types/index.js';
 import { useAppStore } from '../../store/useAppStore.js';
 import clsx from 'clsx';
@@ -480,6 +481,7 @@ export const AdminManagementView: React.FC = () => {
           </div>
 
           {/* 1. USERS TAB */}
+          <SectionFade key={activeAdminTab}>
           {activeAdminTab === 'users' && (
             <div className="overflow-x-auto bg-white">
               <table className="w-full text-left text-xs border-collapse">
@@ -720,6 +722,7 @@ export const AdminManagementView: React.FC = () => {
               </table>
             </div>
           )}
+          </SectionFade>
         </div>
       </div>
 

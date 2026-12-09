@@ -42,6 +42,15 @@
     font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
     letter-spacing: -0.015em;
   }
+
+  :where(button, a, select, input, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #1F2937;
+    outline-offset: 2px;
+  }
+
+  tbody tr {
+    transition: background-color 120ms ease;
+  }
 }
 
 /* Tabular Numerics for all financial data using unified IBM Plex Sans */
@@ -110,6 +119,16 @@
     color: #6B7280;
     cursor: not-allowed;
   }
+
+  .progress-fill {
+    transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .pressable:active {
+      transform: scale(0.985);
+    }
+  }
 }
 
 /* Minimal neutral scrollbars */
@@ -163,5 +182,10 @@
     break-inside: avoid;
     border-color: #D1D5DB !important;
     box-shadow: none !important;
+  }
+
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

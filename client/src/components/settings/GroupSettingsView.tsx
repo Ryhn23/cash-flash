@@ -6,6 +6,7 @@ import { Input } from '../ui/Input.js';
 import { Modal } from '../ui/Modal.js';
 import { formatRupiah, parseRupiahInput } from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
+import { SectionFade } from '../../utils/motion.js';
 import type {
   FinancialGroup,
   GroupMember,
@@ -393,6 +394,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
         </div>
 
         {/* Tab 1: Umum & Anggaran */}
+        <SectionFade key={activeSubTab}>
         {activeSubTab === 'general' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
             <div className="lg:col-span-7 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
@@ -956,6 +958,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
             </div>
           </div>
         )}
+        </SectionFade>
       </div>
 
       {/* Add Member Modal */}

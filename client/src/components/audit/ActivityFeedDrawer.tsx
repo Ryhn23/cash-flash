@@ -7,6 +7,7 @@ import type { AuditLogItem } from '../../types/index.js';
 import { formatDateIndo } from '../../utils/format.js';
 import { formatAuditEntry } from '../../utils/auditFormat.js';
 import { useTranslation } from '../../i18n/index.js';
+import { EASE_CORPORATE, MOTION_DURATION, ExpandablePanel } from '../../utils/motion.js';
 import clsx from 'clsx';
 
 export const ActivityFeedDrawer: React.FC = () => {
@@ -32,7 +33,7 @@ export const ActivityFeedDrawer: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.12 }}
+            transition={{ duration: MOTION_DURATION.fast, ease: EASE_CORPORATE }}
             onClick={() => setActivityDrawerOpen(false)}
             className="absolute inset-0 bg-black/45"
             aria-hidden="true"
@@ -43,7 +44,7 @@ export const ActivityFeedDrawer: React.FC = () => {
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
+              transition={{ duration: MOTION_DURATION.drawer, ease: EASE_CORPORATE }}
               className="w-screen max-w-md bg-white border-l border-[#C4CBD4] shadow-lg flex flex-col no-gradient"
             >
               {/* Header */}
@@ -128,36 +129,40 @@ export const ActivityFeedDrawer: React.FC = () => {
                               <span>{isExpanded ? t('audit.hideDetail') : t('audit.showDetail')}</span>
                               <i
                                 className={clsx(
-                                  'fa-solid text-[9px]',
-                                  isExpanded ? 'fa-chevron-up' : 'fa-chevron-down'
+                                  'fa-solid fa-chevron-down text-[9px] transition-transform duration-150',
+                                  isExpanded && 'rotate-180'
                                 )}
                               />
                             </button>
                           )}
                         </div>
 
-                        {isExpanded && entry.changes.length > 0 && (
-                          <div className="mt-2 bg-[#F7F8FA] rounded-[3px] border border-[#DFE3E8] divide-y divide-[#ECEFF2] text-xs">
-                            {entry.changes.map((row, idx) => (
-                              <div key={idx} className="px-2.5 py-1.5 flex items-baseline justify-between gap-3">
-                                <span className="text-[11px] text-[#6B7280] shrink-0">{row.label}</span>
-                                <div className="text-right tabular-data">
-                                  {row.oldValue !== undefined && row.newValue !== undefined ? (
-                                    <span className="inline-flex items-center flex-wrap justify-end gap-1.5">
-                                      <span className="text-[#9CA3AF] line-through">{row.oldValue}</span>
-                                      <i className="fa-solid fa-arrow-right text-[9px] text-[#9CA3AF]" />
-                                      <span className="font-medium text-[#111827]">{row.newValue}</span>
-                                    </span>
-                                  ) : (
-                                    <span className="font-medium text-[#111827]">
-                                      {row.singleValue ?? row.newValue}
-                                    </span>
-                                  )}
-                                </div>
+                        <AnimatePresence initial={false}>
+                          {isExpanded && entry.changes.length > 0 && (
+                            <ExpandablePanel>
+                              <div className="mt-2 bg-[#F7F8FA] rounded-[3px] border border-[#DFE3E8] divide-y divide-[#ECEFF2] text-xs">
+                                {entry.changes.map((row, idx) => (
+                                  <div key={idx} className="px-2.5 py-1.5 flex items-baseline justify-between gap-3">
+                                    <span className="text-[11px] text-[#6B7280] shrink-0">{row.label}</span>
+                                    <div className="text-right tabular-data">
+                                      {row.oldValue !== undefined && row.newValue !== undefined ? (
+                                        <span className="inline-flex items-center flex-wrap justify-end gap-1.5">
+                                          <span className="text-[#9CA3AF] line-through">{row.oldValue}</span>
+                                          <i className="fa-solid fa-arrow-right text-[9px] text-[#9CA3AF]" />
+                                          <span className="font-medium text-[#111827]">{row.newValue}</span>
+                                        </span>
+                                      ) : (
+                                        <span className="font-medium text-[#111827]">
+                                          {row.singleValue ?? row.newValue}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
-                            ))}
-                          </div>
-                        )}
+                            </ExpandablePanel>
+                          )}
+                        </AnimatePresence>
                       </div>
                     );
                   })

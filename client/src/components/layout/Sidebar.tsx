@@ -1,7 +1,9 @@
 import React from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useAppStore } from '../../store/useAppStore.js';
 import { api } from '../../api/client.js';
 import { useTranslation } from '../../i18n/index.js';
+import { EASE_CORPORATE, MOTION_DURATION } from '../../utils/motion.js';
 import clsx from 'clsx';
 
 export interface SidebarProps {
@@ -117,10 +119,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
                   ? 'flex items-center gap-2.5 px-3.5 py-2.5 text-left text-xs'
                   : 'flex flex-col items-center justify-center py-3 px-1 gap-1',
                 isActive
-                  ? 'bg-[#ECEEF2] text-[#111827] font-semibold before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-[#1F2937]'
+                  ? 'bg-[#ECEEF2] text-[#111827] font-semibold'
                   : 'text-[#4B5563] hover:bg-[#ECEEF2]/60 hover:text-[#111827]'
               )}
             >
+              {isActive && (
+                <motion.span
+                  layoutId={isMobileDrawer ? 'sidebar-active-mobile' : 'sidebar-active-desktop'}
+                  transition={{ duration: MOTION_DURATION.base, ease: EASE_CORPORATE }}
+                  className="absolute left-0 top-1 bottom-1 w-[3px] bg-[#1F2937] rounded-r"
+                />
+              )}
               <div className="relative flex items-center justify-center">
                 <i className={clsx(item.icon, isMobileDrawer ? 'text-xs w-4 text-center' : 'text-[15px]')} />
                 {!isMobileDrawer && item.badge && (
@@ -163,7 +172,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
           )}
         >
           {activeTab === 'help' && (
-            <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-[#1F2937] rounded-r" />
+            <motion.span
+              layoutId={isMobileDrawer ? 'sidebar-active-mobile' : 'sidebar-active-desktop'}
+              transition={{ duration: MOTION_DURATION.base, ease: EASE_CORPORATE }}
+              className="absolute left-0 top-1 bottom-1 w-[3px] bg-[#1F2937] rounded-r"
+            />
           )}
           <i className="fa-regular fa-circle-question text-xs" />
           <span className={clsx(isMobileDrawer ? '' : 'text-[10px] leading-tight')}>
@@ -222,14 +235,29 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
       </aside>
 
       {/* Mobile Off-Canvas Drawer */}
-      {isMobileOpen && (
-        <div className="md:hidden fixed inset-0 z-50 flex">
-          <div className="fixed inset-0 bg-black/45" onClick={onCloseMobile} />
-          <div className="relative w-56 max-w-[80vw] h-full z-10">
-            {railContent(true)}
+      <AnimatePresence>
+        {isMobileOpen && (
+          <div className="md:hidden fixed inset-0 z-50 flex">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: MOTION_DURATION.fast, ease: EASE_CORPORATE }}
+              className="fixed inset-0 bg-black/45"
+              onClick={onCloseMobile}
+            />
+            <motion.div
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: MOTION_DURATION.drawer, ease: EASE_CORPORATE }}
+              className="relative w-56 max-w-[80vw] h-full z-10"
+            >
+              {railContent(true)}
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </>
   );
 };

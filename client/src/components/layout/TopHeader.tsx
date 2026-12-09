@@ -1,9 +1,11 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import { useAppStore } from '../../store/useAppStore.js';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher.js';
 import { Button } from '../ui/Button.js';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher.js';
 import { useTranslation } from '../../i18n/index.js';
+import { EASE_CORPORATE, MOTION_DURATION } from '../../utils/motion.js';
 import clsx from 'clsx';
 
 export interface TopHeaderProps {
@@ -80,9 +82,15 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           <i className="hidden sm:inline fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
           <WorkspaceSwitcher />
           <i className="fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
-          <h1 className="text-[13px] font-semibold text-[#111827] tracking-tight truncate">
+          <motion.h1
+            key={activeTab}
+            initial={{ opacity: 0, x: -3 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: MOTION_DURATION.fast, ease: EASE_CORPORATE }}
+            className="text-[13px] font-semibold text-[#111827] tracking-tight truncate"
+          >
             {getTabHeading()}
-          </h1>
+          </motion.h1>
         </div>
       </div>
 
