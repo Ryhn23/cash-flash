@@ -249,31 +249,31 @@ export const ReportsPage: React.FC = () => {
 
         {/* Row 2: Cash Flow by Account */}
         <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
-          <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-[#F7F8FA] flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-[#111827] uppercase tracking-wider">
+          <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
               {t('reports.accountCashflowTitle')}
             </h3>
-            <span className="text-[11px] text-[#6B7280] tabular-data">{data.period}</span>
+            <span className="text-xs text-[#6B7280] tabular-data">{data.period}</span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-[#DFE3E8] text-[11px] font-semibold uppercase tracking-[0.03em] text-[#4B5563] bg-[#F7F8FA]">
-                  <th className="py-2 px-3">{t('accounts.colName')}</th>
-                  <th className="py-2 px-3">{t('accounts.colType')}</th>
-                  <th className="py-2 px-3 text-right">{t('reports.colOpening')}</th>
-                  <th className="py-2 px-3 text-right">{t('reports.colInflow')}</th>
-                  <th className="py-2 px-3 text-right">{t('reports.colOutflow')}</th>
-                  <th className="py-2 px-3 text-right">{t('reports.colTransferNet')}</th>
-                  <th className="py-2 px-3 text-right">{t('reports.colClosing')}</th>
+                <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                  <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colName')}</th>
+                  <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colType')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colOpening')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colInflow')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colOutflow')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colTransferNet')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colClosing')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#ECEFF2] text-xs">
+              <tbody>
                 {data.accountCashflow.map((acc) => {
                   const netTransfer = acc.transferIn - acc.transferOut;
                   return (
-                    <tr key={acc.id} className="hover:bg-[#F7F8FA]">
-                      <td className="py-2 px-3 font-medium text-[#111827]">
+                    <tr key={acc.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                      <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
                         {acc.name}
                         {acc.accountNumber && (
                           <span className="ml-1.5 text-[11px] text-[#6B7280] tabular-data">
@@ -281,20 +281,20 @@ export const ReportsPage: React.FC = () => {
                           </span>
                         )}
                       </td>
-                      <td className="py-2 px-3 text-[#4B5563]">{accountTypeLabel(acc.accountType)}</td>
-                      <td className="py-2 px-3 text-right tabular-data text-[#374151]">
+                      <td className="px-3 text-[#4B5563] whitespace-nowrap">{accountTypeLabel(acc.accountType)}</td>
+                      <td className="px-3 text-right tabular-data text-[#374151]">
                         {formatRupiah(acc.openingBalance)}
                       </td>
-                      <td className="py-2 px-3 text-right tabular-data text-[#15803D]">
+                      <td className="px-3 text-right tabular-data text-[#15803D]">
                         {formatRupiah(acc.inflow)}
                       </td>
-                      <td className="py-2 px-3 text-right tabular-data text-[#C92A2A]">
+                      <td className="px-3 text-right tabular-data text-[#C92A2A]">
                         {formatRupiah(acc.outflow)}
                       </td>
-                      <td className="py-2 px-3 text-right tabular-data text-[#4B5563]">
+                      <td className="px-3 text-right tabular-data text-[#4B5563]">
                         {netTransfer >= 0 ? `+${formatRupiah(netTransfer)}` : formatRupiah(netTransfer)}
                       </td>
-                      <td className="py-2 px-3 text-right tabular-data font-semibold text-[#111827]">
+                      <td className="px-3 text-right tabular-data font-semibold text-[#111827]">
                         {formatRupiah(acc.closingBalance)}
                       </td>
                     </tr>
@@ -308,46 +308,46 @@ export const ReportsPage: React.FC = () => {
         {/* Row 3: Budget vs Actual + 6-Month Trend */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           <div className="lg:col-span-7 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
-            <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-[#F7F8FA] flex items-center justify-between">
-              <h3 className="text-xs font-semibold text-[#111827] uppercase tracking-wider">
+            <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
                 {t('reports.budgetVsActualTitle')}
               </h3>
-              <span className="text-[11px] text-[#6B7280] tabular-data">{data.period}</span>
+              <span className="text-xs text-[#6B7280] tabular-data">{data.period}</span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="border-b border-[#DFE3E8] text-[11px] font-semibold uppercase tracking-[0.03em] text-[#4B5563] bg-[#F7F8FA]">
-                    <th className="py-2 px-3">{t('ledger.colCategory')}</th>
-                    <th className="py-2 px-3 text-right">{t('reports.colBudget')}</th>
-                    <th className="py-2 px-3 text-right">{t('reports.colActual')}</th>
-                    <th className="py-2 px-3 text-right">{t('reports.colPrev')}</th>
-                    <th className="py-2 px-3 text-right">{t('reports.colVariance')}</th>
-                    <th className="py-2 px-3 text-right">{t('reports.colUtil')}</th>
+                  <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                    <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colCategory')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colBudget')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colActual')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colPrev')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colVariance')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colUtil')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#ECEFF2] text-xs">
+                <tbody>
                   {data.budgetVsActual.map((row) => (
-                    <tr key={row.id || 'uncat'} className="hover:bg-[#F7F8FA]">
-                      <td className="py-2 px-3 font-medium text-[#111827]">{row.name}</td>
-                      <td className="py-2 px-3 text-right tabular-data text-[#4B5563]">
+                    <tr key={row.id || 'uncat'} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                      <td className="px-3 font-medium text-[#111827]">{row.name}</td>
+                      <td className="px-3 text-right tabular-data text-[#4B5563]">
                         {formatRupiah(row.budgetAllocation)}
                       </td>
-                      <td className="py-2 px-3 text-right tabular-data font-medium text-[#111827]">
+                      <td className="px-3 text-right tabular-data font-medium text-[#111827]">
                         {formatRupiah(row.actual)}
                       </td>
-                      <td className="py-2 px-3 text-right tabular-data text-[#6B7280]">
+                      <td className="px-3 text-right tabular-data text-[#6B7280]">
                         {formatRupiah(row.prevActual)}
                       </td>
                       <td
                         className={clsx(
-                          'py-2 px-3 text-right tabular-data font-medium',
+                          'px-3 text-right tabular-data font-medium',
                           row.variance >= 0 ? 'text-[#15803D]' : 'text-[#C92A2A]'
                         )}
                       >
                         {formatRupiah(row.variance)}
                       </td>
-                      <td className="py-2 px-3 text-right tabular-data text-[#374151]">
+                      <td className="px-3 text-right tabular-data text-[#374151]">
                         {row.budgetAllocation > 0 ? `${row.utilizationPct}%` : '-'}
                       </td>
                     </tr>
@@ -385,21 +385,21 @@ export const ReportsPage: React.FC = () => {
                 </ResponsiveContainer>
               </div>
               {/* Compact Numeric Trend Table (always visible on print) */}
-              <div className="mt-2 overflow-x-auto">
-                <table className="w-full text-left border-collapse text-[11px]">
+              <div className="mt-2 overflow-x-auto border-t border-[#DFE3E8]">
+                <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-[#DFE3E8] text-[#4B5563]">
-                      <th className="py-1 px-2">{t('periods.colPeriod')}</th>
-                      <th className="py-1 px-2 text-right">{t('reports.colInflow')}</th>
-                      <th className="py-1 px-2 text-right">{t('reports.colOutflow')}</th>
+                    <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                      <th className="px-3 label-sm whitespace-nowrap">{t('periods.colPeriod')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colInflow')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colOutflow')}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#ECEFF2] tabular-data">
+                  <tbody className="tabular-data">
                     {data.monthlyTrend.map((m) => (
-                      <tr key={m.period}>
-                        <td className="py-1 px-2 font-medium text-[#111827]">{m.period}</td>
-                        <td className="py-1 px-2 text-right text-[#15803D]">{formatRupiah(m.income)}</td>
-                        <td className="py-1 px-2 text-right text-[#111827]">{formatRupiah(m.expense)}</td>
+                      <tr key={m.period} className="h-8 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                        <td className="px-3 font-medium text-[#111827]">{m.period}</td>
+                        <td className="px-3 text-right text-[#15803D]">{formatRupiah(m.income)}</td>
+                        <td className="px-3 text-right text-[#111827]">{formatRupiah(m.expense)}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -484,25 +484,20 @@ export const AdminManagementView: React.FC = () => {
             <div className="overflow-x-auto bg-white">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colUserName')}</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">Email</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colSysRole')}</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('ledger.colStatus')}</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colGroups')}</th>
-                    <th className="px-3 text-right label-sm">{t('ledger.colAction')}</th>
+                  <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                    <th className="px-3 label-sm whitespace-nowrap">{t('admin.colUserName')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">Email</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('admin.colSysRole')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colStatus')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('admin.colGroups')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredUsers.map((u) => (
-                    <tr key={u.id} className="h-[36px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA] transition-colors">
+                    <tr key={u.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
                       <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <span className="w-5 h-5 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center text-[10px] font-semibold shrink-0">
-                            {u.name.charAt(0).toUpperCase()}
-                          </span>
-                          <span>{u.name}</span>
-                        </div>
+                        {u.name}
                       </td>
                       <td className="px-3 tabular-data text-[#4B5563] whitespace-nowrap">{u.email}</td>
                       <td className="px-3 text-xs text-[#374151] whitespace-nowrap">
@@ -597,19 +592,19 @@ export const AdminManagementView: React.FC = () => {
             <div className="overflow-x-auto bg-white">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colGroupName')}</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colCode')}</th>
-                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('settings.tileBudget')}</th>
-                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('admin.colMembers')}</th>
-                    <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colTx')}</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('ledger.colStatus')}</th>
-                    <th className="px-3 text-right label-sm">{t('ledger.colAction')}</th>
+                  <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                    <th className="px-3 label-sm whitespace-nowrap">{t('admin.colGroupName')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('admin.colCode')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('settings.tileBudget')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('admin.colMembers')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colTx')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colStatus')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredGroups.map((g) => (
-                    <tr key={g.id} className="h-[36px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA] transition-colors">
+                    <tr key={g.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
                       <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
                         {g.name}
                       </td>
@@ -684,19 +679,19 @@ export const AdminManagementView: React.FC = () => {
             <div className="overflow-x-auto bg-white">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colTime')}</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colActor')}</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colActivity')}</th>
-                    <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('admin.colDetail')}</th>
-                    <th className="px-3 label-sm">IP Address</th>
+                  <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                    <th className="px-3 label-sm whitespace-nowrap">{t('admin.colTime')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('admin.colActor')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('admin.colActivity')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('admin.colDetail')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">IP Address</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredAuditLogs.map((log) => {
                     const entry = formatAuditEntry(log, lang);
                     return (
-                      <tr key={log.id} className="h-[34px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA] transition-colors">
+                      <tr key={log.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
                         <td className="px-3 tabular-data text-[#6B7280] whitespace-nowrap">
                           {formatDateIndo(log.createdAt, lang)}{' '}
                           {new Date(log.createdAt).toLocaleTimeString(lang === 'en' ? 'en-US' : 'id-ID')}

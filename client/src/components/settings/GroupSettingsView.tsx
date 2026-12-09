@@ -587,22 +587,28 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
             )}
 
             <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+                  {t('accounts.title')}
+                </h2>
+                <span className="text-xs text-[#6B7280] tabular-data">{accounts.length}</span>
+              </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-[#DFE3E8] text-[11px] font-semibold uppercase tracking-[0.03em] text-[#4B5563] bg-[#F7F8FA]">
-                      <th className="py-2 px-3">{t('accounts.colName')}</th>
-                      <th className="py-2 px-3">{t('accounts.colType')}</th>
-                      <th className="py-2 px-3">{t('accounts.colNumber')}</th>
-                      <th className="py-2 px-3 text-right">{t('accounts.colInitial')}</th>
-                      <th className="py-2 px-3 text-right">{t('accounts.colCurrent')}</th>
-                      <th className="py-2 px-3">{t('accounts.colDefault')}</th>
-                      {canManage && <th className="py-2 px-3 text-right">{t('ledger.colAction')}</th>}
+                    <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                      <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colName')}</th>
+                      <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colType')}</th>
+                      <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colNumber')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('accounts.colInitial')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('accounts.colCurrent')}</th>
+                      <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colDefault')}</th>
+                      {canManage && <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#ECEFF2] text-xs">
+                  <tbody>
                     {accounts.map((acc) => (
-                      <tr key={acc.id} className="hover:bg-[#F7F8FA]">
+                      <tr key={acc.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
                         <td className="py-2 px-3 font-medium text-[#111827]">{acc.name}</td>
                         <td className="py-2 px-3 text-[#4B5563]">{acc.accountType}</td>
                         <td className="py-2 px-3 text-[#6B7280] tabular-data">{acc.accountNumber || '-'}</td>
@@ -688,22 +694,28 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
             )}
 
             <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+                  {t('periods.tabTitle')}
+                </h2>
+                <span className="text-xs text-[#6B7280] tabular-data">{periodSummaries.length}</span>
+              </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-[#DFE3E8] text-[11px] font-semibold uppercase tracking-[0.03em] text-[#4B5563] bg-[#F7F8FA]">
-                      <th className="py-2 px-3">{t('periods.colPeriod')}</th>
-                      <th className="py-2 px-3 text-right">{t('periods.colTx')}</th>
-                      <th className="py-2 px-3 text-right">{t('reports.colOutflow')}</th>
-                      <th className="py-2 px-3 text-right">{t('reports.colInflow')}</th>
-                      <th className="py-2 px-3">{t('periods.colStatus')}</th>
-                      <th className="py-2 px-3">{t('periods.colClosedBy')}</th>
-                      {canManage && <th className="py-2 px-3 text-right">{t('ledger.colAction')}</th>}
+                    <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                      <th className="px-3 label-sm whitespace-nowrap">{t('periods.colPeriod')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('periods.colTx')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colOutflow')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colInflow')}</th>
+                      <th className="px-3 label-sm whitespace-nowrap">{t('periods.colStatus')}</th>
+                      <th className="px-3 label-sm whitespace-nowrap">{t('periods.colClosedBy')}</th>
+                      {canManage && <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#ECEFF2] text-xs">
+                  <tbody>
                     {periodSummaries.map((p) => (
-                      <tr key={p.period} className="hover:bg-[#F7F8FA]">
+                      <tr key={p.period} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
                         <td className="py-2 px-3 font-semibold tabular-data text-[#111827]">{p.period}</td>
                         <td className="py-2 px-3 text-right tabular-data text-[#4B5563]">
                           {p.txCount}
@@ -806,11 +818,11 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
-                    <th className="px-4 w-12 text-center label-sm border-r border-[#E5E7EB]/80">#</th>
-                    <th className="px-4 label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colCategory')}</th>
-                    <th className="px-4 text-right label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colBudget')}</th>
-                    <th className="px-4 text-right label-sm">%</th>
+                  <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                    <th className="px-3 w-12 text-center label-sm whitespace-nowrap">#</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('breakdown.colCategory')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colBudget')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">%</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -818,13 +830,13 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                     const share =
                       budgetLimit > 0 ? ((c.budgetAllocation / budgetLimit) * 100).toFixed(1) : '0.0';
                     return (
-                      <tr key={c.id} className="h-[34px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA]">
-                        <td className="px-4 text-center tabular-data text-[#6B7280]">{idx + 1}</td>
-                        <td className="px-4 font-medium text-[#111827]">{c.name}</td>
-                        <td className="px-4 text-right tabular-data text-[#111827] font-medium">
+                      <tr key={c.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                        <td className="px-3 text-center tabular-data text-[#6B7280]">{idx + 1}</td>
+                        <td className="px-3 font-medium text-[#111827]">{c.name}</td>
+                        <td className="px-3 text-right tabular-data text-[#111827] font-medium">
                           {formatRupiah(c.budgetAllocation)}
                         </td>
-                        <td className="px-4 text-right tabular-data text-[#6B7280]">{share}%</td>
+                        <td className="px-3 text-right tabular-data text-[#6B7280]">{share}%</td>
                       </tr>
                     );
                   })}
@@ -890,26 +902,21 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]">
-                    <th className="px-4 label-sm border-r border-[#E5E7EB]/80">Nama</th>
-                    <th className="px-4 label-sm border-r border-[#E5E7EB]/80">Email</th>
-                    <th className="px-4 label-sm border-r border-[#E5E7EB]/80">{t('admin.colSysRole')}</th>
-                    {canManage && <th className="px-4 text-right label-sm">{t('ledger.colAction')}</th>}
+                  <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                    <th className="px-3 label-sm whitespace-nowrap">Nama</th>
+                    <th className="px-3 label-sm whitespace-nowrap">Email</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('admin.colSysRole')}</th>
+                    {canManage && <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {members.map((m) => (
-                    <tr key={m.id} className="h-[38px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA]">
-                      <td className="px-4 font-medium text-[#111827]">
-                        <div className="flex items-center gap-2">
-                          <span className="w-5 h-5 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center text-[10px] font-semibold">
-                            {m.name.charAt(0).toUpperCase()}
-                          </span>
-                          <span>{m.name}</span>
-                        </div>
+                    <tr key={m.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                      <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
+                        {m.name}
                       </td>
-                      <td className="px-4 tabular-data text-[#4B5563]">{m.email}</td>
-                      <td className="px-4">
+                      <td className="px-3 tabular-data text-[#4B5563] whitespace-nowrap">{m.email}</td>
+                      <td className="px-3">
                         {canManage ? (
                           <select
                             value={m.groupRole}

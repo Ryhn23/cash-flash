@@ -830,12 +830,12 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr
                     key={headerGroup.id}
-                    className="h-8 bg-[#F3F4F6] border-b border-[#DFE3E8]"
+                    className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]"
                   >
                     {headerGroup.headers.map((header) => (
                       <th
                         key={header.id}
-                        className="px-2.5 text-[11px] font-semibold text-[#4B5563] border-r border-[#E5E7EB]/80 last:border-r-0 cursor-pointer select-none whitespace-nowrap hover:bg-[#ECEEF2]/70 transition-colors"
+                        className="px-3 label-sm cursor-pointer select-none whitespace-nowrap hover:bg-[#ECEEF2]/60 transition-colors"
                         onClick={header.column.getToggleSortingHandler()}
                       >
                         <div className="flex items-center gap-1">
@@ -862,13 +862,13 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                         <tr
                           key={row.id}
                           className={clsx(
-                            'h-[34px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA] transition-colors',
-                            isDuplicate && 'bg-[#FFFBEB]/40 border-l-2 border-l-[#B45309]',
-                            isIncomplete && 'bg-[#FEF2F2]/40 border-l-2 border-l-[#C92A2A]'
+                            'h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors',
+                            isDuplicate && 'bg-[#FFFBEB]/40',
+                            isIncomplete && 'bg-[#FEF2F2]/40'
                           )}
                         >
                           {row.getVisibleCells().map((cell) => (
-                            <td key={cell.id} className="px-2.5 py-1 whitespace-nowrap">
+                            <td key={cell.id} className="px-3 py-1 whitespace-nowrap">
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
                             </td>
                           ))}

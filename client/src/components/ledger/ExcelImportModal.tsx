@@ -214,40 +214,40 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
             </div>
 
             {/* Dry-Run Row Table Preview */}
-            <div className="border border-[#DFE3E8] rounded-[3px] overflow-hidden max-h-60 overflow-y-auto bg-white">
+            <div className="border border-[#DFE3E8] rounded-[4px] overflow-hidden max-h-60 overflow-y-auto bg-white">
               <table className="w-full text-left text-xs border-collapse">
-                <thead className="sticky top-0 bg-[#F3F4F6] border-b border-[#DFE3E8]">
+                <thead className="sticky top-0 bg-[#F7F8FA] border-b border-[#DFE3E8]">
                   <tr className="h-8">
-                    <th className="py-1.5 px-3 w-10 text-center label-sm">#</th>
-                    <th className="py-1.5 px-3 label-sm">{t('ledger.colDate')}</th>
-                    <th className="py-1.5 px-3 label-sm">{t('ledger.colDesc')}</th>
-                    <th className="py-1.5 px-3 label-sm">{t('ledger.colCategory')}</th>
-                    <th className="py-1.5 px-3 text-right label-sm">{t('ledger.colTotal')} (Rp)</th>
-                    <th className="py-1.5 px-3 text-center label-sm">{t('ledger.colStatus')}</th>
+                    <th className="px-3 w-10 text-center label-sm whitespace-nowrap">#</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colDate')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colDesc')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colCategory')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colTotal')} (Rp)</th>
+                    <th className="px-3 text-center label-sm whitespace-nowrap">{t('ledger.colStatus')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#ECEFF2]">
+                <tbody>
                   {report.rows.map((row: any) => (
                     <tr
                       key={row.rowNum}
                       className={clsx(
-                        'h-8 hover:bg-[#F7F8FA] transition-colors',
+                        'h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors',
                         row.status === 'POTENTIAL_DUPLICATE' && 'bg-[#FFFBEB]/40',
                         row.status === 'INCOMPLETE' && 'bg-[#FEF2F2]/40'
                       )}
                     >
-                      <td className="py-1.5 px-3 text-center tabular-data text-[#6B7280]">
+                      <td className="px-3 text-center tabular-data text-[#6B7280]">
                         {row.rowNum}
                       </td>
-                      <td className="py-1.5 px-3 tabular-data text-[#374151]">{row.txDate || '-'}</td>
-                      <td className="py-1.5 px-3 font-medium text-[#111827] truncate max-w-xs">{row.description}</td>
-                      <td className="py-1.5 px-3 text-[#4B5563]">
+                      <td className="px-3 tabular-data text-[#374151]">{row.txDate || '-'}</td>
+                      <td className="px-3 font-medium text-[#111827] truncate max-w-xs">{row.description}</td>
+                      <td className="px-3 text-[#4B5563]">
                         {row.categoryName || <span className="italic text-[#9CA3AF]">Belum ada</span>}
                       </td>
-                      <td className="py-1.5 px-3 text-right tabular-data font-semibold text-[#111827]">
+                      <td className="px-3 text-right tabular-data font-semibold text-[#111827]">
                         {formatRupiah(row.totalPrice)}
                       </td>
-                      <td className="py-1.5 px-3 text-center">
+                      <td className="px-3 text-center">
                         <Badge status={row.status} />
                       </td>
                     </tr>

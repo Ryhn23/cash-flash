@@ -31,14 +31,13 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs border-collapse">
           <thead>
-            <tr className="bg-[#F3F4F6] border-b border-[#DFE3E8] h-8">
-              <th className="px-3 w-10 text-center label-sm border-r border-[#E5E7EB]/80">#</th>
-              <th className="px-3 label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colCategory')}</th>
-              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colTx')}</th>
-              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colBudget')}</th>
-              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">{t('breakdown.colExpense')}</th>
-              <th className="px-3 text-right label-sm border-r border-[#E5E7EB]/80">%</th>
-              <th className="px-3 w-32 label-sm">{t('breakdown.colShare')}</th>
+            <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+              <th className="px-3 w-10 text-center label-sm whitespace-nowrap">#</th>
+              <th className="px-3 label-sm whitespace-nowrap">{t('breakdown.colCategory')}</th>
+              <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colTx')}</th>
+              <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colBudget')}</th>
+              <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colExpense')}</th>
+              <th className="px-3 text-right label-sm whitespace-nowrap">%</th>
             </tr>
           </thead>
           <tbody>
@@ -47,28 +46,17 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
               return (
                 <tr
                   key={cat.id || 'uncategorized'}
-                  className={clsx(
-                    'h-[34px] border-b border-[#ECEFF2] hover:bg-[#F7F8FA] transition-colors',
-                    isUncategorized && cat.count > 0 && 'bg-[#FFFBEB]/40'
-                  )}
+                  className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors"
                 >
                   <td className="px-3 text-center text-[#6B7280] tabular-data text-xs">
                     {idx + 1}
                   </td>
                   <td className="px-3 font-medium text-[#111827]">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={clsx(
-                          'w-1.5 h-1.5 rounded-full shrink-0',
-                          isUncategorized ? 'bg-[#D97706]' : 'bg-[#2C5282]'
-                        )}
-                      />
-                      <span className={clsx(isUncategorized && 'italic text-[#B45309] font-semibold')}>
-                        {isUncategorized ? t('ledger.uncategorizedLabel') : cat.name}
-                      </span>
-                    </div>
+                    <span className={clsx(isUncategorized && (cat.count > 0 ? 'text-[#B45309]' : 'text-[#6B7280]'))}>
+                      {isUncategorized ? t('ledger.uncategorizedLabel') : cat.name}
+                    </span>
                   </td>
-                  <td className="px-3 text-right tabular-data text-[#374151]">
+                  <td className="px-3 text-right tabular-data text-[#4B5563]">
                     {cat.count}
                   </td>
                   <td className="px-3 text-right tabular-data text-[#6B7280]">
@@ -77,26 +65,15 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
                   <td className="px-3 text-right tabular-data font-semibold text-[#111827]">
                     {formatRupiah(cat.total)}
                   </td>
-                  <td className="px-3 text-right tabular-data font-medium text-[#374151]">
+                  <td className="px-3 text-right tabular-data text-[#4B5563]">
                     {cat.percentage}%
-                  </td>
-                  <td className="px-3">
-                    <div className="w-full bg-[#ECEEF2] h-1 rounded-full overflow-hidden">
-                      <div
-                        className={clsx(
-                          'h-full rounded-full transition-all duration-300',
-                          isUncategorized ? 'bg-[#D97706]' : 'bg-[#2C5282]'
-                        )}
-                        style={{ width: `${Math.min(cat.percentage, 100)}%` }}
-                      />
-                    </div>
                   </td>
                 </tr>
               );
             })}
           </tbody>
           <tfoot>
-            <tr className="bg-[#F7F8FA] border-t-2 border-[#1F2937] font-semibold text-[#111827] h-9">
+            <tr className="h-9 bg-[#F7F8FA] border-t border-[#DFE3E8] font-semibold text-[#111827]">
               <td colSpan={2} className="px-3 uppercase tracking-wider text-[11px]">
                 {t('breakdown.total')}
               </td>
@@ -107,9 +84,8 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
               <td className="px-3 text-right tabular-data text-xs text-[#111827]">
                 {formatRupiah(totalExpense)}
               </td>
-              <td className="px-3 text-right tabular-data text-xs">100.0%</td>
-              <td className="px-3">
-                <div className="w-full bg-[#1F2937] h-1 rounded-full" />
+              <td className="px-3 text-right tabular-data text-xs">
+                {totalExpense > 0 ? '100%' : '0%'}
               </td>
             </tr>
           </tfoot>
