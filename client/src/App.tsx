@@ -160,7 +160,7 @@ export const App: React.FC = () => {
           remainingPercentage={remainingPercentage}
         />
 
-        <main className="flex-1 w-full">
+        <main className="flex-1 w-full pb-14 md:pb-0">
           <Suspense fallback={<ViewSuspenseFallback />}>
             <PageTransition key={`${activeTab}-${activeGroup?.id ?? 'none'}`}>
               {activeTab === 'dashboard' && <DashboardPage />}
@@ -191,15 +191,6 @@ export const App: React.FC = () => {
             </PageTransition>
           </Suspense>
         </main>
-
-        <footer className="no-print border-t border-[#DFE3E8] bg-white px-4 py-2 pb-16 md:pb-2 text-[11px] text-[#6B7280] flex items-center justify-between">
-          <span className="font-medium text-[#4B5563]">{brandName}</span>
-          <span className="inline-flex items-center gap-1">
-            <span>{t('footer.madePrefix')}</span>
-            <i className="fa-solid fa-heart text-[10px] text-[#C92A2A]" aria-label="love" />
-            <span>{t('footer.madeSuffix')}</span>
-          </span>
-        </footer>
       </div>
 
       {/* Mobile Bottom Navigation Bar */}

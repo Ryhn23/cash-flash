@@ -10,7 +10,7 @@ import { SectionFade, ExpandablePanel } from '../utils/motion.js';
 type HelpSectionTab = 'all' | 'workflow' | 'features' | 'useCases' | 'faq';
 
 export const HelpPage: React.FC = () => {
-  const { setActiveTab, user } = useAppStore();
+  const { setActiveTab, user, brandName } = useAppStore();
   const { t, lang } = useTranslation();
   const [section, setSection] = useState<HelpSectionTab>('all');
   const [query, setQuery] = useState('');
@@ -433,6 +433,15 @@ export const HelpPage: React.FC = () => {
         </div>
       )}
       </SectionFade>
+
+      <footer className="no-print border-t border-[#DFE3E8] pt-3 mt-4 text-[11px] text-[#6B7280] flex items-center justify-between">
+        <span className="font-medium text-[#4B5563]">{brandName}</span>
+        <span className="inline-flex items-center gap-1">
+          <span>{t('footer.madePrefix')}</span>
+          <i className="fa-solid fa-heart text-[10px] text-[#C92A2A]" aria-label="love" />
+          <span>{t('footer.madeSuffix')}</span>
+        </span>
+      </footer>
     </div>
   );
 };

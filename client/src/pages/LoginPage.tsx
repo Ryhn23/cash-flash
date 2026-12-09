@@ -111,12 +111,6 @@ export const LoginPage: React.FC = () => {
             </Button>
           </form>
         </div>
-
-        <p className="mt-4 text-center text-[11px] text-[#6B7280] inline-flex items-center justify-center gap-1 w-full">
-          <span>{t('footer.madePrefix')}</span>
-          <i className="fa-solid fa-heart text-[10px] text-[#C92A2A]" aria-label="love" />
-          <span>{t('footer.madeSuffix')}</span>
-        </p>
       </motion.div>
     </div>
   );
