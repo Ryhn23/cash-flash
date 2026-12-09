@@ -181,6 +181,14 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS group_documents_group_idx ON group_documents(group_id);
     CREATE INDEX IF NOT EXISTS group_documents_tx_idx ON group_documents(transaction_id);
     CREATE INDEX IF NOT EXISTS group_documents_group_created_idx ON group_documents(group_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    INSERT OR IGNORE INTO app_settings (key, value) VALUES ('brand_name', 'Next-Cash');
   `);
 
   // Idempotent migrations for existing SQLite databases

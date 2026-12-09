@@ -455,6 +455,14 @@ export const idTranslations = {
   'help.scenarioLabel': 'Skenario',
   'help.resultLabel': 'Hasil Akhir',
   'help.noResults': 'Tidak ada panduan yang cocok dengan pencarian Anda.',
+  'settings.brandTitle': 'Identitas & Brand Aplikasi',
+  'settings.brandNameLabel': 'Nama Brand',
+  'settings.brandPlaceholder': 'Contoh: Kas Internal PT Maju',
+  'settings.brandHint': 'Ditampilkan pada header, halaman masuk, judul tab browser, dan kop laporan cetak.',
+  'settings.brandSaved': 'Nama brand berhasil diperbarui.',
+  'settings.brandReset': 'Reset Default',
+  'footer.madePrefix': 'Dibuat dengan',
+  'footer.madeSuffix': 'oleh Ray',
 } as const;
 
 export type TranslationKey = keyof typeof idTranslations;

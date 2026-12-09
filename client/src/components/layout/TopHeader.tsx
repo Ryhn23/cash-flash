@@ -23,6 +23,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     toggleActivityDrawer,
     isSidebarVisible,
     toggleSidebar,
+    brandName,
   } = useAppStore();
 
   const { t } = useTranslation();
@@ -77,7 +78,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
         {/* Breadcrumb */}
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="hidden sm:inline text-xs font-semibold text-[#6B7280] tracking-tight">
-            Next-Cash
+            {brandName}
           </span>
           <i className="hidden sm:inline fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
           <WorkspaceSwitcher />

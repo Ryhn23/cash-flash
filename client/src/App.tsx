@@ -55,6 +55,8 @@ export const App: React.FC = () => {
     activeGroup,
     isSidebarVisible,
     language,
+    brandName,
+    setBrandName,
   } = useAppStore();
   const { t } = useTranslation();
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
@@ -63,6 +65,29 @@ export const App: React.FC = () => {
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+
+  useEffect(() => {
+    const suffix = language === 'en' ? 'Financial Management System' : 'Sistem Manajemen Keuangan';
+    document.title = `${brandName} | ${suffix}`;
+  }, [brandName, language]);
+
+  // Load dynamic brand setting on boot
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get<{ success: boolean; brandName: string }>('/api/settings/brand')
+      .then((res) => {
+        if (!cancelled && res?.brandName) {
+          setBrandName(res.brandName);
+        }
+      })
+      .catch(() => {
+        // Fallback to stored/default brand
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [setBrandName]);
 
   // Check existing session on boot
   useEffect(() => {
@@ -165,6 +190,15 @@ export const App: React.FC = () => {
             </PageTransition>
           </Suspense>
         </main>
+
+        <footer className="no-print border-t border-[#DFE3E8] bg-white px-4 py-2 text-[11px] text-[#6B7280] flex items-center justify-between">
+          <span className="font-medium text-[#4B5563]">{brandName}</span>
+          <span className="inline-flex items-center gap-1">
+            <span>{t('footer.madePrefix')}</span>
+            <i className="fa-solid fa-heart text-[10px] text-[#C92A2A]" aria-label="love" />
+            <span>{t('footer.madeSuffix')}</span>
+          </span>
+        </footer>
       </div>
 
       {/* Slide-over Activity Feed and Audit Trail Drawer */}

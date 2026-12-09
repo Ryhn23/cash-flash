@@ -20,6 +20,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
     toggleActivityDrawer,
     logout,
     isSidebarVisible,
+    brandName,
   } = useAppStore();
 
   const { t } = useTranslation();
@@ -85,7 +86,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
             <i className="fa-solid fa-receipt text-xs" />
           </div>
           {isMobileDrawer && (
-            <span className="font-bold text-xs tracking-tight text-[#111827]">Next-Cash</span>
+            <span className="font-bold text-xs tracking-tight text-[#111827]">{brandName}</span>
           )}
         </div>
         {isMobileDrawer && (

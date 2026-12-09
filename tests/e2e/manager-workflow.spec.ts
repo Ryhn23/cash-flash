@@ -63,7 +63,7 @@ test.describe('E2E Stage 3: GROUP_MANAGER User Workflow (Anomaly Resolution & Gr
     await budgetInput.fill('85000000');
 
     // Submit settings form
-    await page.getByRole('button', { name: 'Simpan Perubahan' }).click();
+    await page.getByRole('button', { name: 'Simpan Perubahan' }).first().click();
 
     // Verify alert message
     await expect(page.getByText('Pengaturan grup berhasil disimpan!')).toBeVisible();

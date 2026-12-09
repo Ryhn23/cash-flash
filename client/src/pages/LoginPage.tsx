@@ -9,7 +9,7 @@ import { LanguageSwitcher } from '../components/ui/LanguageSwitcher.js';
 import { useTranslation } from '../i18n/index.js';
 
 export const LoginPage: React.FC = () => {
-  const { setUser, setCsrfToken } = useAppStore();
+  const { setUser, setCsrfToken, brandName } = useAppStore();
   const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -52,7 +52,7 @@ export const LoginPage: React.FC = () => {
               </div>
               <div>
                 <h1 className="text-base font-bold text-[#111827] tracking-tight leading-tight">
-                  Next-Cash
+                  {brandName}
                 </h1>
                 <p className="text-[11px] text-[#6B7280]">
                   {t('auth.subtitle')}
@@ -111,6 +111,12 @@ export const LoginPage: React.FC = () => {
             </Button>
           </form>
         </div>
+
+        <p className="mt-4 text-center text-[11px] text-[#6B7280] inline-flex items-center justify-center gap-1 w-full">
+          <span>{t('footer.madePrefix')}</span>
+          <i className="fa-solid fa-heart text-[10px] text-[#C92A2A]" aria-label="love" />
+          <span>{t('footer.madeSuffix')}</span>
+        </p>
       </motion.div>
     </div>
   );

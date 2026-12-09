@@ -25,7 +25,7 @@ function shiftMonth(ym: string, delta: number): string {
 }
 
 export const ReportsPage: React.FC = () => {
-  const { user, activeGroup, setActiveTab } = useAppStore();
+  const { user, activeGroup, setActiveTab, brandName } = useAppStore();
   const { t, lang } = useTranslation();
   const [selectedMonth, setSelectedMonth] = useState<string>('');
   const [isPrinting, setIsPrinting] = useState(false);
@@ -214,7 +214,7 @@ export const ReportsPage: React.FC = () => {
           <div className="flex items-baseline justify-between">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
-                Next-Cash &bull; {t('nav.reportsTitle')}
+                {brandName} &bull; {t('nav.reportsTitle')}
               </div>
               <h2 className="text-lg font-bold text-[#111827]">{data.groupName}</h2>
             </div>

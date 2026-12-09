@@ -7,6 +7,7 @@ import { Modal } from '../ui/Modal.js';
 import { formatRupiah, parseRupiahInput } from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
 import { SectionFade } from '../../utils/motion.js';
+import { useAppStore } from '../../store/useAppStore.js';
 import type {
   FinancialGroup,
   GroupMember,
@@ -27,7 +28,19 @@ type SettingsTab = 'general' | 'accounts' | 'periods' | 'categories' | 'units' |
 export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, canManage }) => {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
+  const { brandName, setBrandName, user } = useAppStore();
   const [activeSubTab, setActiveSubTab] = useState<SettingsTab>('general');
+  const canEditBrand = canManage || user?.systemRole === 'SUPER_ADMIN';
+
+  // Brand Settings State
+  const [brandInput, setBrandInput] = useState(brandName);
+  const [isSavingBrand, setIsSavingBrand] = useState(false);
+  const [brandMsg, setBrandMsg] = useState<string | null>(null);
+  const [brandError, setBrandError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBrandInput(brandName);
+  }, [brandName]);
 
   // Group Details Form State
   const [name, setName] = useState(group.name);
@@ -167,6 +180,46 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
       alert(err.message || 'Gagal menambahkan kategori');
     } finally {
       setIsAddingCat(false);
+    }
+  };
+
+  // Save Brand Settings
+  const handleSaveBrand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingBrand(true);
+    setBrandMsg(null);
+    setBrandError(null);
+    try {
+      const res = await api.patch<{ success: boolean; brandName: string }>('/api/settings/brand', {
+        brandName: brandInput,
+      });
+      setBrandName(res.brandName);
+      setBrandInput(res.brandName);
+      setBrandMsg(t('settings.brandSaved'));
+      setTimeout(() => setBrandMsg(null), 3000);
+    } catch (err: any) {
+      setBrandError(err.message || 'Gagal memperbarui nama brand');
+    } finally {
+      setIsSavingBrand(false);
+    }
+  };
+
+  const handleResetBrand = async () => {
+    setIsSavingBrand(true);
+    setBrandMsg(null);
+    setBrandError(null);
+    try {
+      const res = await api.patch<{ success: boolean; brandName: string }>('/api/settings/brand', {
+        brandName: 'Next-Cash',
+      });
+      setBrandName(res.brandName);
+      setBrandInput(res.brandName);
+      setBrandMsg(t('settings.brandSaved'));
+      setTimeout(() => setBrandMsg(null), 3000);
+    } catch (err: any) {
+      setBrandError(err.message || 'Gagal mereset nama brand');
+    } finally {
+      setIsSavingBrand(false);
     }
   };
 
@@ -489,41 +542,92 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
               </div>
             </div>
 
-            <div className="lg:col-span-5 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white">
-                <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-                  {t('settings.profileSummary')}
-                </h3>
+            <div className="lg:col-span-5 space-y-3">
+              <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white">
+                  <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+                    {t('settings.profileSummary')}
+                  </h3>
+                </div>
+                <div className="divide-y divide-[#ECEFF2] text-xs">
+                  <div className="px-4 py-2.5 flex items-center justify-between">
+                    <span className="text-[#6B7280]">{t('settings.groupSlug')}</span>
+                    <span className="font-medium text-[#111827] tabular-data">{group.slug}</span>
+                  </div>
+                  <div className="px-4 py-2.5 flex items-center justify-between">
+                    <span className="text-[#6B7280]">{t('settings.opStatus')}</span>
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
+                      <span
+                        className={clsx(
+                          'w-1.5 h-1.5 rounded-full',
+                          group.isArchived === 1 ? 'bg-[#D97706]' : 'bg-[#15803D]'
+                        )}
+                      />
+                      <span>{group.isArchived === 1 ? t('settings.archived') : t('settings.active')}</span>
+                    </span>
+                  </div>
+                  <div className="px-4 py-2.5 flex items-center justify-between">
+                    <span className="text-[#6B7280]">{t('settings.yourAccess')}</span>
+                    <span className="font-medium text-[#111827]">
+                      {canManage ? t('settings.fullManager') : t('settings.accessLimited')}
+                    </span>
+                  </div>
+                  <div className="px-4 py-2.5 flex items-center justify-between">
+                    <span className="text-[#6B7280]">{t('settings.totalCatBudget')}</span>
+                    <span className="font-semibold text-[#111827] tabular-data">
+                      {formatRupiah(totalCategoryAllocation)}
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div className="divide-y divide-[#ECEFF2] text-xs">
-                <div className="px-4 py-2.5 flex items-center justify-between">
-                  <span className="text-[#6B7280]">{t('settings.groupSlug')}</span>
-                  <span className="font-medium text-[#111827] tabular-data">{group.slug}</span>
+
+              <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white">
+                  <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+                    {t('settings.brandTitle')}
+                  </h3>
                 </div>
-                <div className="px-4 py-2.5 flex items-center justify-between">
-                  <span className="text-[#6B7280]">{t('settings.opStatus')}</span>
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
-                    <span
-                      className={clsx(
-                        'w-1.5 h-1.5 rounded-full',
-                        group.isArchived === 1 ? 'bg-[#D97706]' : 'bg-[#15803D]'
-                      )}
-                    />
-                    <span>{group.isArchived === 1 ? t('settings.archived') : t('settings.active')}</span>
-                  </span>
-                </div>
-                <div className="px-4 py-2.5 flex items-center justify-between">
-                  <span className="text-[#6B7280]">{t('settings.yourAccess')}</span>
-                  <span className="font-medium text-[#111827]">
-                    {canManage ? t('settings.fullManager') : t('settings.accessLimited')}
-                  </span>
-                </div>
-                <div className="px-4 py-2.5 flex items-center justify-between">
-                  <span className="text-[#6B7280]">{t('settings.totalCatBudget')}</span>
-                  <span className="font-semibold text-[#111827] tabular-data">
-                    {formatRupiah(totalCategoryAllocation)}
-                  </span>
-                </div>
+                <form onSubmit={handleSaveBrand} className="p-4 space-y-3">
+                  {brandMsg && (
+                    <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+                      <i className="fa-solid fa-check text-[#15803D]" />
+                      <span>{brandMsg}</span>
+                    </div>
+                  )}
+                  {brandError && (
+                    <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+                      <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
+                      <span>{brandError}</span>
+                    </div>
+                  )}
+                  <Input
+                    label={t('settings.brandNameLabel')}
+                    placeholder={t('settings.brandPlaceholder')}
+                    value={brandInput}
+                    onChange={(e) => setBrandInput(e.target.value)}
+                    maxLength={50}
+                    disabled={!canEditBrand}
+                  />
+                  <p className="text-[11px] text-[#6B7280] leading-relaxed">
+                    {t('settings.brandHint')}
+                  </p>
+                  {canEditBrand && (
+                    <div className="pt-2 border-t border-[#ECEFF2] flex items-center justify-between gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={handleResetBrand}
+                        disabled={isSavingBrand || brandName === 'Next-Cash'}
+                      >
+                        {t('settings.brandReset')}
+                      </Button>
+                      <Button type="submit" variant="primary" size="sm" isLoading={isSavingBrand}>
+                        {t('common.save')}
+                      </Button>
+                    </div>
+                  )}
+                </form>
               </div>
             </div>
           </div>

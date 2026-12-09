@@ -457,4 +457,12 @@ export const enTranslations: Record<TranslationKey, string> = {
   'help.scenarioLabel': 'Scenario',
   'help.resultLabel': 'Outcome',
   'help.noResults': 'No guide entries match your search.',
+  'settings.brandTitle': 'Application Branding',
+  'settings.brandNameLabel': 'Brand Name',
+  'settings.brandPlaceholder': 'e.g. Acme Treasury',
+  'settings.brandHint': 'Shown in the header, sign-in screen, browser tab title, and print report letterhead.',
+  'settings.brandSaved': 'Brand name updated successfully.',
+  'settings.brandReset': 'Reset Default',
+  'footer.madePrefix': 'Made with',
+  'footer.madeSuffix': 'by Ray',
 };

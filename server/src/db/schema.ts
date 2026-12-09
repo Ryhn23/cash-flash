@@ -176,6 +176,12 @@ export const auditLogs = sqliteTable('audit_logs', {
   actorIdx: index('audit_logs_actor_idx').on(table.actorId),
 }));
 
+export const appSettings = sqliteTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type FinancialGroup = typeof financialGroups.$inferSelect;
@@ -187,3 +193,4 @@ export type ClosedPeriod = typeof closedPeriods.$inferSelect;
 export type GroupDocument = typeof groupDocuments.$inferSelect;
 export type Transaction = typeof transactions.$inferSelect;
 export type AuditLog = typeof auditLogs.$inferSelect;
+export type AppSetting = typeof appSettings.$inferSelect;

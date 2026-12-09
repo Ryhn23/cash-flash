@@ -10,6 +10,7 @@ interface AppState {
   isActivityDrawerOpen: boolean;
   isSidebarVisible: boolean;
   language: 'id' | 'en';
+  brandName: string;
   
   setUser: (user: User | null) => void;
   setCsrfToken: (token: string | null) => void;
@@ -20,6 +21,7 @@ interface AppState {
   toggleSidebar: () => void;
   setSidebarVisible: (visible: boolean) => void;
   setLanguage: (lang: 'id' | 'en') => void;
+  setBrandName: (name: string) => void;
   logout: () => void;
 }
 
@@ -57,6 +59,18 @@ const getStoredLang = (): 'id' | 'en' => {
   return 'id';
 };
 
+const getStoredBrand = (): string => {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const val = window.localStorage.getItem('nextcash_brand');
+      if (val && val.trim()) return val.trim();
+    } catch {
+      // ignore
+    }
+  }
+  return 'Next-Cash';
+};
+
 export const useAppStore = create<AppState>((set) => ({
   user: null,
   csrfToken: null,
@@ -66,6 +80,7 @@ export const useAppStore = create<AppState>((set) => ({
   isActivityDrawerOpen: false,
   isSidebarVisible: getStoredBool('nextcash_sidebar', true),
   language: getStoredLang(),
+  brandName: getStoredBrand(),
 
   setUser: (user) => set({ user }),
   setCsrfToken: (csrfToken) => set({ csrfToken }),
@@ -100,6 +115,18 @@ export const useAppStore = create<AppState>((set) => ({
       }
     }
     set({ language });
+  },
+
+  setBrandName: (name) => {
+    const clean = name.trim() || 'Next-Cash';
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem('nextcash_brand', clean);
+      } catch {
+        // ignore
+      }
+    }
+    set({ brandName: clean });
   },
 
   logout: () =>
