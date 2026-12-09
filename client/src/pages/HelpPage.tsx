@@ -3,7 +3,7 @@ import { AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
 import { useAppStore } from '../store/useAppStore.js';
 import { useTranslation } from '../i18n/index.js';
-import { HELP_CONTENT, HelpTargetTab } from '../data/helpContent.js';
+import { HELP_CONTENT, HelpTargetTab } from '../content/helpContent.js';
 import { Button } from '../components/ui/Button.js';
 import { SectionFade, ExpandablePanel } from '../utils/motion.js';
 

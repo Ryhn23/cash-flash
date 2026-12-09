@@ -1,8 +1,8 @@
 node_modules/
-dist/
-data/
-uploads/
-exports/
+/dist/
+/data/
+/uploads/
+/exports/
 test-results/
 playwright-report/
 blob-report/
