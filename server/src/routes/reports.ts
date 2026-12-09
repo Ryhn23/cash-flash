@@ -280,7 +280,7 @@ reportsRouter.get('/:groupId/reports', requireGroupAccess('VIEWER'), async (c) =
 
   const topExpenses = currPeriodExpenseTxs
     .sort((a, b) => b.totalPrice - a.totalPrice)
-    .slice(0, 10)
+    .slice(0, 500)
     .map((tx) => ({
       id: tx.id,
       txDate: tx.txDate,

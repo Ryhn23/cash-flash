@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ResponsiveContainer,
@@ -13,6 +13,7 @@ import { api } from '../api/client.js';
 import { useAppStore } from '../store/useAppStore.js';
 import type { FinancialReport } from '../types/index.js';
 import { Button } from '../components/ui/Button.js';
+import { TablePagination } from '../components/ui/TablePagination.js';
 import { formatRupiah, formatCompactRupiah } from '../utils/format.js';
 import { useTranslation } from '../i18n/index.js';
 import clsx from 'clsx';
@@ -27,6 +28,32 @@ export const ReportsPage: React.FC = () => {
   const { user, activeGroup, setActiveTab } = useAppStore();
   const { t, lang } = useTranslation();
   const [selectedMonth, setSelectedMonth] = useState<string>('');
+  const [isPrinting, setIsPrinting] = useState(false);
+
+  // Pagination states
+  const [accPage, setAccPage] = useState(0);
+  const [accPageSize, setAccPageSize] = useState(5);
+  const [budgetPage, setBudgetPage] = useState(0);
+  const [budgetPageSize, setBudgetPageSize] = useState(5);
+  const [topExpPage, setTopExpPage] = useState(0);
+  const [topExpPageSize, setTopExpPageSize] = useState(5);
+
+  useEffect(() => {
+    setAccPage(0);
+    setBudgetPage(0);
+    setTopExpPage(0);
+  }, [activeGroup?.id, selectedMonth]);
+
+  useEffect(() => {
+    const onBeforePrint = () => setIsPrinting(true);
+    const onAfterPrint = () => setIsPrinting(false);
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+  }, []);
 
   const { data, isLoading } = useQuery<{ success: boolean } & FinancialReport>({
     queryKey: ['reports', activeGroup?.id, selectedMonth],
@@ -92,6 +119,27 @@ export const ReportsPage: React.FC = () => {
       </span>
     );
   };
+
+  // Paginated slices (bypassed during print)
+  const visibleAccounts = isPrinting
+    ? data.accountCashflow
+    : data.accountCashflow.slice(accPage * accPageSize, (accPage + 1) * accPageSize);
+
+  const visibleBudgetRows = isPrinting
+    ? data.budgetVsActual
+    : data.budgetVsActual.slice(budgetPage * budgetPageSize, (budgetPage + 1) * budgetPageSize);
+
+  const visibleTopExpenses = isPrinting
+    ? data.topExpenses
+    : data.topExpenses.slice(topExpPage * topExpPageSize, (topExpPage + 1) * topExpPageSize);
+
+  // Totals across all categories for Budget vs Actual tfoot
+  const totalCatBudget = data.budgetVsActual.reduce((s, r) => s + r.budgetAllocation, 0);
+  const totalCatActual = data.budgetVsActual.reduce((s, r) => s + r.actual, 0);
+  const totalCatPrev = data.budgetVsActual.reduce((s, r) => s + r.prevActual, 0);
+  const totalCatVariance = totalCatBudget - totalCatActual;
+  const totalCatUtil =
+    totalCatBudget > 0 ? Number(((totalCatActual / totalCatBudget) * 100).toFixed(1)) : 0;
 
   return (
     <div className="flex flex-col">
@@ -231,121 +279,93 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Row 2: Cash Flow by Account */}
-        <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
-          <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
-              {t('reports.accountCashflowTitle')}
-            </h3>
-            <span className="text-xs text-[#6B7280] tabular-data">{data.period}</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
-                  <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colName')}</th>
-                  <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colType')}</th>
-                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colOpening')}</th>
-                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colInflow')}</th>
-                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colOutflow')}</th>
-                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colTransferNet')}</th>
-                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colClosing')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.accountCashflow.map((acc) => {
-                  const netTransfer = acc.transferIn - acc.transferOut;
-                  return (
-                    <tr key={acc.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
-                      <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
-                        {acc.name}
-                        {acc.accountNumber && (
-                          <span className="ml-1.5 text-[11px] text-[#6B7280] tabular-data">
-                            ({acc.accountNumber})
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 text-[#4B5563] whitespace-nowrap">{accountTypeLabel(acc.accountType)}</td>
-                      <td className="px-3 text-right tabular-data text-[#374151]">
-                        {formatRupiah(acc.openingBalance)}
-                      </td>
-                      <td className="px-3 text-right tabular-data text-[#374151]">
-                        {formatRupiah(acc.inflow)}
-                      </td>
-                      <td className="px-3 text-right tabular-data text-[#374151]">
-                        {formatRupiah(acc.outflow)}
-                      </td>
-                      <td className="px-3 text-right tabular-data text-[#4B5563]">
-                        {netTransfer >= 0 ? `+${formatRupiah(netTransfer)}` : formatRupiah(netTransfer)}
-                      </td>
-                      <td className="px-3 text-right tabular-data font-semibold text-[#111827]">
-                        {formatRupiah(acc.closingBalance)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Row 3: Budget vs Actual + 6-Month Trend */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-          <div className="lg:col-span-7 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
-            <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+        {/* Row 2: Balanced 12-Col Split — Cash Flow by Account (7 cols) + 6-Month Trend (5 cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+          <div className="lg:col-span-7 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden flex flex-col print-card">
+            <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between shrink-0">
               <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
-                {t('reports.budgetVsActualTitle')}
+                {t('reports.accountCashflowTitle')}
               </h3>
               <span className="text-xs text-[#6B7280] tabular-data">{data.period}</span>
             </div>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto flex-1">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
-                    <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colCategory')}</th>
-                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colBudget')}</th>
-                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colActual')}</th>
-                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colPrev')}</th>
-                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colVariance')}</th>
-                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colUtil')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colName')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colType')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colOpening')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colInflow')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colOutflow')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colTransferNet')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colClosing')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.budgetVsActual.map((row) => (
-                    <tr key={row.id || 'uncat'} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
-                      <td className="px-3 font-medium text-[#111827]">{row.name}</td>
-                      <td className="px-3 text-right tabular-data text-[#4B5563]">
-                        {formatRupiah(row.budgetAllocation)}
-                      </td>
-                      <td className="px-3 text-right tabular-data font-medium text-[#111827]">
-                        {formatRupiah(row.actual)}
-                      </td>
-                      <td className="px-3 text-right tabular-data text-[#6B7280]">
-                        {formatRupiah(row.prevActual)}
-                      </td>
-                      <td className="px-3 text-right tabular-data font-medium text-[#111827]">
-                        {formatRupiah(row.variance)}
-                      </td>
-                      <td className="px-3 text-right tabular-data text-[#374151]">
-                        {row.budgetAllocation > 0 ? `${row.utilizationPct}%` : '-'}
-                      </td>
-                    </tr>
-                  ))}
+                  {visibleAccounts.map((acc) => {
+                    const netTransfer = acc.transferIn - acc.transferOut;
+                    return (
+                      <tr key={acc.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                        <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
+                          {acc.name}
+                          {acc.accountNumber && (
+                            <span className="ml-1.5 text-[11px] text-[#6B7280] tabular-data">
+                              ({acc.accountNumber})
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 text-[#4B5563] whitespace-nowrap">{accountTypeLabel(acc.accountType)}</td>
+                        <td className="px-3 text-right tabular-data text-[#374151]">
+                          {formatRupiah(acc.openingBalance)}
+                        </td>
+                        <td className="px-3 text-right tabular-data text-[#374151]">
+                          {formatRupiah(acc.inflow)}
+                        </td>
+                        <td className="px-3 text-right tabular-data text-[#374151]">
+                          {formatRupiah(acc.outflow)}
+                        </td>
+                        <td className="px-3 text-right tabular-data text-[#4B5563]">
+                          {netTransfer >= 0 ? `+${formatRupiah(netTransfer)}` : formatRupiah(netTransfer)}
+                        </td>
+                        <td className="px-3 text-right tabular-data font-semibold text-[#111827]">
+                          {formatRupiah(acc.closingBalance)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
+            {data.accountCashflow.length > 5 && (
+              <TablePagination
+                className="mt-auto"
+                totalItems={data.accountCashflow.length}
+                pageIndex={accPage}
+                pageSize={accPageSize}
+                onPageChange={setAccPage}
+                onPageSizeChange={setAccPageSize}
+              />
+            )}
           </div>
 
-          <div className="lg:col-span-5 space-y-3">
-            {/* 6-Month Trend Chart */}
-            <div className="bg-white border border-[#DFE3E8] rounded-[4px] p-3 print-card">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-semibold text-[#111827] uppercase tracking-wider">
-                  {t('reports.trendTitle')}
-                </h3>
-                <span className="text-[11px] text-[#6B7280] tabular-data">{data.period}</span>
+          <div className="lg:col-span-5 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden flex flex-col print-card">
+            <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between shrink-0">
+              <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
+                {t('reports.trendTitle')}
+              </h3>
+              <div className="flex items-center gap-3 text-[11px] text-[#6B7280]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-[1px] bg-[#9CA3AF]" />
+                  <span>{t('ledger.typeIncome')}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-[1px] bg-[#1F2937]" />
+                  <span>{t('ledger.typeExpense')}</span>
+                </span>
               </div>
-              <div className="h-44 no-print">
+            </div>
+            <div className="p-3 flex-1 flex flex-col justify-center">
+              <div className="h-48 no-print">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={data.monthlyTrend} margin={{ top: 6, right: 6, left: -12, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#ECEFF2" vertical={false} />
@@ -358,13 +378,13 @@ export const ReportsPage: React.FC = () => {
                       formatter={(value: any) => formatRupiah(Number(value))}
                       contentStyle={{ fontSize: 11, borderRadius: 3, borderColor: '#C4CBD4' }}
                     />
-                    <Bar dataKey="income" name={t('ledger.typeIncome')} fill="#15803D" radius={[2, 2, 0, 0]} />
+                    <Bar dataKey="income" name={t('ledger.typeIncome')} fill="#9CA3AF" radius={[2, 2, 0, 0]} />
                     <Bar dataKey="expense" name={t('ledger.typeExpense')} fill="#1F2937" radius={[2, 2, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              {/* Compact Numeric Trend Table (always visible on print) */}
-              <div className="mt-2 overflow-x-auto border-t border-[#DFE3E8]">
+              {/* Numeric Trend Table (Print Only — avoids duplicate clutter on screen) */}
+              <div className="hidden print-only overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
@@ -375,7 +395,7 @@ export const ReportsPage: React.FC = () => {
                   </thead>
                   <tbody className="tabular-data">
                     {data.monthlyTrend.map((m) => (
-                      <tr key={m.period} className="h-8 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                      <tr key={m.period} className="h-8 border-b border-[#ECEFF2] last:border-b-0">
                         <td className="px-3 font-medium text-[#111827]">{m.period}</td>
                         <td className="px-3 text-right text-[#374151]">{formatRupiah(m.income)}</td>
                         <td className="px-3 text-right text-[#111827]">{formatRupiah(m.expense)}</td>
@@ -385,42 +405,135 @@ export const ReportsPage: React.FC = () => {
                 </table>
               </div>
             </div>
+          </div>
+        </div>
 
-            {/* Top Expenses */}
-            <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
-              <div className="px-3 py-2 border-b border-[#DFE3E8] bg-[#F7F8FA] flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-[#111827] uppercase tracking-wider">
-                  {t('reports.topExpensesTitle')}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('ledger')}
-                  className="no-print text-[11px] font-medium text-[#1F2937] hover:underline"
-                >
-                  {t('dashboard.openLedger')}
-                </button>
-              </div>
-              <div className="divide-y divide-[#ECEFF2] text-xs">
-                {data.topExpenses.length === 0 ? (
-                  <div className="p-4 text-center text-[#6B7280]">{t('charts.noData')}</div>
+        {/* Row 3: Full-Width Budget vs Actual Table (Paginated) */}
+        <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
+          <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
+              {t('reports.budgetVsActualTitle')}
+            </h3>
+            <span className="text-xs text-[#6B7280] tabular-data">{data.period}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                  <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colCategory')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colBudget')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colActual')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colPrev')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colVariance')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colUtil')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleBudgetRows.map((row) => (
+                  <tr key={row.id || 'uncat'} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                    <td className="px-3 font-medium text-[#111827]">{row.name}</td>
+                    <td className="px-3 text-right tabular-data text-[#4B5563]">
+                      {formatRupiah(row.budgetAllocation)}
+                    </td>
+                    <td className="px-3 text-right tabular-data font-medium text-[#111827]">
+                      {formatRupiah(row.actual)}
+                    </td>
+                    <td className="px-3 text-right tabular-data text-[#6B7280]">
+                      {formatRupiah(row.prevActual)}
+                    </td>
+                    <td className="px-3 text-right tabular-data font-medium text-[#111827]">
+                      {formatRupiah(row.variance)}
+                    </td>
+                    <td className="px-3 text-right tabular-data text-[#374151]">
+                      {row.budgetAllocation > 0 ? `${row.utilizationPct}%` : '-'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="h-9 bg-[#F7F8FA] border-t border-[#DFE3E8] font-semibold text-[#111827]">
+                  <td className="px-3 uppercase tracking-wider text-[11px]">{t('breakdown.total')}</td>
+                  <td className="px-3 text-right tabular-data text-xs text-[#4B5563]">
+                    {formatRupiah(totalCatBudget)}
+                  </td>
+                  <td className="px-3 text-right tabular-data text-xs">{formatRupiah(totalCatActual)}</td>
+                  <td className="px-3 text-right tabular-data text-xs text-[#6B7280]">
+                    {formatRupiah(totalCatPrev)}
+                  </td>
+                  <td className="px-3 text-right tabular-data text-xs">{formatRupiah(totalCatVariance)}</td>
+                  <td className="px-3 text-right tabular-data text-xs">
+                    {totalCatBudget > 0 ? `${totalCatUtil}%` : '-'}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <TablePagination
+            totalItems={data.budgetVsActual.length}
+            pageIndex={budgetPage}
+            pageSize={budgetPageSize}
+            onPageChange={setBudgetPage}
+            onPageSizeChange={setBudgetPageSize}
+          />
+        </div>
+
+        {/* Row 4: Full-Width Top Expenses Table (Paginated) */}
+        <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
+          <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
+              {t('reports.topExpensesTitle')}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setActiveTab('ledger')}
+              className="no-print text-xs font-medium text-[#374151] hover:text-[#111827] hover:underline"
+            >
+              {t('dashboard.openLedger')}
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                  <th className="px-3 w-10 text-center label-sm whitespace-nowrap">#</th>
+                  <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colDate')}</th>
+                  <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colDesc')}</th>
+                  <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colCategory')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colTotal')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleTopExpenses.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-xs text-[#6B7280]">
+                      {t('charts.noData')}
+                    </td>
+                  </tr>
                 ) : (
-                  data.topExpenses.map((item) => (
-                    <div key={item.id} className="px-3 py-2 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-medium text-[#111827] truncate">{item.description}</div>
-                        <div className="text-[11px] text-[#6B7280] tabular-data">
-                          {item.txDate} &bull; {item.categoryName}
-                        </div>
-                      </div>
-                      <div className="font-semibold tabular-data text-[#111827] shrink-0">
+                  visibleTopExpenses.map((item, idx) => (
+                    <tr key={item.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                      <td className="px-3 text-center tabular-data text-[#6B7280]">
+                        {(isPrinting ? 0 : topExpPage * topExpPageSize) + idx + 1}
+                      </td>
+                      <td className="px-3 tabular-data text-[#374151] whitespace-nowrap">{item.txDate}</td>
+                      <td className="px-3 font-medium text-[#111827]">{item.description}</td>
+                      <td className="px-3 text-[#4B5563] whitespace-nowrap">{item.categoryName}</td>
+                      <td className="px-3 text-right tabular-data font-semibold text-[#111827] whitespace-nowrap">
                         {formatRupiah(item.totalPrice)}
-                      </div>
-                    </div>
+                      </td>
+                    </tr>
                   ))
                 )}
-              </div>
-            </div>
+              </tbody>
+            </table>
           </div>
+          <TablePagination
+            totalItems={data.topExpenses.length}
+            pageIndex={topExpPage}
+            pageSize={topExpPageSize}
+            onPageChange={setTopExpPage}
+            onPageSizeChange={setTopExpPageSize}
+          />
         </div>
       </div>
     </div>
