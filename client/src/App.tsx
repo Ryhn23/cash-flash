@@ -28,6 +28,9 @@ const GroupSettingsView = React.lazy(() =>
 const AdminManagementView = React.lazy(() =>
   import('./components/admin/AdminManagementView.js').then((m) => ({ default: m.AdminManagementView }))
 );
+const HelpPage = React.lazy(() =>
+  import('./pages/HelpPage.js').then((m) => ({ default: m.HelpPage }))
+);
 const ActivityFeedDrawer = React.lazy(() =>
   import('./components/audit/ActivityFeedDrawer.js').then((m) => ({ default: m.ActivityFeedDrawer }))
 );
@@ -156,6 +159,7 @@ export const App: React.FC = () => {
             {activeTab === 'admin' && user.systemRole === 'SUPER_ADMIN' && (
               <AdminManagementView />
             )}
+            {activeTab === 'help' && <HelpPage />}
           </Suspense>
         </main>
       </div>

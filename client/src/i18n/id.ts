@@ -441,6 +441,20 @@ export const idTranslations = {
   'docs.attachExisting': 'Pilih dari Arsip Dokumen',
   'docs.attachExistingSelect': '-- Pilih dokumen belum terkait --',
   'docs.attachmentsCount': '{count} lampiran',
+  'nav.help': 'Bantuan',
+  'nav.helpTitle': 'Panduan & Dokumentasi',
+  'help.searchPlaceholder': 'Cari fitur, panduan, peran, atau FAQ...',
+  'help.tabAll': 'Semua',
+  'help.tabWorkflow': 'Alur Kerja & Peran',
+  'help.tabFeatures': 'Panduan Fitur',
+  'help.tabUseCases': 'Contoh Kasus',
+  'help.tabFaq': 'FAQ',
+  'help.roleMatrixTitle': 'MATRIKS HAK AKSES PERAN',
+  'help.openModule': 'Buka Menu',
+  'help.stepsLabel': 'Langkah Penggunaan',
+  'help.scenarioLabel': 'Skenario',
+  'help.resultLabel': 'Hasil Akhir',
+  'help.noResults': 'Tidak ada panduan yang cocok dengan pencarian Anda.',
 } as const;
 
 export type TranslationKey = keyof typeof idTranslations;

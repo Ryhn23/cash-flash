@@ -147,6 +147,33 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
         <button
           type="button"
           onClick={() => {
+            setActiveTab('help');
+            onCloseMobile();
+          }}
+          title={t('nav.helpTitle')}
+          aria-label={t('nav.help')}
+          className={clsx(
+            'w-full transition-colors relative',
+            activeTab === 'help'
+              ? 'bg-[#ECEEF2] text-[#111827] font-semibold'
+              : 'text-[#4B5563] hover:bg-[#ECEEF2]/70 hover:text-[#111827]',
+            isMobileDrawer
+              ? 'flex items-center gap-2.5 px-3.5 py-2 text-xs'
+              : 'flex flex-col items-center justify-center py-2.5 px-1 gap-1'
+          )}
+        >
+          {activeTab === 'help' && (
+            <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-[#1F2937] rounded-r" />
+          )}
+          <i className="fa-regular fa-circle-question text-xs" />
+          <span className={clsx(isMobileDrawer ? '' : 'text-[10px] leading-tight')}>
+            {isMobileDrawer ? t('nav.helpTitle') : t('nav.help')}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
             toggleActivityDrawer();
             onCloseMobile();
           }}
