@@ -440,6 +440,14 @@ export const HelpPage: React.FC = () => {
           <span>{t('footer.madePrefix')}</span>
           <i className="fa-solid fa-heart text-[10px] text-[#C92A2A]" aria-label="love" />
           <span>{t('footer.madeSuffix')}</span>
+          <a
+            href="https://nextray.id"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-[#374151] hover:text-[#111827] hover:underline transition-colors"
+          >
+            nextray
+          </a>
         </span>
       </footer>
     </div>

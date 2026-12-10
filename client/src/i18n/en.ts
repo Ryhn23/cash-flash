@@ -464,7 +464,7 @@ export const enTranslations: Record<TranslationKey, string> = {
   'settings.brandSaved': 'Brand name updated successfully.',
   'settings.brandReset': 'Reset Default',
   'footer.madePrefix': 'Made with',
-  'footer.madeSuffix': 'by Ray',
+  'footer.madeSuffix': 'by',
   'nav.more': 'Menu',
   'ledger.filtersToggle': 'Filters',
 };

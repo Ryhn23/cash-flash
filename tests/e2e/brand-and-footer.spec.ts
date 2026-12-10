@@ -7,7 +7,7 @@ test.describe('Custom Brand Name & Ray Footer', () => {
     await page.goto('/');
 
     // LoginPage should NOT show footer
-    await expect(page.getByText('oleh Ray')).toHaveCount(0);
+    await expect(page.getByText('oleh nextray')).toHaveCount(0);
 
     // Login as Manager (Bendahara)
     await page.getByLabel('Alamat Email').fill('bendahara@safir.org');
@@ -36,13 +36,16 @@ test.describe('Custom Brand Name & Ray Footer', () => {
     await page.reload();
     await expect(page.locator('header')).toContainText('Safir Treasury');
 
-    // Open Bantuan and verify footer appears at bottom with custom brand & Ray credit
+    // Open Bantuan and verify footer appears at bottom with custom brand & clickable nextray link
     await page.getByRole('button', { name: 'Bantuan' }).click();
     const footer = page.locator('footer');
     await expect(footer).toBeVisible();
     await expect(footer).toContainText('Safir Treasury');
     await expect(footer).toContainText('Dibuat dengan');
-    await expect(footer).toContainText('oleh Ray');
+    await expect(footer).toContainText('oleh');
+    const nextrayLink = footer.getByRole('link', { name: 'nextray' });
+    await expect(nextrayLink).toBeVisible();
+    await expect(nextrayLink).toHaveAttribute('href', 'https://nextray.id');
 
     // Reset back to default Next-Cash
     await page.getByRole('button', { name: /Pengaturan/i }).click();

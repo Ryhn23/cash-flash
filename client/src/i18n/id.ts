@@ -462,7 +462,7 @@ export const idTranslations = {
   'settings.brandSaved': 'Nama brand berhasil diperbarui.',
   'settings.brandReset': 'Reset Default',
   'footer.madePrefix': 'Dibuat dengan',
-  'footer.madeSuffix': 'oleh Ray',
+  'footer.madeSuffix': 'oleh',
   'nav.more': 'Menu',
   'ledger.filtersToggle': 'Filter',
 } as const;
