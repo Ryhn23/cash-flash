@@ -60,9 +60,25 @@
     letter-spacing: -0.015em;
   }
 
-  :where(button, a, select, input, textarea, [tabindex]):focus-visible {
+  *, *::before, *::after {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  :where(button, a, select, input, textarea, [tabindex]):not(.recharts-wrapper):not(.recharts-surface):focus-visible {
     outline: 2px solid #1F2937;
     outline-offset: 2px;
+  }
+
+  @media (hover: none) and (pointer: coarse) {
+    :where(button, a, [role="button"], [tabindex]):focus,
+    :where(button, a, [role="button"], [tabindex]):focus-visible {
+      outline: none;
+      box-shadow: none;
+    }
   }
 
   tbody tr {
@@ -178,6 +194,28 @@
       animation: loginBgDrift 28s ease-in-out infinite;
     }
   }
+}
+
+/* Suppress tap/focus highlight boxes on Recharts SVGs and wrappers */
+.recharts-wrapper,
+.recharts-wrapper *,
+.recharts-surface,
+.recharts-sector,
+.recharts-layer {
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.recharts-wrapper:focus,
+.recharts-wrapper:focus-visible,
+.recharts-wrapper *:focus,
+.recharts-wrapper *:focus-visible,
+.recharts-surface:focus,
+.recharts-surface:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 /* Minimal neutral scrollbars */

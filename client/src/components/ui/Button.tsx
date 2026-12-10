@@ -29,13 +29,13 @@ export const Button: React.FC<ButtonProps> = ({
 
   const variantClasses = {
     primary:
-      'bg-[#1F2937] text-white border border-[#1F2937] hover:bg-[#111827] hover:border-[#111827] focus:ring-2 focus:ring-[#1F2937]/20',
+      'bg-[#1F2937] text-white border border-[#1F2937] hover:bg-[#111827] hover:border-[#111827] focus-visible:ring-2 focus-visible:ring-[#1F2937]/20',
     secondary:
-      'bg-white text-[#1F2937] border border-[#C4CBD4] hover:bg-[#F7F8FA] hover:border-[#9CA3AF] focus:ring-2 focus:ring-[#1F2937]/10',
+      'bg-white text-[#1F2937] border border-[#C4CBD4] hover:bg-[#F7F8FA] hover:border-[#9CA3AF] focus-visible:ring-2 focus-visible:ring-[#1F2937]/10',
     danger:
-      'bg-[#C92A2A] text-white border border-[#C92A2A] hover:bg-[#A61E1E] hover:border-[#A61E1E] focus:ring-2 focus:ring-rose-200',
+      'bg-[#C92A2A] text-white border border-[#C92A2A] hover:bg-[#A61E1E] hover:border-[#A61E1E] focus-visible:ring-2 focus-visible:ring-rose-200',
     outline:
-      'bg-white text-[#1F2937] border border-[#C4CBD4] hover:bg-[#F7F8FA] hover:border-[#9CA3AF] focus:ring-2 focus:ring-[#1F2937]/10',
+      'bg-white text-[#1F2937] border border-[#C4CBD4] hover:bg-[#F7F8FA] hover:border-[#9CA3AF] focus-visible:ring-2 focus-visible:ring-[#1F2937]/10',
     ghost:
       'bg-transparent text-[#4B5563] border border-transparent hover:bg-[#ECEEF2] hover:text-[#111827]',
   }[variant];
