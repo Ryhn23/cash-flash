@@ -88,10 +88,14 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   const [closeNote, setCloseNote] = useState('');
   const [isClosingPeriod, setIsClosingPeriod] = useState(false);
 
-  // New Category State
+  // New & Edit Category State
   const [newCatName, setNewCatName] = useState('');
   const [newCatBudget, setNewCatBudget] = useState(0);
   const [isAddingCat, setIsAddingCat] = useState(false);
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editCatName, setEditCatName] = useState('');
+  const [editCatBudget, setEditCatBudget] = useState(0);
+  const [isSavingCat, setIsSavingCat] = useState(false);
 
   // New Unit State
   const [newUnitName, setNewUnitName] = useState('');
@@ -194,6 +198,42 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
       alert(err.message || 'Gagal menambahkan kategori');
     } finally {
       setIsAddingCat(false);
+    }
+  };
+
+  // Update Category
+  const handleUpdateCategory = async (catId: string) => {
+    if (!editCatName.trim()) return;
+    setIsSavingCat(true);
+    try {
+      await api.patch(`/api/groups/${group.id}/categories/${catId}`, {
+        name: editCatName.trim(),
+        budgetAllocation: editCatBudget,
+      });
+      setEditingCatId(null);
+      queryClient.invalidateQueries({ queryKey: ['group-categories', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['transactions', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal memperbarui kategori');
+    } finally {
+      setIsSavingCat(false);
+    }
+  };
+
+  // Delete Category
+  const handleDeleteCategory = async (cat: GroupCategory) => {
+    if (!window.confirm(t('settings.catDeleteConfirm', { name: cat.name }))) return;
+    try {
+      await api.delete(`/api/groups/${group.id}/categories/${cat.id}`);
+      if (editingCatId === cat.id) setEditingCatId(null);
+      queryClient.invalidateQueries({ queryKey: ['group-categories', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['transactions', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal menghapus kategori');
     }
   };
 
@@ -1160,23 +1200,103 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                     <th className="px-3 label-sm whitespace-nowrap">{t('breakdown.colCategory')}</th>
                     <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colBudget')}</th>
                     <th className="px-3 text-right label-sm whitespace-nowrap">%</th>
+                    {canManage && <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {categories.map((c, idx) => {
-                    const share =
-                      budgetLimit > 0 ? ((c.budgetAllocation / budgetLimit) * 100).toFixed(1) : '0.0';
-                    return (
-                      <tr key={c.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
-                        <td className="px-3 text-center tabular-data text-[#6B7280]">{idx + 1}</td>
-                        <td className="px-3 font-medium text-[#111827]">{c.name}</td>
-                        <td className="px-3 text-right tabular-data text-[#111827] font-medium">
-                          {formatRupiah(c.budgetAllocation)}
-                        </td>
-                        <td className="px-3 text-right tabular-data text-[#6B7280]">{share}%</td>
-                      </tr>
-                    );
-                  })}
+                  {categories.length === 0 ? (
+                    <tr>
+                      <td colSpan={canManage ? 5 : 4} className="px-4 py-6 text-center text-xs text-[#6B7280]">
+                        {t('settings.catEmpty')}
+                      </td>
+                    </tr>
+                  ) : (
+                    categories.map((c, idx) => {
+                      const share =
+                        budgetLimit > 0 ? ((c.budgetAllocation / budgetLimit) * 100).toFixed(1) : '0.0';
+                      const isEditingCat = editingCatId === c.id;
+                      return (
+                        <tr key={c.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                          <td className="px-3 text-center tabular-data text-[#6B7280]">{idx + 1}</td>
+                          <td className="px-3 font-medium text-[#111827]">
+                            {isEditingCat ? (
+                              <input
+                                type="text"
+                                className="h-7 px-2 w-full max-w-[220px] rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#111827] focus:outline-none focus:border-[#1F2937]"
+                                value={editCatName}
+                                onChange={(e) => setEditCatName(e.target.value)}
+                                maxLength={80}
+                              />
+                            ) : (
+                              c.name
+                            )}
+                          </td>
+                          <td className="px-3 text-right tabular-data text-[#111827] font-medium">
+                            {isEditingCat ? (
+                              <input
+                                type="text"
+                                className="h-7 px-2 w-32 text-right rounded-[3px] border border-[#C4CBD4] bg-white text-xs tabular-data text-[#111827] focus:outline-none focus:border-[#1F2937]"
+                                placeholder="Rp 0"
+                                value={editCatBudget ? formatRupiah(editCatBudget) : ''}
+                                onChange={(e) => setEditCatBudget(parseRupiahInput(e.target.value))}
+                              />
+                            ) : (
+                              formatRupiah(c.budgetAllocation)
+                            )}
+                          </td>
+                          <td className="px-3 text-right tabular-data text-[#6B7280]">{share}%</td>
+                          {canManage && (
+                            <td className="px-3 text-right whitespace-nowrap">
+                              {isEditingCat ? (
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={isSavingCat || !editCatName.trim()}
+                                    onClick={() => handleUpdateCategory(c.id)}
+                                    className="w-6 h-6 rounded-[3px] text-[#15803D] hover:bg-[#ECEEF2] inline-flex items-center justify-center disabled:opacity-40"
+                                    title={t('common.save')}
+                                  >
+                                    <i className="fa-solid fa-check text-[11px]" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingCatId(null)}
+                                    className="w-6 h-6 rounded-[3px] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
+                                    title={t('common.cancel')}
+                                  >
+                                    <i className="fa-solid fa-xmark text-[11px]" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingCatId(c.id);
+                                      setEditCatName(c.name);
+                                      setEditCatBudget(c.budgetAllocation || 0);
+                                    }}
+                                    className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
+                                    title={t('common.edit')}
+                                  >
+                                    <i className="fa-regular fa-pen-to-square text-[11px]" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteCategory(c)}
+                                    className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
+                                    title={t('common.delete')}
+                                  >
+                                    <i className="fa-regular fa-trash-can text-[11px]" />
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>

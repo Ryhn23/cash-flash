@@ -120,16 +120,43 @@ test('Tahap 5: End-to-End API Routes QA Integration', async (t) => {
     createdGroupId = body.groupId;
   });
 
-  await t.test('GET /api/groups/:groupId/categories - retrieves default seeded categories', async () => {
-    const res = await app.request(`/api/groups/${createdGroupId}/categories`, {
+  await t.test('GET & POST /api/groups/:groupId/categories - new group starts empty and supports custom categories', async () => {
+    const emptyRes = await app.request(`/api/groups/${createdGroupId}/categories`, {
       headers: { Cookie: sessionCookie },
     });
-    assert.strictEqual(res.status, 200);
-    const body = await res.json();
-    assert.strictEqual(body.success, true);
-    assert.ok(Array.isArray(body.categories));
-    assert.ok(body.categories.length > 0);
-    createdCatId = body.categories[0].id;
+    assert.strictEqual(emptyRes.status, 200);
+    const emptyBody = await emptyRes.json();
+    assert.strictEqual(emptyBody.success, true);
+    assert.ok(Array.isArray(emptyBody.categories));
+    assert.strictEqual(emptyBody.categories.length, 0);
+
+    const createCatRes = await app.request(`/api/groups/${createdGroupId}/categories`, {
+      method: 'POST',
+      headers: {
+        Cookie: sessionCookie,
+        'Content-Type': 'application/json',
+        Host: 'localhost:3001',
+        Origin: 'http://localhost:3001',
+        'x-csrf-token': csrfToken,
+      },
+      body: JSON.stringify({
+        name: 'Operasional Acara',
+        type: 'EXPENSE',
+        budgetAllocation: 15000000,
+      }),
+    });
+    assert.strictEqual(createCatRes.status, 200);
+    const createdCatBody = await createCatRes.json();
+    assert.strictEqual(createdCatBody.success, true);
+    assert.ok(createdCatBody.categoryId);
+
+    const listRes = await app.request(`/api/groups/${createdGroupId}/categories`, {
+      headers: { Cookie: sessionCookie },
+    });
+    assert.strictEqual(listRes.status, 200);
+    const listBody = await listRes.json();
+    assert.strictEqual(listBody.categories.length, 1);
+    createdCatId = listBody.categories[0].id;
   });
 
   await t.test('POST /api/groups/:groupId/transactions - Forward Mode (Qty * UnitPrice)', async () => {

@@ -22,24 +22,12 @@ import { csrfProtection } from '../middleware/csrf.js';
 import { requireSuperAdmin, requireGroupAccess } from '../middleware/rbac.js';
 import { recordAuditLog } from '../services/audit.js';
 import { safeDeletePhysicalFileIfUnused } from '../services/documents.js';
+import { recalculateGroupAnomalies } from '../services/anomaly.js';
 import type { AppEnv } from '../types/env.js';
 
 export const groupsRouter = new Hono<AppEnv>();
 
 groupsRouter.use('*', authMiddleware, csrfProtection);
-
-const DEFAULT_CATEGORIES = [
-  'Tempat Tinggal',
-  'Kantor',
-  'Perlengkapan',
-  'Elektronik',
-  'Listrik',
-  'Transportasi',
-  'Tiket',
-  'Coffee Break',
-  'Snack',
-  'Lainnya',
-];
 
 const DEFAULT_UNITS = ['Unit', 'Paket', 'Pcs', 'Lusin', 'Liter', 'Kg'];
 
@@ -165,20 +153,7 @@ groupsRouter.post('/', requireSuperAdmin, zValidator('json', createGroupSchema),
       })
       .run();
 
-    // 3. Populate default categories
-    for (const catName of DEFAULT_CATEGORIES) {
-      tx.insert(groupCategories)
-        .values({
-          id: uuidv4(),
-          groupId,
-          name: catName,
-          type: 'EXPENSE',
-          budgetAllocation: 0,
-        })
-        .run();
-    }
-
-    // 4. Populate default units
+    // 3. Populate default units
     for (const u of DEFAULT_UNITS) {
       tx.insert(groupUnits)
         .values({
@@ -189,7 +164,7 @@ groupsRouter.post('/', requireSuperAdmin, zValidator('json', createGroupSchema),
         .run();
     }
 
-    // 5. Populate default cash account
+    // 4. Populate default cash account
     tx.insert(cashAccounts)
       .values({
         id: uuidv4(),
@@ -543,7 +518,7 @@ groupsRouter.post(
   zValidator(
     'json',
     z.object({
-      name: z.string().trim().min(1).transform(stripHtml),
+      name: z.string().trim().min(1, 'Nama kategori wajib diisi').max(80, 'Nama kategori maksimal 80 karakter').transform(stripHtml),
       type: z.enum(['EXPENSE', 'INCOME']).default('EXPENSE'),
       budgetAllocation: z.number().int().min(0).default(0),
     })
@@ -564,15 +539,15 @@ groupsRouter.post(
     }
 
     const id = uuidv4();
-    db.insert(groupCategories)
-      .values({
-        id,
-        groupId,
-        name,
-        type,
-        budgetAllocation,
-      })
-      .run();
+    const createdCategory = {
+      id,
+      groupId,
+      name,
+      type,
+      budgetAllocation,
+    };
+
+    db.insert(groupCategories).values(createdCategory).run();
 
     recordAuditLog({
       groupId,
@@ -583,7 +558,125 @@ groupsRouter.post(
       newValues: { name, type, budgetAllocation },
     });
 
-    return c.json({ success: true, categoryId: id });
+    return c.json({ success: true, categoryId: id, category: createdCategory });
+  }
+);
+
+// PATCH /api/groups/:groupId/categories/:categoryId - Update category (GROUP_MANAGER)
+groupsRouter.patch(
+  '/:groupId/categories/:categoryId',
+  requireGroupAccess('GROUP_MANAGER'),
+  zValidator(
+    'json',
+    z.object({
+      name: z.string().trim().min(1, 'Nama kategori wajib diisi').max(80, 'Nama kategori maksimal 80 karakter').transform(stripHtml).optional(),
+      type: z.enum(['EXPENSE', 'INCOME']).optional(),
+      budgetAllocation: z.number().int().min(0).optional(),
+    })
+  ),
+  async (c) => {
+    const actor = c.get('user');
+    const groupId = c.req.param('groupId');
+    const categoryId = c.req.param('categoryId');
+    const updates = c.req.valid('json');
+
+    const current = db
+      .select()
+      .from(groupCategories)
+      .where(and(eq(groupCategories.id, categoryId), eq(groupCategories.groupId, groupId)))
+      .get();
+
+    if (!current) {
+      return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 404);
+    }
+
+    if (updates.name && updates.name !== current.name) {
+      const duplicate = db
+        .select({ id: groupCategories.id })
+        .from(groupCategories)
+        .where(and(eq(groupCategories.groupId, groupId), eq(groupCategories.name, updates.name)))
+        .get();
+      if (duplicate) {
+        return c.json({ success: false, error: 'Kategori dengan nama ini sudah ada di grup' }, 400);
+      }
+    }
+
+    const setValues: Record<string, unknown> = {};
+    if (updates.name !== undefined) setValues.name = updates.name;
+    if (updates.type !== undefined) setValues.type = updates.type;
+    if (updates.budgetAllocation !== undefined) setValues.budgetAllocation = updates.budgetAllocation;
+
+    if (Object.keys(setValues).length > 0) {
+      db.update(groupCategories)
+        .set(setValues)
+        .where(and(eq(groupCategories.id, categoryId), eq(groupCategories.groupId, groupId)))
+        .run();
+    }
+
+    const updated = db
+      .select()
+      .from(groupCategories)
+      .where(and(eq(groupCategories.id, categoryId), eq(groupCategories.groupId, groupId)))
+      .get();
+
+    recordAuditLog({
+      groupId,
+      actorId: actor.id,
+      action: 'UPDATE_CATEGORY',
+      entityType: 'CATEGORY',
+      entityId: categoryId,
+      oldValues: { name: current.name, type: current.type, budgetAllocation: current.budgetAllocation },
+      newValues: setValues,
+    });
+
+    return c.json({ success: true, category: updated });
+  }
+);
+
+// DELETE /api/groups/:groupId/categories/:categoryId - Delete category (GROUP_MANAGER)
+groupsRouter.delete(
+  '/:groupId/categories/:categoryId',
+  requireGroupAccess('GROUP_MANAGER'),
+  async (c) => {
+    const actor = c.get('user');
+    const groupId = c.req.param('groupId');
+    const categoryId = c.req.param('categoryId');
+
+    const current = db
+      .select()
+      .from(groupCategories)
+      .where(and(eq(groupCategories.id, categoryId), eq(groupCategories.groupId, groupId)))
+      .get();
+
+    if (!current) {
+      return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 404);
+    }
+
+    const affectedTxs = db
+      .select({ txDate: transactions.txDate })
+      .from(transactions)
+      .where(and(eq(transactions.groupId, groupId), eq(transactions.categoryId, categoryId)))
+      .all();
+
+    db.delete(groupCategories)
+      .where(and(eq(groupCategories.id, categoryId), eq(groupCategories.groupId, groupId)))
+      .run();
+
+    if (affectedTxs.length > 0) {
+      const affectedDates = Array.from(new Set(affectedTxs.map((t) => t.txDate)));
+      recalculateGroupAnomalies(groupId, affectedDates);
+    }
+
+    recordAuditLog({
+      groupId,
+      actorId: actor.id,
+      action: 'DELETE_CATEGORY',
+      entityType: 'CATEGORY',
+      entityId: categoryId,
+      oldValues: { name: current.name, type: current.type, budgetAllocation: current.budgetAllocation },
+    });
+
+    return c.json({ success: true, message: 'Kategori berhasil dihapus' });
   }
 );
 

@@ -223,6 +223,19 @@ export const LedgerPage: React.FC = () => {
         categories={categories}
         accounts={accounts}
         units={units}
+        onCreateCategory={
+          user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER'
+            ? async (name: string) => {
+                const res = await api.post<{ success: boolean; category: GroupCategory }>(
+                  `/api/groups/${activeGroup.id}/categories`,
+                  { name, type: 'EXPENSE', budgetAllocation: 0 }
+                );
+                queryClient.invalidateQueries({ queryKey: ['group-categories', activeGroup.id] });
+                queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
+                return res.category || null;
+              }
+            : undefined
+        }
       />
 
       {/* Approval Reject Modal */}

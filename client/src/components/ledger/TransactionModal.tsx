@@ -16,6 +16,7 @@ export interface TransactionModalProps {
   categories: GroupCategory[];
   accounts?: CashAccount[];
   units: string[];
+  onCreateCategory?: (name: string) => Promise<GroupCategory | null>;
   initialValues?: {
     description?: string;
     receiptPath?: string;
@@ -30,6 +31,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   categories,
   accounts = [],
   units,
+  onCreateCategory,
   initialValues,
 }) => {
   const isEditing = !!transaction;
@@ -47,6 +49,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [unit, setUnit] = useState<string>('Unit');
   const [customUnit, setCustomUnit] = useState<string>('');
   const [isCustomUnit, setIsCustomUnit] = useState(false);
+  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [unitPrice, setUnitPrice] = useState<number>(0);
   const [totalPrice, setTotalPrice] = useState<number>(0);
   const [verificationNote, setVerificationNote] = useState<string>('');
@@ -93,8 +98,29 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setVerificationNote('');
       setCalcMode('FORWARD');
     }
-    setError(null);
+      setError(null);
+    setIsAddingCategory(false);
+    setNewCategoryName('');
   }, [transaction, isOpen, categories, accounts, units, initialValues]);
+
+  const handleQuickCreateCategory = async () => {
+    const trimmed = newCategoryName.trim();
+    if (!trimmed || !onCreateCategory) return;
+    setIsCreatingCategory(true);
+    setError(null);
+    try {
+      const created = await onCreateCategory(trimmed);
+      if (created) {
+        setCategoryId(created.id);
+        setIsAddingCategory(false);
+        setNewCategoryName('');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Gagal menambahkan kategori baru');
+    } finally {
+      setIsCreatingCategory(false);
+    }
+  };
 
   const handleQuantityChange = (val: number) => {
     const qty = Math.max(0.001, val);
@@ -345,19 +371,73 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         ) : (
           <>
             <div className={clsx('grid gap-3', accounts.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
-              <Select
-                label={t('modal.txCategory')}
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                required
-              >
-                <option value="">{t('modal.txCategorySelect')}</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+              {!isAddingCategory ? (
+                <Select
+                  label={t('modal.txCategory')}
+                  value={categoryId}
+                  onChange={(e) => {
+                    if (e.target.value === '__CREATE_NEW__') {
+                      setIsAddingCategory(true);
+                      setNewCategoryName('');
+                    } else {
+                      setCategoryId(e.target.value);
+                    }
+                  }}
+                  required={categories.length > 0}
+                >
+                  <option value="">{t('modal.txCategorySelect')}</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                  {onCreateCategory && (
+                    <option value="__CREATE_NEW__">{t('modal.txCategoryCustomOption')}</option>
+                  )}
+                </Select>
+              ) : (
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                    {t('modal.txCategory')}
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      placeholder={t('modal.txCategoryCustomPlaceholder')}
+                      className="w-full input-base"
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleQuickCreateCategory();
+                        }
+                      }}
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      disabled={isCreatingCategory || !newCategoryName.trim()}
+                      onClick={handleQuickCreateCategory}
+                      className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
+                      title={t('common.add')}
+                    >
+                      <i className={clsx(isCreatingCategory ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAddingCategory(false);
+                        setNewCategoryName('');
+                      }}
+                      className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
+                      title={t('common.cancel')}
+                    >
+                      <i className="fa-solid fa-xmark" />
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {accounts.length > 0 && (
                 <Select

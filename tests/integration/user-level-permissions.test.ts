@@ -289,7 +289,7 @@ test('User Level QA Unit & Integration Tests (RBAC Matrix Verification)', async 
       assert.strictEqual(updatedGroup?.budgetLimit, 120000000);
     });
 
-    await st.test('GROUP_MANAGER can add a category (POST /api/groups/:groupId/categories)', async () => {
+    await st.test('GROUP_MANAGER can add, update, and delete a category (POST, PATCH, DELETE /api/groups/:groupId/categories)', async () => {
       const res = await app.request(`/api/groups/${groupAId}/categories`, {
         method: 'POST',
         headers: headersFor(managerToken, managerCsrf),
@@ -303,6 +303,25 @@ test('User Level QA Unit & Integration Tests (RBAC Matrix Verification)', async 
       const data = await res.json();
       assert.strictEqual(data.success, true);
       assert.ok(data.categoryId);
+
+      const patchRes = await app.request(`/api/groups/${groupAId}/categories/${data.categoryId}`, {
+        method: 'PATCH',
+        headers: headersFor(managerToken, managerCsrf),
+        body: JSON.stringify({
+          name: 'Transportasi & Logistik',
+          budgetAllocation: 15000000,
+        }),
+      });
+      assert.strictEqual(patchRes.status, 200);
+      const patchData = await patchRes.json();
+      assert.strictEqual(patchData.category.name, 'Transportasi & Logistik');
+      assert.strictEqual(patchData.category.budgetAllocation, 15000000);
+
+      const delRes = await app.request(`/api/groups/${groupAId}/categories/${data.categoryId}`, {
+        method: 'DELETE',
+        headers: headersFor(managerToken, managerCsrf),
+      });
+      assert.strictEqual(delRes.status, 200);
     });
 
     await st.test('GROUP_MANAGER can add custom units (POST /api/groups/:groupId/units)', async () => {
@@ -469,13 +488,26 @@ test('User Level QA Unit & Integration Tests (RBAC Matrix Verification)', async 
       assert.strictEqual(res.status, 403);
     });
 
-    await st.test('EDITOR is FORBIDDEN from adding categories or members (403)', async () => {
+    await st.test('EDITOR is FORBIDDEN from adding, updating, or deleting categories or members (403)', async () => {
       const resCat = await app.request(`/api/groups/${groupAId}/categories`, {
         method: 'POST',
         headers: headersFor(editorToken, editorCsrf),
         body: JSON.stringify({ name: 'Unauthorized Category' }),
       });
       assert.strictEqual(resCat.status, 403);
+
+      const resPatchCat = await app.request(`/api/groups/${groupAId}/categories/${catAId}`, {
+        method: 'PATCH',
+        headers: headersFor(editorToken, editorCsrf),
+        body: JSON.stringify({ name: 'Hijacked Category' }),
+      });
+      assert.strictEqual(resPatchCat.status, 403);
+
+      const resDelCat = await app.request(`/api/groups/${groupAId}/categories/${catAId}`, {
+        method: 'DELETE',
+        headers: headersFor(editorToken, editorCsrf),
+      });
+      assert.strictEqual(resDelCat.status, 403);
 
       const resMember = await app.request(`/api/groups/${groupAId}/members`, {
         method: 'POST',
