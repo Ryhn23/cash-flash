@@ -53,7 +53,7 @@ export const WorkspaceSwitcher: React.FC = () => {
         className="h-9 md:h-7 px-2 rounded-[3px] hover:bg-[#ECEEF2] text-xs font-medium text-[#374151] inline-flex items-center gap-1.5 transition-colors focus:outline-none"
         title={t('nav.selectGroup')}
       >
-        <span className="truncate max-w-[115px] sm:max-w-[220px]">
+        <span className="truncate max-w-[210px] sm:max-w-[300px] md:max-w-[220px]">
           {activeGroup?.name || (isLoading ? t('nav.loadingGroup') : t('nav.selectGroup'))}
         </span>
         <i

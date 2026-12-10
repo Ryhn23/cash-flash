@@ -79,7 +79,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
         {/* Breadcrumb */}
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#6B7280] tracking-tight">
+          <span className="hidden md:inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#6B7280] tracking-tight">
             <BrandLogo size={16} className="text-[#1F2937]" />
             <span>
               {brandName}
@@ -91,15 +91,15 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               )}
             </span>
           </span>
-          <i className="hidden sm:inline fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
+          <i className="hidden md:inline fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
           <WorkspaceSwitcher />
-          <i className="fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
+          <i className="hidden md:inline fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
           <motion.h1
             key={activeTab}
             initial={{ opacity: 0, x: -3 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: MOTION_DURATION.fast, ease: EASE_CORPORATE }}
-            className="text-sm font-semibold text-[#111827] tracking-tight truncate"
+            className="hidden md:block text-sm font-semibold text-[#111827] tracking-tight truncate"
           >
             {getTabHeading()}
           </motion.h1>
@@ -118,16 +118,18 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           </>
         )}
 
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={toggleActivityDrawer}
-          title={t('nav.activityTitle')}
-          aria-label={t('nav.activityTitle')}
-          icon="fa-solid fa-clock-rotate-left"
-        >
-          <span className="hidden sm:inline">{t('nav.activity')}</span>
-        </Button>
+        <div className="hidden md:inline-flex">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={toggleActivityDrawer}
+            title={t('nav.activityTitle')}
+            aria-label={t('nav.activityTitle')}
+            icon="fa-solid fa-clock-rotate-left"
+          >
+            <span>{t('nav.activity')}</span>
+          </Button>
+        </div>
 
         <LanguageSwitcher />
       </div>

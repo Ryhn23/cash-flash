@@ -13,7 +13,9 @@ test.describe('Mobile Viewport UX (390x844)', () => {
     await page.getByLabel('Kata Sandi').fill('SafirPassword123!');
     await page.getByRole('button', { name: /Masuk ke Sistem/i }).click();
 
-    await expect(page.getByRole('heading', { name: 'Ringkasan Keuangan' }).first()).toBeVisible();
+    await expect(page.locator('header').getByRole('button', { name: 'BELANJA SAFIR' })).toBeVisible();
+    await expect(page.locator('header h1')).toBeHidden();
+    await expect(page.locator('header').getByRole('button', { name: /Aktivitas/i })).toBeHidden();
 
     const assertNoHorizontalOverflow = async () => {
       const overflow = await page.evaluate(() => ({
@@ -55,19 +57,19 @@ test.describe('Mobile Viewport UX (390x844)', () => {
 
     // Navigate to Reports via Bottom Nav
     await bottomNav.getByRole('button', { name: /Laporan/i }).click();
-    await expect(page.getByRole('heading', { name: 'Laporan Keuangan' }).first()).toBeVisible();
+    await expect(page.locator('main').getByText('Realisasi vs Anggaran')).toBeVisible();
     await assertNoHorizontalOverflow();
 
     // Open Menu drawer via Bottom Nav -> Pengaturan
     await bottomNav.getByRole('button', { name: /Menu/i }).click();
     await page.getByRole('button', { name: 'Pengaturan Grup' }).click();
-    await expect(page.getByRole('heading', { name: 'Pengaturan Grup' }).first()).toBeVisible();
+    await expect(page.locator('main').getByText('Profil Grup')).toBeVisible();
     await assertNoHorizontalOverflow();
 
     // Open Menu drawer via Bottom Nav -> Bantuan
     await bottomNav.getByRole('button', { name: /Menu/i }).click();
     await page.getByRole('button', { name: 'Bantuan' }).click();
-    await expect(page.getByRole('heading', { name: 'Panduan & Dokumentasi' }).first()).toBeVisible();
+    await expect(page.locator('main footer')).toBeVisible();
     await assertNoHorizontalOverflow();
   });
 });
