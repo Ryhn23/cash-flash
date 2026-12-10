@@ -1,6 +1,34 @@
+import crypto from 'node:crypto';
 import type { MiddlewareHandler } from 'hono';
 import type { Session } from '../db/schema.js';
 import type { AppEnv } from '../types/env.js';
+
+function isAllowedOriginOrReferer(rawUrl: string, host: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.host === host) {
+      return true;
+    }
+    if (
+      process.env.NODE_ENV !== 'production' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function timingSafeCsrfEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length || bufA.length === 0) {
+    return false;
+  }
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 export const csrfProtection: MiddlewareHandler<AppEnv> = async (c, next) => {
   const method = c.req.method.toUpperCase();
@@ -21,31 +49,18 @@ export const csrfProtection: MiddlewareHandler<AppEnv> = async (c, next) => {
   const referer = c.req.header('referer');
   const host = c.req.header('host');
 
-  if (origin && host) {
-    try {
-      const originHost = new URL(origin).host;
-      if (originHost !== host && !originHost.includes('localhost') && !originHost.includes('127.0.0.1')) {
-        return c.json({ success: false, error: 'CSRF Defense: Invalid request Origin' }, 403);
-      }
-    } catch {
-      return c.json({ success: false, error: 'CSRF Defense: Malformed Origin header' }, 403);
-    }
-  } else if (referer && host) {
-    try {
-      const refererHost = new URL(referer).host;
-      if (refererHost !== host && !refererHost.includes('localhost') && !refererHost.includes('127.0.0.1')) {
-        return c.json({ success: false, error: 'CSRF Defense: Invalid request Referer' }, 403);
-      }
-    } catch {
-      return c.json({ success: false, error: 'CSRF Defense: Malformed Referer header' }, 403);
-    }
+  if (origin && host && !isAllowedOriginOrReferer(origin, host)) {
+    return c.json({ success: false, error: 'CSRF Defense: Invalid request Origin' }, 403);
+  }
+  if (!origin && referer && host && !isAllowedOriginOrReferer(referer, host)) {
+    return c.json({ success: false, error: 'CSRF Defense: Invalid request Referer' }, 403);
   }
 
   // 2. Double-Submit / Session-bound X-CSRF-Token header verification
   const session = c.get('session') as Session | undefined;
   if (session) {
-    const clientCsrfToken = c.req.header('x-csrf-token');
-    if (!clientCsrfToken || clientCsrfToken !== session.csrfToken) {
+    const clientCsrfToken = c.req.header('x-csrf-token') || '';
+    if (!timingSafeCsrfEqual(clientCsrfToken, session.csrfToken)) {
       return c.json(
         {
           success: false,

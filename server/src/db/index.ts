@@ -47,6 +47,7 @@ export function initDb() {
       ip_address TEXT,
       user_agent TEXT,
       expires_at TEXT NOT NULL,
+      last_active_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -197,6 +198,12 @@ export function initDb() {
   `);
 
   // Idempotent migrations for existing SQLite databases
+  const sessionCols = sqlite.prepare(`PRAGMA table_info(sessions)`).all() as Array<{ name: string }>;
+  const sessionColNames = new Set(sessionCols.map((c) => c.name));
+  if (!sessionColNames.has('last_active_at')) {
+    sqlite.exec(`ALTER TABLE sessions ADD COLUMN last_active_at TEXT`);
+  }
+
   const groupCols = sqlite.prepare(`PRAGMA table_info(financial_groups)`).all() as Array<{ name: string }>;
   const groupColNames = new Set(groupCols.map((c) => c.name));
   if (!groupColNames.has('approval_enabled')) {

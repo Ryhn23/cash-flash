@@ -5,7 +5,26 @@ interface RateLimitRecord {
   resetAt: number;
 }
 
+const MAX_KEYS = 10000;
 const rateLimitStores = new Map<string, Map<string, RateLimitRecord>>();
+
+export function getClientIp(c: any): string {
+  if (process.env.TRUST_PROXY === 'true') {
+    const forwarded = c.req.header('x-forwarded-for');
+    if (forwarded) {
+      const firstIp = forwarded.split(',')[0].trim();
+      if (firstIp) return firstIp;
+    }
+  }
+  const socketAddr = (c.env as any)?.incoming?.socket?.remoteAddress;
+  return socketAddr || '127.0.0.1';
+}
+
+export function resetRateLimitStores(): void {
+  for (const store of rateLimitStores.values()) {
+    store.clear();
+  }
+}
 
 export function rateLimit(options: {
   storeName: string;
@@ -32,19 +51,24 @@ export function rateLimit(options: {
 
   return async (c, next) => {
     const now = Date.now();
-    let key = '';
-
-    if (options.keyGenerator) {
-      key = await options.keyGenerator(c);
-    } else {
-      const forwarded = c.req.header('x-forwarded-for');
-      const ip = forwarded ? forwarded.split(',')[0].trim() : '127.0.0.1';
-      key = ip;
-    }
+    const key = options.keyGenerator ? await options.keyGenerator(c) : getClientIp(c);
 
     const record = store.get(key);
 
     if (!record || record.resetAt <= now) {
+      if (!record && store.size >= MAX_KEYS) {
+        for (const [k, r] of store.entries()) {
+          if (r.resetAt <= now) {
+            store.delete(k);
+          }
+        }
+        if (store.size >= MAX_KEYS) {
+          const oldestKey = store.keys().next().value;
+          if (oldestKey !== undefined) {
+            store.delete(oldestKey);
+          }
+        }
+      }
       store.set(key, { count: 1, resetAt: now + options.windowMs });
     } else {
       record.count += 1;

@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
-import { appSettings, groupMembers, type User } from '../db/schema.js';
+import { appSettings, type User } from '../db/schema.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
+import { getClientIp } from '../middleware/rate-limit.js';
 import { stripHtml } from '../utils/security.js';
 import { recordAuditLog } from '../services/audit.js';
 import { UPLOAD_DIR, verifyMagicBytes, stripExifFromJpeg } from '../services/upload.js';
@@ -53,13 +54,7 @@ function upsertSetting(key: string, value: string) {
 }
 
 function canManageAppSettings(user: User): boolean {
-  if (user.systemRole === 'SUPER_ADMIN') return true;
-  const managerRow = db
-    .select({ id: groupMembers.id })
-    .from(groupMembers)
-    .where(and(eq(groupMembers.userId, user.id), eq(groupMembers.groupRole, 'GROUP_MANAGER')))
-    .get();
-  return Boolean(managerRow);
+  return user.systemRole === 'SUPER_ADMIN';
 }
 
 function clampInt(raw: string | null, fallback: number, min: number, max: number): number {
@@ -133,7 +128,7 @@ settingsRouter.patch(
       return c.json(
         {
           success: false,
-          error: 'Hanya Pengelola Grup atau Super Admin yang dapat mengubah nama organisasi.',
+          error: 'Hanya Super Admin yang dapat mengubah nama organisasi.',
         },
         403
       );
@@ -156,7 +151,7 @@ settingsRouter.patch(
       entityId: ORG_KEY,
       oldValues: { organizationName: oldOrg },
       newValues: { organizationName: sanitized },
-      ipAddress: c.req.header('x-forwarded-for') || null,
+      ipAddress: getClientIp(c),
     });
 
     return c.json({
@@ -182,7 +177,7 @@ settingsRouter.patch(
       return c.json(
         {
           success: false,
-          error: 'Hanya Pengelola Grup atau Super Admin yang dapat mengubah nama brand.',
+          error: 'Hanya Super Admin yang dapat mengubah nama brand.',
         },
         403
       );
@@ -209,7 +204,7 @@ settingsRouter.patch(
       entityId: BRAND_KEY,
       oldValues: { brandName: oldBrand },
       newValues: { brandName: nextBrand },
-      ipAddress: c.req.header('x-forwarded-for') || null,
+      ipAddress: getClientIp(c),
     });
 
     return c.json({ success: true, brandName: nextBrand });
@@ -259,7 +254,7 @@ settingsRouter.patch(
       return c.json(
         {
           success: false,
-          error: 'Hanya Pengelola Grup atau Super Admin yang dapat mengubah tampilan halaman masuk.',
+          error: 'Hanya Super Admin yang dapat mengubah tampilan halaman masuk.',
         },
         403
       );
@@ -296,7 +291,7 @@ settingsRouter.patch(
       entityId: BG_MODE_KEY,
       oldValues: prev,
       newValues: next,
-      ipAddress: c.req.header('x-forwarded-for') || null,
+      ipAddress: getClientIp(c),
     });
 
     return c.json({ success: true, ...next });
@@ -309,7 +304,7 @@ settingsRouter.post('/login-bg', authMiddleware, csrfProtection, async (c) => {
     return c.json(
       {
         success: false,
-        error: 'Hanya Pengelola Grup atau Super Admin yang dapat mengunggah latar halaman masuk.',
+        error: 'Hanya Super Admin yang dapat mengunggah latar halaman masuk.',
       },
       403
     );
@@ -363,7 +358,7 @@ settingsRouter.delete('/login-bg', authMiddleware, csrfProtection, async (c) => 
     return c.json(
       {
         success: false,
-        error: 'Hanya Pengelola Grup atau Super Admin yang dapat mereset latar halaman masuk.',
+        error: 'Hanya Super Admin yang dapat mereset latar halaman masuk.',
       },
       403
     );

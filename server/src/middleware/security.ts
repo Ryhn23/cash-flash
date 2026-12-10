@@ -5,7 +5,7 @@ import { bodyLimit } from 'hono/body-limit';
 export const securityHeadersMiddleware = secureHeaders({
   contentSecurityPolicy: {
     defaultSrc: ["'self'"],
-    scriptSrc: ["'self'", "'unsafe-inline'"],
+    scriptSrc: ["'self'"],
     styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
     imgSrc: ["'self'", 'data:', 'blob:'],
     fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
@@ -14,6 +14,8 @@ export const securityHeadersMiddleware = secureHeaders({
     baseUri: ["'self'"],
     frameAncestors: ["'none'"],
   },
+  strictTransportSecurity:
+    process.env.NODE_ENV === 'production' ? 'max-age=31536000; includeSubDomains' : false,
   xFrameOptions: 'DENY',
   xContentTypeOptions: 'nosniff',
   referrerPolicy: 'strict-origin-when-cross-origin',

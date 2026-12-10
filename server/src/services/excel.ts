@@ -4,6 +4,7 @@ import { db } from '../db/index.js';
 import { transactions, groupCategories, users } from '../db/schema.js';
 import { eq, and } from 'drizzle-orm';
 import { recalculateGroupAnomalies } from './anomaly.js';
+import { getDefaultAccountId } from './accounts.js';
 import { v4 as uuidv4 } from 'uuid';
 
 export interface ExportTransactionData {
@@ -113,10 +114,10 @@ export async function generateSafirExcelWorkbook(
       tx.dataStatus === 'VERIFIED_DUPLICATE_OK'
         ? 'VERIFIED_OK'
         : tx.dataStatus === 'POTENTIAL_DUPLICATE'
-        ? 'MUNGKIN_DOBEL'
-        : tx.dataStatus === 'INCOMPLETE'
-        ? 'DATA_BELUM_LENGKAP'
-        : 'OK',
+          ? 'MUNGKIN_DOBEL'
+          : tx.dataStatus === 'INCOMPLETE'
+            ? 'DATA_BELUM_LENGKAP'
+            : 'OK',
       sanitizeFormula(tx.creatorName),
       sanitizeFormula(tx.verificationNote || ''),
     ];
@@ -228,7 +229,7 @@ export async function generateSafirExcelWorkbook(
 
     row.values = [
       idx + 1,
-      catName,
+      sanitizeFormula(catName),
       { formula: countFormula },
       { formula: sumFormula },
       { formula: percentFormula },
@@ -316,6 +317,73 @@ export async function generateSafirExcelWorkbook(
   return await workbook.xlsx.writeBuffer();
 }
 
+const MAX_XLSX_ENTRIES = 200;
+const MAX_XLSX_UNCOMPRESSED_BYTES = 25 * 1024 * 1024;
+const MAX_IMPORT_ROWS = 2000;
+
+function validateXlsxArchiveLimits(buffer: Buffer): void {
+  if (
+    buffer.length < 22 ||
+    buffer[0] !== 0x50 ||
+    buffer[1] !== 0x4b ||
+    buffer[2] !== 0x03 ||
+    buffer[3] !== 0x04
+  ) {
+    throw new Error('Format file tidak valid: Berkas bukan arsip .xlsx yang sah');
+  }
+
+  // Locate End of Central Directory (EOCD: 0x06054b50) within last 64KB
+  const minOffset = Math.max(0, buffer.length - 65557);
+  let eocdOffset = -1;
+  for (let i = buffer.length - 22; i >= minOffset; i--) {
+    if (
+      buffer[i] === 0x50 &&
+      buffer[i + 1] === 0x4b &&
+      buffer[i + 2] === 0x05 &&
+      buffer[i + 3] === 0x06
+    ) {
+      eocdOffset = i;
+      break;
+    }
+  }
+
+  if (eocdOffset === -1) {
+    throw new Error('Format file tidak valid: Struktur arsip .xlsx rusak');
+  }
+
+  const totalEntries = buffer.readUInt16LE(eocdOffset + 10);
+  const centralDirOffset = buffer.readUInt32LE(eocdOffset + 16);
+
+  if (totalEntries > MAX_XLSX_ENTRIES) {
+    throw new Error(`Arsip .xlsx melebihi batas maksimum ${MAX_XLSX_ENTRIES} entri`);
+  }
+
+  let offset = centralDirOffset;
+  let totalUncompressed = 0;
+  for (let idx = 0; idx < totalEntries; idx++) {
+    if (offset + 46 > buffer.length) {
+      throw new Error('Format file tidak valid: Direktori arsip .xlsx rusak');
+    }
+    if (
+      buffer[offset] !== 0x50 ||
+      buffer[offset + 1] !== 0x4b ||
+      buffer[offset + 2] !== 0x01 ||
+      buffer[offset + 3] !== 0x02
+    ) {
+      throw new Error('Format file tidak valid: Entri direktori .xlsx tidak valid');
+    }
+    const uncompressedSize = buffer.readUInt32LE(offset + 24);
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > MAX_XLSX_UNCOMPRESSED_BYTES) {
+      throw new Error('Ukuran isi arsip .xlsx setelah dekompresi melebihi batas maksimum 25MB');
+    }
+    const fileNameLen = buffer.readUInt16LE(offset + 28);
+    const extraLen = buffer.readUInt16LE(offset + 30);
+    const commentLen = buffer.readUInt16LE(offset + 32);
+    offset += 46 + fileNameLen + extraLen + commentLen;
+  }
+}
+
 /**
  * Dry-run parse and validate uploaded Excel file
  */
@@ -324,6 +392,8 @@ export async function parseAndValidateExcel(
   groupId: string,
   categories?: Array<{ id: string; name: string }>
 ) {
+  validateXlsxArchiveLimits(buffer);
+
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as any);
 
@@ -407,6 +477,9 @@ export async function parseAndValidateExcel(
 
   worksheet.eachRow((row, rowNumber) => {
     if (rowNumber <= headerRowIndex) return;
+    if (parsedRows.length >= MAX_IMPORT_ROWS) {
+      throw new Error('Jumlah baris melebihi batas maksimum 2.000 baris per impor');
+    }
 
     const getVal = (col?: number) => {
       if (!col) return '';
@@ -535,14 +608,23 @@ export async function commitImportedRows(
     totalPrice: number;
     type: 'EXPENSE' | 'INCOME';
     note?: string;
-  }>
+  }>,
+  options?: {
+    approvalEnabled?: number;
+    approvalThreshold?: number;
+    isEditorRequiringApproval?: boolean;
+  }
 ) {
   const insertedIds: string[] = [];
+  const defaultAccountId = getDefaultAccountId(groupId);
+  const approvalThreshold = options?.approvalThreshold || 0;
+  const checkApproval = Boolean(options?.isEditorRequiringApproval && options?.approvalEnabled === 1);
 
   db.transaction((tx) => {
     for (const r of rows) {
       const id = uuidv4();
       insertedIds.push(id);
+      const approvalStatus = checkApproval && r.totalPrice >= approvalThreshold ? 'PENDING' : 'APPROVED';
       tx.insert(transactions)
         .values({
           id,
@@ -551,11 +633,13 @@ export async function commitImportedRows(
           type: r.type,
           description: r.description,
           categoryId: r.categoryId,
+          accountId: defaultAccountId,
           quantity: r.quantity,
           unit: r.unit || 'Unit',
           unitPrice: r.unitPrice,
           totalPrice: r.totalPrice,
           dataStatus: 'OK', // will be evaluated by recalculateGroupAnomalies
+          approvalStatus,
           verificationNote: r.note || null,
           createdBy: userId,
           updatedBy: userId,

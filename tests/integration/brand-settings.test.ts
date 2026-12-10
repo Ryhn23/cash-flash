@@ -26,6 +26,7 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
   const app = createTestApp();
   assert.equal(DEFAULT_BRAND_NAME, 'NextCash');
 
+  const adminId = uuidv4();
   const managerId = uuidv4();
   const editorId = uuidv4();
   const groupId = uuidv4();
@@ -33,6 +34,7 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
 
   db.insert(users)
     .values([
+      { id: adminId, name: 'Brand SuperAdmin', email: `adm_${Date.now()}@test.com`, passwordHash, systemRole: 'SUPER_ADMIN', isActive: 1 },
       { id: managerId, name: 'Brand Manager', email: `mgr_${Date.now()}@test.com`, passwordHash, systemRole: 'USER', isActive: 1 },
       { id: editorId, name: 'Brand Editor', email: `edt_${Date.now()}@test.com`, passwordHash, systemRole: 'USER', isActive: 1 },
     ])
@@ -54,6 +56,8 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
     ])
     .run();
 
+  const adminToken = generateSessionToken();
+  const adminCsrf = generateCsrfToken();
   const mgrToken = generateSessionToken();
   const mgrCsrf = generateCsrfToken();
   const edtToken = generateSessionToken();
@@ -62,6 +66,7 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
 
   db.insert(sessions)
     .values([
+      { id: uuidv4(), userId: adminId, tokenHash: hashToken(adminToken), csrfToken: adminCsrf, expiresAt },
       { id: uuidv4(), userId: managerId, tokenHash: hashToken(mgrToken), csrfToken: mgrCsrf, expiresAt },
       { id: uuidv4(), userId: editorId, tokenHash: hashToken(edtToken), csrfToken: edtCsrf, expiresAt },
     ])
@@ -74,7 +79,7 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
     const getJson = (await getRes.json()) as { success: boolean; brandName: string; organizationName: string };
     assert.equal(getJson.brandName, 'NextCash');
 
-    // 1b. EDITOR cannot update organizationName (403); GROUP_MANAGER can
+    // 1b. EDITOR & GROUP_MANAGER cannot update global organizationName (403); SUPER_ADMIN can (200)
     const edtOrgRes = await app.request('/api/settings/organization', {
       method: 'PATCH',
       headers: {
@@ -86,19 +91,30 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
     });
     assert.equal(edtOrgRes.status, 403);
 
-    const mgrOrgRes = await app.request('/api/settings/organization', {
+    const mgrOrgForbidden = await app.request('/api/settings/organization', {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
         Cookie: `nextcash_session=${mgrToken}`,
         'x-csrf-token': mgrCsrf,
       },
+      body: JSON.stringify({ organizationName: 'Yayasan Test' }),
+    });
+    assert.equal(mgrOrgForbidden.status, 403);
+
+    const adminOrgRes = await app.request('/api/settings/organization', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `nextcash_session=${adminToken}`,
+        'x-csrf-token': adminCsrf,
+      },
       body: JSON.stringify({ organizationName: '<b>Cinta Kasih Fatimah</b> Foundation' }),
     });
-    assert.equal(mgrOrgRes.status, 200);
-    const mgrOrgJson = (await mgrOrgRes.json()) as { brandName: string; organizationName: string };
-    assert.equal(mgrOrgJson.brandName, 'NextCash');
-    assert.equal(mgrOrgJson.organizationName, 'Cinta Kasih Fatimah Foundation');
+    assert.equal(adminOrgRes.status, 200);
+    const adminOrgJson = (await adminOrgRes.json()) as { brandName: string; organizationName: string };
+    assert.equal(adminOrgJson.brandName, 'NextCash');
+    assert.equal(adminOrgJson.organizationName, 'Cinta Kasih Fatimah Foundation');
 
     // 2. Public GET /login-appearance returns default appearance
     const appRes = await app.request('/api/settings/login-appearance');
@@ -107,7 +123,7 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
     assert.equal(appJson.bgMode, 'default');
     assert.equal(appJson.bgUrl, DEFAULT_LOGIN_BG_URL);
 
-    // 3. EDITOR is forbidden from updating login appearance (403)
+    // 3. EDITOR & GROUP_MANAGER are forbidden from updating login appearance (403)
     const edtRes = await app.request('/api/settings/login-appearance', {
       method: 'PATCH',
       headers: {
@@ -119,13 +135,24 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
     });
     assert.equal(edtRes.status, 403);
 
-    // 4. GROUP_MANAGER can update blur/overlay/mode
-    const patchRes = await app.request('/api/settings/login-appearance', {
+    const mgrResForbidden = await app.request('/api/settings/login-appearance', {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
         Cookie: `nextcash_session=${mgrToken}`,
         'x-csrf-token': mgrCsrf,
+      },
+      body: JSON.stringify({ bgMode: 'none' }),
+    });
+    assert.equal(mgrResForbidden.status, 403);
+
+    // 4. SUPER_ADMIN can update blur/overlay/mode
+    const patchRes = await app.request('/api/settings/login-appearance', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `nextcash_session=${adminToken}`,
+        'x-csrf-token': adminCsrf,
       },
       body: JSON.stringify({ bgMode: 'default', blur: 12, overlay: 65 }),
     });
@@ -140,8 +167,8 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
     const badUpload = await app.request('/api/settings/login-bg', {
       method: 'POST',
       headers: {
-        Cookie: `nextcash_session=${mgrToken}`,
-        'x-csrf-token': mgrCsrf,
+        Cookie: `nextcash_session=${adminToken}`,
+        'x-csrf-token': adminCsrf,
       },
       body: badForm,
     });
@@ -153,8 +180,8 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
     const goodUpload = await app.request('/api/settings/login-bg', {
       method: 'POST',
       headers: {
-        Cookie: `nextcash_session=${mgrToken}`,
-        'x-csrf-token': mgrCsrf,
+        Cookie: `nextcash_session=${adminToken}`,
+        'x-csrf-token': adminCsrf,
       },
       body: goodForm,
     });
@@ -170,8 +197,8 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
     const delRes = await app.request('/api/settings/login-bg', {
       method: 'DELETE',
       headers: {
-        Cookie: `nextcash_session=${mgrToken}`,
-        'x-csrf-token': mgrCsrf,
+        Cookie: `nextcash_session=${adminToken}`,
+        'x-csrf-token': adminCsrf,
       },
     });
     assert.equal(delRes.status, 200);
@@ -193,8 +220,9 @@ test('Brand & Login Appearance Settings Integration Tests', async () => {
         set: { value: '', updatedAt: new Date().toISOString() },
       })
       .run();
-    db.delete(auditLogs).where(eq(auditLogs.actorId, managerId)).run();
+    db.delete(auditLogs).where(eq(auditLogs.actorId, adminId)).run();
     db.delete(financialGroups).where(eq(financialGroups.id, groupId)).run();
+    db.delete(users).where(eq(users.id, adminId)).run();
     db.delete(users).where(eq(users.id, managerId)).run();
     db.delete(users).where(eq(users.id, editorId)).run();
   }

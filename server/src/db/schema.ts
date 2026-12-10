@@ -22,6 +22,7 @@ export const sessions = sqliteTable('sessions', {
   ipAddress: text('ip_address'),
   userAgent: text('user_agent'),
   expiresAt: text('expires_at').notNull(),
+  lastActiveAt: text('last_active_at'),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (table) => ({
   sessionExpiresIdx: index('sessions_expires_at_idx').on(table.expiresAt),

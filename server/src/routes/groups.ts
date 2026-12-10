@@ -18,14 +18,15 @@ import {
 } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { csrfProtection } from '../middleware/csrf.js';
 import { requireSuperAdmin, requireGroupAccess } from '../middleware/rbac.js';
 import { recordAuditLog } from '../services/audit.js';
-import { getReceiptAbsolutePath } from '../services/upload.js';
+import { safeDeletePhysicalFileIfUnused } from '../services/documents.js';
 import type { AppEnv } from '../types/env.js';
 
 export const groupsRouter = new Hono<AppEnv>();
 
-groupsRouter.use('*', authMiddleware);
+groupsRouter.use('*', authMiddleware, csrfProtection);
 
 const DEFAULT_CATEGORIES = [
   'Tempat Tinggal',
@@ -298,7 +299,7 @@ groupsRouter.delete('/:groupId', requireSuperAdmin, async (c) => {
   }
 
   try {
-    // 1. Delete associated uploaded receipt files from disk
+    // 1. Collect associated uploaded receipt files before DB cascade delete
     const groupTxs = db
       .select({ receiptPath: transactions.receiptPath })
       .from(transactions)
@@ -319,21 +320,15 @@ groupsRouter.delete('/:groupId', requireSuperAdmin, async (c) => {
       if (doc.filePath) filesToDelete.add(doc.filePath);
     }
 
-    for (const fileRef of filesToDelete) {
-      const fullPath = getReceiptAbsolutePath(fileRef);
-      if (fullPath && fs.existsSync(fullPath)) {
-        try {
-          fs.unlinkSync(fullPath);
-        } catch {
-          // Ignore file unlink error
-        }
-      }
-    }
-
-    // 2. Cascade delete from database
+    // 2. Cascade delete from database first
     db.transaction((tx) => {
       tx.delete(financialGroups).where(eq(financialGroups.id, groupId)).run();
     });
+
+    // 3. Safely delete physical files only if no other group references them
+    for (const fileRef of filesToDelete) {
+      safeDeletePhysicalFileIfUnused(fileRef);
+    }
 
     // Record audit log with groupId: null so it survives in global audit logs
     recordAuditLog({
@@ -346,8 +341,9 @@ groupsRouter.delete('/:groupId', requireSuperAdmin, async (c) => {
     });
 
     return c.json({ success: true, message: 'Grup keuangan beserta seluruh data terkait berhasil dihapus secara permanen' });
-  } catch (err: any) {
-    return c.json({ success: false, error: err.message || 'Gagal menghapus grup keuangan' }, 500);
+  } catch (err) {
+    console.error('[Groups] Failed to delete group:', err);
+    return c.json({ success: false, error: 'Gagal menghapus grup keuangan' }, 500);
   }
 });
 
@@ -442,6 +438,31 @@ groupsRouter.patch(
     const targetUserId = c.req.param('userId');
     const { groupRole } = c.req.valid('json');
 
+    const membership = db
+      .select()
+      .from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId)))
+      .get();
+
+    if (!membership) {
+      return c.json({ success: false, error: 'Anggota tidak ditemukan dalam grup ini' }, 404);
+    }
+
+    if (actor.systemRole !== 'SUPER_ADMIN' && actor.id === targetUserId && groupRole !== 'GROUP_MANAGER') {
+      return c.json({ success: false, error: 'Tidak dapat menurunkan peran Anda sendiri di grup ini' }, 400);
+    }
+
+    if (membership.groupRole === 'GROUP_MANAGER' && groupRole !== 'GROUP_MANAGER') {
+      const managerCount = db
+        .select({ id: groupMembers.id })
+        .from(groupMembers)
+        .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.groupRole, 'GROUP_MANAGER')))
+        .all().length;
+      if (managerCount <= 1) {
+        return c.json({ success: false, error: 'Grup harus memiliki minimal satu Pengelola Grup' }, 400);
+      }
+    }
+
     db.update(groupMembers)
       .set({ groupRole })
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId)))
@@ -453,6 +474,7 @@ groupsRouter.patch(
       action: 'UPDATE_MEMBER_ROLE',
       entityType: 'MEMBER',
       entityId: targetUserId,
+      oldValues: { groupRole: membership.groupRole },
       newValues: { groupRole },
     });
 
@@ -466,6 +488,31 @@ groupsRouter.delete('/:groupId/members/:userId', requireGroupAccess('GROUP_MANAG
   const groupId = c.req.param('groupId');
   const targetUserId = c.req.param('userId');
 
+  const membership = db
+    .select()
+    .from(groupMembers)
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId)))
+    .get();
+
+  if (!membership) {
+    return c.json({ success: false, error: 'Anggota tidak ditemukan dalam grup ini' }, 404);
+  }
+
+  if (actor.systemRole !== 'SUPER_ADMIN' && actor.id === targetUserId) {
+    return c.json({ success: false, error: 'Tidak dapat mengeluarkan diri Anda sendiri dari grup ini' }, 400);
+  }
+
+  if (membership.groupRole === 'GROUP_MANAGER') {
+    const managerCount = db
+      .select({ id: groupMembers.id })
+      .from(groupMembers)
+      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.groupRole, 'GROUP_MANAGER')))
+      .all().length;
+    if (managerCount <= 1) {
+      return c.json({ success: false, error: 'Grup harus memiliki minimal satu Pengelola Grup' }, 400);
+    }
+  }
+
   db.delete(groupMembers)
     .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, targetUserId)))
     .run();
@@ -476,6 +523,7 @@ groupsRouter.delete('/:groupId/members/:userId', requireGroupAccess('GROUP_MANAG
     action: 'REMOVE_MEMBER',
     entityType: 'MEMBER',
     entityId: targetUserId,
+    oldValues: { groupRole: membership.groupRole },
   });
 
   return c.json({ success: true, message: 'Anggota berhasil dikeluarkan dari grup' });

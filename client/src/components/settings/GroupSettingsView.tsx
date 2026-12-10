@@ -30,7 +30,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   const { t } = useTranslation();
   const { organizationName, setOrganizationName, loginAppearance, setLoginAppearance, user } = useAppStore();
   const [activeSubTab, setActiveSubTab] = useState<SettingsTab>('general');
-  const canEditAppearance = canManage || user?.systemRole === 'SUPER_ADMIN';
+  const canEditAppearance = user?.systemRole === 'SUPER_ADMIN';
 
   // Organization Name State
   const [orgInput, setOrgInput] = useState(organizationName);

@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { eq, and, desc, sql, gte, lte, isNull, or, like } from 'drizzle-orm';
+import path from 'node:path';
+import { eq, and, desc, sql, gte, lte, isNull, or, like, ne } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
 import {
@@ -14,19 +15,78 @@ import {
 } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
+import { rateLimit, getClientIp } from '../middleware/rate-limit.js';
 import { recordAuditLog } from '../services/audit.js';
 import { recalculateGroupAnomalies } from '../services/anomaly.js';
 import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
 import { getDefaultAccountId } from '../services/accounts.js';
-import { saveUploadedReceiptWithMeta } from '../services/upload.js';
+import { saveUploadedReceiptWithMeta, getReceiptAbsolutePath } from '../services/upload.js';
 import { ensureDocumentForReceiptPath, syncTransactionReceiptPath } from '../services/documents.js';
 import fs from 'node:fs';
 import type { AppEnv } from '../types/env.js';
 
 export const transactionsRouter = new Hono<AppEnv>();
 
-transactionsRouter.use('*', authMiddleware);
+transactionsRouter.use('*', authMiddleware, csrfProtection);
+
+const receiptUploadRateLimiter = rateLimit({
+  storeName: 'receipt-upload',
+  max: process.env.NODE_ENV === 'test' ? 1000 : 40,
+  windowMs: 15 * 60 * 1000,
+  keyGenerator: (c) => c.get('user')?.id || getClientIp(c),
+  message: 'Batas unggah lampiran tercapai. Silakan tunggu beberapa saat.',
+});
+
+const RECEIPT_FILENAME_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|jpeg|webp|pdf)$/i;
+
+function validateGroupCategory(groupId: string, categoryId: string): boolean {
+  const cat = db
+    .select({ id: groupCategories.id })
+    .from(groupCategories)
+    .where(and(eq(groupCategories.id, categoryId), eq(groupCategories.groupId, groupId)))
+    .get();
+  return Boolean(cat);
+}
+
+function validateGroupReceiptPath(
+  groupId: string,
+  receiptPath: string
+): { ok: true } | { ok: false; status: 400 | 403; error: string } {
+  if (receiptPath !== path.basename(receiptPath) || !RECEIPT_FILENAME_REGEX.test(receiptPath)) {
+    return { ok: false, status: 400, error: 'Format nama berkas lampiran tidak valid' };
+  }
+
+  const existingDoc = db
+    .select({ groupId: groupDocuments.groupId })
+    .from(groupDocuments)
+    .where(eq(groupDocuments.filePath, receiptPath))
+    .get();
+
+  if (existingDoc) {
+    if (existingDoc.groupId !== groupId) {
+      return { ok: false, status: 403, error: 'Akses ditolak: Berkas lampiran milik grup lain' };
+    }
+    return { ok: true };
+  }
+
+  const otherGroupTx = db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(and(eq(transactions.receiptPath, receiptPath), ne(transactions.groupId, groupId)))
+    .get();
+
+  if (otherGroupTx) {
+    return { ok: false, status: 403, error: 'Akses ditolak: Berkas lampiran milik grup lain' };
+  }
+
+  if (!getReceiptAbsolutePath(receiptPath)) {
+    return { ok: false, status: 400, error: 'Berkas lampiran tidak ditemukan' };
+  }
+
+  return { ok: true };
+}
 
 // Transaction creation / update schema
 const transactionBaseSchema = z.object({
@@ -103,13 +163,14 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
   }
 
   if (search) {
-    const kw = `%${search}%`;
+    const escapedSearch = search.replace(/[\\%_]/g, '\\$&');
+    const kw = `%${escapedSearch}%`;
     conditions.push(
       or(
-        like(transactions.description, kw),
-        like(groupCategories.name, kw),
-        like(transactions.verificationNote, kw),
-        like(users.name, kw)
+        sql`${transactions.description} LIKE ${kw} ESCAPE '\\'`,
+        sql`${groupCategories.name} LIKE ${kw} ESCAPE '\\'`,
+        sql`${transactions.verificationNote} LIKE ${kw} ESCAPE '\\'`,
+        sql`${users.name} LIKE ${kw} ESCAPE '\\'`
       )!
     );
   }
@@ -203,6 +264,17 @@ transactionsRouter.post(
         { success: false, error: `Periode ${extractPeriod(body.txDate)} sudah ditutup buku` },
         403
       );
+    }
+
+    if (body.categoryId && !validateGroupCategory(groupId, body.categoryId)) {
+      return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 400);
+    }
+
+    if (body.receiptPath) {
+      const receiptCheck = validateGroupReceiptPath(groupId, body.receiptPath);
+      if (!receiptCheck.ok) {
+        return c.json({ success: false, error: receiptCheck.error }, receiptCheck.status);
+      }
     }
 
     // Account IDOR & default assignment
@@ -350,6 +422,19 @@ transactionsRouter.patch(
       return c.json({ success: false, error: 'Transaksi tidak ditemukan pada grup ini' }, 404);
     }
 
+    if (
+      group.approvalEnabled === 1 &&
+      groupRole === 'EDITOR' &&
+      actor.systemRole !== 'SUPER_ADMIN' &&
+      currentTx.approvalStatus === 'APPROVED' &&
+      currentTx.approvedBy !== null
+    ) {
+      return c.json(
+        { success: false, error: 'Transaksi yang sudah disetujui pengelola tidak dapat diubah oleh Editor' },
+        403
+      );
+    }
+
     // Period Lock Guard (both original date and target date)
     if (isPeriodClosed(groupId, currentTx.txDate)) {
       return c.json(
@@ -362,6 +447,17 @@ transactionsRouter.patch(
         { success: false, error: `Periode ${extractPeriod(body.txDate)} sudah ditutup buku` },
         403
       );
+    }
+
+    if (body.categoryId && !validateGroupCategory(groupId, body.categoryId)) {
+      return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 400);
+    }
+
+    if (body.receiptPath) {
+      const receiptCheck = validateGroupReceiptPath(groupId, body.receiptPath);
+      if (!receiptCheck.ok) {
+        return c.json({ success: false, error: receiptCheck.error }, receiptCheck.status);
+      }
     }
 
     if (body.accountId) {
@@ -420,10 +516,10 @@ transactionsRouter.patch(
     if (body.receiptPath !== undefined) setValues.receiptPath = body.receiptPath;
 
     if (
-      currentTx.approvalStatus === 'REJECTED' &&
       group.approvalEnabled === 1 &&
       groupRole === 'EDITOR' &&
-      actor.systemRole !== 'SUPER_ADMIN'
+      actor.systemRole !== 'SUPER_ADMIN' &&
+      (currentTx.approvalStatus === 'REJECTED' || totalPrice >= (group.approvalThreshold || 0))
     ) {
       setValues.approvalStatus = 'PENDING';
       setValues.approvedBy = null;
@@ -464,6 +560,8 @@ transactionsRouter.delete('/:groupId/transactions/:txId', requireGroupAccess('ED
   const actor = c.get('user');
   const groupId = c.req.param('groupId');
   const txId = c.req.param('txId');
+  const group = c.get('group') as FinancialGroup;
+  const groupRole = c.get('groupRole');
 
   // Strict IDOR Check
   const currentTx = db
@@ -474,6 +572,19 @@ transactionsRouter.delete('/:groupId/transactions/:txId', requireGroupAccess('ED
 
   if (!currentTx) {
     return c.json({ success: false, error: 'Transaksi tidak ditemukan pada grup ini' }, 404);
+  }
+
+  if (
+    group.approvalEnabled === 1 &&
+    groupRole === 'EDITOR' &&
+    actor.systemRole !== 'SUPER_ADMIN' &&
+    currentTx.approvalStatus === 'APPROVED' &&
+    currentTx.approvedBy !== null
+  ) {
+    return c.json(
+      { success: false, error: 'Transaksi yang sudah disetujui pengelola tidak dapat dihapus oleh Editor' },
+      403
+    );
   }
 
   if (isPeriodClosed(groupId, currentTx.txDate)) {
@@ -567,7 +678,7 @@ transactionsRouter.post(
 );
 
 // POST /api/groups/:groupId/transactions/:txId/receipt - Upload receipt (EDITOR)
-transactionsRouter.post('/:groupId/transactions/:txId/receipt', requireGroupAccess('EDITOR'), async (c) => {
+transactionsRouter.post('/:groupId/transactions/:txId/receipt', requireGroupAccess('EDITOR'), receiptUploadRateLimiter, async (c) => {
   const actor = c.get('user');
   const groupId = c.req.param('groupId');
   const txId = c.req.param('txId');

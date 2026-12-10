@@ -13,11 +13,16 @@ services:
       - PORT=3001
       - DATA_DIR=/app/data
       - UPLOAD_DIR=/app/uploads
-      - SESSION_SECRET=${SESSION_SECRET:-nextcash-production-secret-random-token-key}
       - ADMIN_NAME=${ADMIN_NAME:-Administrator Utama}
       - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@nextcash.io}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-AdminPassword123!}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
       - AUTO_SEED=${AUTO_SEED:-false}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 1g
     volumes:
       - nextcash-data:/app/data
       - nextcash-uploads:/app/uploads

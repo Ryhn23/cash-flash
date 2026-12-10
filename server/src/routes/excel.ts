@@ -11,8 +11,10 @@ import {
   type FinancialGroup,
 } from '../db/schema.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
 import { rateLimit } from '../middleware/rate-limit.js';
+import { stripHtml } from '../utils/security.js';
 import { recordAuditLog } from '../services/audit.js';
 import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
 import {
@@ -25,7 +27,7 @@ import type { AppEnv } from '../types/env.js';
 
 export const excelRouter = new Hono<AppEnv>();
 
-excelRouter.use('*', authMiddleware);
+excelRouter.use('*', authMiddleware, csrfProtection);
 
 // Rate limit import: max 10 imports per hour
 const importRateLimiter = rateLimit({
@@ -144,34 +146,48 @@ excelRouter.post(
 excelRouter.post(
   '/:groupId/import/commit',
   requireGroupAccess('EDITOR'),
+  importRateLimiter,
   zValidator(
     'json',
     z.object({
-      rows: z.array(
-        z.object({
-          txDate: z.string(),
-          description: z.string(),
-          categoryId: z.string().uuid().nullable().optional(),
-          quantity: z.number().positive(),
-          unit: z.string(),
-          unitPrice: z.number().nonnegative(),
-          totalPrice: z.number().int().nonnegative(),
-          type: z.enum(['EXPENSE', 'INCOME']).default('EXPENSE'),
-          note: z.string().optional(),
-        })
-      ),
+      rows: z
+        .array(
+          z.object({
+            txDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal harus YYYY-MM-DD'),
+            description: z.string().trim().min(1).max(500).transform(stripHtml),
+            categoryId: z.string().uuid().nullable().optional(),
+            quantity: z.number().finite().positive().max(1_000_000_000),
+            unit: z.string().trim().min(1).max(50).transform(stripHtml),
+            unitPrice: z.number().finite().min(0).max(100_000_000_000_000),
+            totalPrice: z.number().int().finite().min(0).max(100_000_000_000_000),
+            type: z.enum(['EXPENSE', 'INCOME']).default('EXPENSE'),
+            note: z.string().trim().max(500).transform(stripHtml).optional(),
+          })
+        )
+        .min(1, 'Tidak ada baris yang valid untuk diimpor')
+        .max(500, 'Maksimal 500 baris per sekali impor'),
     })
   ),
   async (c) => {
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
+    const group = c.get('group') as FinancialGroup;
+    const groupRole = c.get('groupRole');
     const { rows } = c.req.valid('json');
 
-    if (rows.length === 0) {
-      return c.json({ success: false, error: 'Tidak ada baris yang valid untuk diimpor' }, 400);
-    }
+    const validCategoryIds = new Set(
+      db
+        .select({ id: groupCategories.id })
+        .from(groupCategories)
+        .where(eq(groupCategories.groupId, groupId))
+        .all()
+        .map((cat) => cat.id)
+    );
 
     for (const r of rows) {
+      if (r.categoryId && !validCategoryIds.has(r.categoryId)) {
+        return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 400);
+      }
       if (isPeriodClosed(groupId, r.txDate)) {
         return c.json(
           { success: false, error: `Periode ${extractPeriod(r.txDate)} sudah ditutup buku` },
@@ -180,7 +196,14 @@ excelRouter.post(
       }
     }
 
-    const insertedCount = await commitImportedRows(groupId, actor.id, rows as any);
+    const isEditorRequiringApproval =
+      group.approvalEnabled === 1 && groupRole === 'EDITOR' && actor.systemRole !== 'SUPER_ADMIN';
+
+    const insertedCount = await commitImportedRows(groupId, actor.id, rows as any, {
+      approvalEnabled: group.approvalEnabled,
+      approvalThreshold: group.approvalThreshold,
+      isEditorRequiringApproval,
+    });
 
     recordAuditLog({
       groupId,

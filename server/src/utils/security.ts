@@ -1,6 +1,19 @@
 import crypto from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 
+export const PASSWORD_STRENGTH_ERROR =
+  'Kata sandi minimal 8 karakter serta mengandung huruf besar, huruf kecil, dan angka';
+
+export function validatePasswordStrength(password: string): { valid: boolean; error?: string } {
+  if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
+    return { valid: false, error: PASSWORD_STRENGTH_ERROR };
+  }
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
+    return { valid: false, error: PASSWORD_STRENGTH_ERROR };
+  }
+  return { valid: true };
+}
+
 /**
  * Hash password using Argon2id
  */

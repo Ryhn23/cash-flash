@@ -5,21 +5,26 @@ import { eq, desc } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
 import { users, groupMembers, financialGroups, sessions, transactions, auditLogs } from '../db/schema.js';
-import { hashPassword, stripHtml } from '../utils/security.js';
+import { hashPassword, stripHtml, validatePasswordStrength, PASSWORD_STRENGTH_ERROR } from '../utils/security.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { csrfProtection } from '../middleware/csrf.js';
 import { requireSuperAdmin } from '../middleware/rbac.js';
 import { recordAuditLog } from '../services/audit.js';
 import type { AppEnv } from '../types/env.js';
 
 export const usersRouter = new Hono<AppEnv>();
 
-usersRouter.use('*', authMiddleware, requireSuperAdmin);
+usersRouter.use('*', authMiddleware, csrfProtection, requireSuperAdmin);
 
 // Schema for user creation
 const createUserSchema = z.object({
   name: z.string().trim().min(2, 'Nama minimal 2 karakter').max(100, 'Nama maksimal 100 karakter').transform(stripHtml),
   email: z.string().trim().email('Format email tidak valid').max(254, 'Email maksimal 254 karakter').transform((val) => stripHtml(val).toLowerCase()),
-  password: z.string().min(8, 'Kata sandi minimal 8 karakter').max(128, 'Kata sandi maksimal 128 karakter'),
+  password: z
+    .string()
+    .min(8, 'Kata sandi minimal 8 karakter')
+    .max(128, 'Kata sandi maksimal 128 karakter')
+    .refine((val) => validatePasswordStrength(val).valid, PASSWORD_STRENGTH_ERROR),
   systemRole: z.enum(['SUPER_ADMIN', 'USER']).default('USER'),
 });
 
@@ -27,7 +32,12 @@ const createUserSchema = z.object({
 const updateUserSchema = z.object({
   name: z.string().trim().min(2, 'Nama minimal 2 karakter').max(100, 'Nama maksimal 100 karakter').transform(stripHtml).optional(),
   email: z.string().trim().email('Format email tidak valid').max(254, 'Email maksimal 254 karakter').transform((val) => stripHtml(val).toLowerCase()).optional(),
-  password: z.string().min(8, 'Kata sandi minimal 8 karakter').max(128, 'Kata sandi maksimal 128 karakter').optional(),
+  password: z
+    .string()
+    .min(8, 'Kata sandi minimal 8 karakter')
+    .max(128, 'Kata sandi maksimal 128 karakter')
+    .refine((val) => validatePasswordStrength(val).valid, PASSWORD_STRENGTH_ERROR)
+    .optional(),
   systemRole: z.enum(['SUPER_ADMIN', 'USER']).optional(),
   isActive: z.number().int().min(0).max(1).optional(),
 });
@@ -166,13 +176,19 @@ usersRouter.patch('/:userId', zValidator('json', updateUserSchema), async (c) =>
 
   db.update(users).set(setValues).where(eq(users.id, userId)).run();
 
+  const auditNewValues: Record<string, unknown> = { ...setValues };
+  delete auditNewValues.passwordHash;
+  if (updates.password) {
+    auditNewValues.passwordChanged = true;
+  }
+
   recordAuditLog({
     actorId: actor.id,
     action: 'UPDATE_USER',
     entityType: 'USER',
     entityId: userId,
     oldValues: { name: targetUser.name, email: targetUser.email, systemRole: targetUser.systemRole, isActive: targetUser.isActive },
-    newValues: setValues,
+    newValues: auditNewValues,
   });
 
   return c.json({ success: true, message: 'Data pengguna berhasil diperbarui' });
@@ -253,7 +269,8 @@ usersRouter.delete('/:userId', async (c) => {
     });
 
     return c.json({ success: true, message: 'Pengguna berhasil dihapus' });
-  } catch (err: any) {
-    return c.json({ success: false, error: err.message || 'Gagal menghapus pengguna dari database' }, 500);
+  } catch (err) {
+    console.error('[Users] Failed to delete user:', err);
+    return c.json({ success: false, error: 'Gagal menghapus pengguna dari database' }, 500);
   }
 });

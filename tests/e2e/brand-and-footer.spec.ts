@@ -16,9 +16,9 @@ test.describe('NextCash Brand, Optional Organization Name, Login Screen & Ray Fo
     await page.getByRole('button', { name: 'Tampilkan teks' }).click();
     await expect(passwordInput).toHaveAttribute('type', 'text');
 
-    // Login as Manager (Bendahara)
-    await page.getByLabel('Alamat Email').fill('bendahara@safir.org');
-    await passwordInput.fill('SafirPassword123!');
+    // Login as SUPER_ADMIN (system-wide settings owner)
+    await page.getByLabel('Alamat Email').fill('admin@nextcash.io');
+    await passwordInput.fill('AdminPassword123!');
     await page.getByRole('button', { name: /Masuk ke Sistem/i }).click();
 
     await expect(page.getByRole('heading', { name: 'Ringkasan Keuangan' }).first()).toBeVisible();

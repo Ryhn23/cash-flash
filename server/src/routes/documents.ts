@@ -8,7 +8,9 @@ import { db } from '../db/index.js';
 import { groupDocuments, transactions, users, type FinancialGroup } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
+import { rateLimit, getClientIp } from '../middleware/rate-limit.js';
 import { recordAuditLog } from '../services/audit.js';
 import { saveUploadedReceiptWithMeta } from '../services/upload.js';
 import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
@@ -21,7 +23,15 @@ import type { AppEnv } from '../types/env.js';
 
 export const documentsRouter = new Hono<AppEnv>();
 
-documentsRouter.use('*', authMiddleware);
+documentsRouter.use('*', authMiddleware, csrfProtection);
+
+const uploadRateLimiter = rateLimit({
+  storeName: 'document-upload',
+  max: process.env.NODE_ENV === 'test' ? 1000 : 40,
+  windowMs: 15 * 60 * 1000,
+  keyGenerator: (c) => c.get('user')?.id || getClientIp(c),
+  message: 'Batas unggah dokumen tercapai. Silakan tunggu beberapa saat.',
+});
 
 function queryGroupDocuments(
   groupId: string,
@@ -118,7 +128,7 @@ documentsRouter.get('/:groupId/documents/export', requireGroupAccess('VIEWER'), 
 });
 
 // POST /api/groups/:groupId/documents
-documentsRouter.post('/:groupId/documents', requireGroupAccess('EDITOR'), async (c) => {
+documentsRouter.post('/:groupId/documents', requireGroupAccess('EDITOR'), uploadRateLimiter, async (c) => {
   const actor = c.get('user');
   const groupId = c.req.param('groupId');
   const body = await c.req.parseBody();

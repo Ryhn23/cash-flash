@@ -7,6 +7,7 @@ import { db } from '../db/index.js';
 import { cashAccounts, transactions } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
 import { recordAuditLog } from '../services/audit.js';
 import { getGroupAccountBalances } from '../services/accounts.js';
@@ -14,7 +15,7 @@ import type { AppEnv } from '../types/env.js';
 
 export const accountsRouter = new Hono<AppEnv>();
 
-accountsRouter.use('*', authMiddleware);
+accountsRouter.use('*', authMiddleware, csrfProtection);
 
 const accountInputSchema = z.object({
   name: z.string().trim().min(2, 'Nama rekening minimal 2 karakter').max(80).transform(stripHtml),

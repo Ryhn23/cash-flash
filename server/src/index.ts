@@ -28,8 +28,11 @@ import type { AppEnv } from './types/env.js';
 
 const app = new Hono<AppEnv>();
 
-// Performance profiling: Attach Server-Timing header to all responses
+// Performance profiling: Attach Server-Timing header in non-production environments (excluding /api/auth/*)
 app.use('*', async (c, next) => {
+  if (process.env.NODE_ENV === 'production' || c.req.path.startsWith('/api/auth/')) {
+    return await next();
+  }
   const start = performance.now();
   await next();
   const dur = (performance.now() - start).toFixed(2);
@@ -87,6 +90,14 @@ app.get('/api/health', (c) => {
     }
   } catch {
     dbStatus = 'unhealthy';
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    return c.json({
+      status: dbStatus === 'ok' ? 'ok' : 'degraded',
+      service: 'next-cash-ledger',
+      timestamp: new Date().toISOString(),
+    });
   }
 
   const mem = process.memoryUsage();

@@ -1,16 +1,33 @@
 import { Hono } from 'hono';
+import path from 'node:path';
+import { v4 as uuidv4 } from 'uuid';
+import { db } from '../db/index.js';
+import { groupDocuments } from '../db/schema.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
-import { verifyMagicBytes, saveUploadedReceipt } from '../services/upload.js';
+import { rateLimit, getClientIp } from '../middleware/rate-limit.js';
+import { verifyMagicBytes, saveUploadedReceiptWithMeta } from '../services/upload.js';
 import { scanInvoiceImage, parseInvoiceText } from '../services/smart-import.js';
+import { stripHtml } from '../utils/security.js';
 import type { AppEnv } from '../types/env.js';
 
 export const smartImportRouter = new Hono<AppEnv>();
 
-smartImportRouter.use('*', authMiddleware);
+smartImportRouter.use('*', authMiddleware, csrfProtection);
+
+const smartImportRateLimiter = rateLimit({
+  storeName: 'smart-import',
+  max: process.env.NODE_ENV === 'test' ? 1000 : 15,
+  windowMs: 15 * 60 * 1000,
+  keyGenerator: (c) => c.get('user')?.id || getClientIp(c),
+  message: 'Batas pemindaian nota tercapai (maksimal 15x per 15 menit). Silakan coba lagi nanti.',
+});
 
 // POST /api/groups/:groupId/smart-import/scan
-smartImportRouter.post('/:groupId/smart-import/scan', requireGroupAccess('EDITOR'), async (c) => {
+smartImportRouter.post('/:groupId/smart-import/scan', requireGroupAccess('EDITOR'), smartImportRateLimiter, async (c) => {
+  const actor = c.get('user');
+  const groupId = c.req.param('groupId');
   const body = await c.req.parseBody();
   const file = body['file'];
 
@@ -34,7 +51,7 @@ smartImportRouter.post('/:groupId/smart-import/scan', requireGroupAccess('EDITOR
   }
 
   // 1. Save uploaded receipt image securely to storage
-  const receiptPath = await saveUploadedReceipt(buffer);
+  const saved = await saveUploadedReceiptWithMeta(buffer);
 
   // 2. Perform OCR and deterministic heuristic parsing
   let detected;
@@ -45,10 +62,27 @@ smartImportRouter.post('/:groupId/smart-import/scan', requireGroupAccess('EDITOR
     detected = parseInvoiceText('');
   }
 
+  // 3. Bind uploaded file immediately to this tenant's document vault
+  const originalName = file.name ? stripHtml(path.basename(file.name)) : null;
+  const docTitle = (detected.description || 'Hasil Scan Nota').slice(0, 120);
+  db.insert(groupDocuments)
+    .values({
+      id: uuidv4(),
+      groupId,
+      transactionId: null,
+      title: docTitle,
+      originalFilename: originalName,
+      filePath: saved.filename,
+      mimeType: saved.mime,
+      fileSize: saved.size,
+      uploadedBy: actor.id,
+    })
+    .run();
+
   return c.json({
     success: true,
     detected,
-    receiptPath,
+    receiptPath: saved.filename,
   });
 });
 

@@ -70,6 +70,10 @@ receiptsRouter.get('/:filename', authMiddleware, async (c) => {
     .slice(0, 80) || 'dokumen';
 
   c.header('Content-Type', contentType);
+  c.header('X-Content-Type-Options', 'nosniff');
+  if (ext === '.pdf') {
+    c.header('Content-Security-Policy', "sandbox; default-src 'none'");
+  }
   c.header(
     'Content-Disposition',
     isDownload

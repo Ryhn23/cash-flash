@@ -7,13 +7,14 @@ import { db } from '../db/index.js';
 import { closedPeriods, transactions, users } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
 import { recordAuditLog } from '../services/audit.js';
 import type { AppEnv } from '../types/env.js';
 
 export const periodsRouter = new Hono<AppEnv>();
 
-periodsRouter.use('*', authMiddleware);
+periodsRouter.use('*', authMiddleware, csrfProtection);
 
 const PERIOD_REGEX = /^\d{4}-\d{2}$/;
 
