@@ -25,7 +25,7 @@ function shiftMonth(ym: string, delta: number): string {
 }
 
 export const ReportsPage: React.FC = () => {
-  const { user, activeGroup, setActiveTab, brandName } = useAppStore();
+  const { user, activeGroup, setActiveTab, brandName, organizationName } = useAppStore();
   const { t, lang } = useTranslation();
   const [selectedMonth, setSelectedMonth] = useState<string>('');
   const [isPrinting, setIsPrinting] = useState(false);
@@ -67,13 +67,11 @@ export const ReportsPage: React.FC = () => {
 
   if (!activeGroup) {
     return (
-      <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex items-center justify-center">
+      <div className="bg-[#F4F5F7] min-h-[calc(100vh-48px)] p-4 flex items-center justify-center">
         <div className="bg-white border border-[#DFE3E8] rounded-[4px] p-6 text-center max-w-sm w-full">
-          <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
-            <i className="fa-solid fa-file-lines" />
-          </div>
+          <i className="fa-solid fa-file-lines text-2xl text-[#9CA3AF] mb-3" />
           <h3 className="text-sm font-semibold text-[#111827]">{t('common.noGroupActiveTitle')}</h3>
-          <p className="text-xs text-[#6B7280] mt-1">{t('common.noGroupMemberDesc')}</p>
+          <p className="text-[13px] text-[#6B7280] mt-1">{t('common.noGroupMemberDesc')}</p>
         </div>
       </div>
     );
@@ -172,15 +170,8 @@ export const ReportsPage: React.FC = () => {
             <i className="fa-solid fa-chevron-right text-[10px]" />
           </button>
 
-          <span
-            className={clsx(
-              'ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] text-[11px] font-semibold border',
-              data.isClosed
-                ? 'bg-[#ECEEF2] text-[#111827] border-[#C4CBD4]'
-                : 'bg-white text-[#374151] border-[#DFE3E8]'
-            )}
-          >
-            <i className={clsx('text-[10px]', data.isClosed ? 'fa-solid fa-lock' : 'fa-solid fa-lock-open')} />
+          <span className="ml-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#374151]">
+            <i className={clsx('text-[11px]', data.isClosed ? 'fa-solid fa-lock text-[#111827]' : 'fa-solid fa-lock-open text-[#6B7280]')} />
             <span>{data.isClosed ? t('periods.statusClosed') : t('periods.statusOpen')}</span>
           </span>
         </div>
@@ -214,7 +205,9 @@ export const ReportsPage: React.FC = () => {
           <div className="flex items-baseline justify-between">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
-                {brandName} &bull; {t('nav.reportsTitle')}
+                {brandName}
+                {organizationName ? ` ${t('brand.forPrefix')} ${organizationName}` : ''} &bull;{' '}
+                {t('nav.reportsTitle')}
               </div>
               <h2 className="text-lg font-bold text-[#111827]">{data.groupName}</h2>
             </div>
@@ -508,7 +501,7 @@ export const ReportsPage: React.FC = () => {
                 {visibleTopExpenses.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-8 text-center text-xs text-[#6B7280]">
-                      {t('charts.noData')}
+                      {t('charts.noExpensePeriod')}
                     </td>
                   </tr>
                 ) : (

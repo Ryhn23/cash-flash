@@ -188,7 +188,12 @@ export function initDb() {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
 
-    INSERT OR IGNORE INTO app_settings (key, value) VALUES ('brand_name', 'Next-Cash');
+    INSERT OR IGNORE INTO app_settings (key, value) VALUES ('brand_name', 'NextCash');
+    UPDATE app_settings SET value = 'NextCash' WHERE key = 'brand_name' AND value IN ('Next-Cash', 'CashNext');
+    INSERT OR IGNORE INTO app_settings (key, value) VALUES ('organization_name', '');
+    INSERT OR IGNORE INTO app_settings (key, value) VALUES ('login_bg_mode', 'default');
+    INSERT OR IGNORE INTO app_settings (key, value) VALUES ('login_bg_blur', '6');
+    INSERT OR IGNORE INTO app_settings (key, value) VALUES ('login_bg_overlay', '55');
   `);
 
   // Idempotent migrations for existing SQLite databases

@@ -10,7 +10,7 @@ import { SectionFade, ExpandablePanel } from '../utils/motion.js';
 type HelpSectionTab = 'all' | 'workflow' | 'features' | 'useCases' | 'faq';
 
 export const HelpPage: React.FC = () => {
-  const { setActiveTab, user, brandName } = useAppStore();
+  const { setActiveTab, user, brandName, organizationName } = useAppStore();
   const { t, lang } = useTranslation();
   const [section, setSection] = useState<HelpSectionTab>('all');
   const [query, setQuery] = useState('');
@@ -279,10 +279,8 @@ export const HelpPage: React.FC = () => {
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded bg-[#F7F8FA] border border-[#DFE3E8] flex items-center justify-center text-[#1F2937] shrink-0">
-                        <i className={`${feat.icon} text-xs`} />
-                      </div>
-                      <h3 className="text-[13px] font-semibold text-[#111827]">
+                      <i className={`${feat.icon} text-sm text-[#4B5563] shrink-0`} aria-hidden="true" />
+                      <h3 className="text-sm font-semibold text-[#111827]">
                         {feat.title}
                       </h3>
                     </div>
@@ -298,7 +296,7 @@ export const HelpPage: React.FC = () => {
                     )}
                   </div>
 
-                  <p className="text-xs text-[#4B5563] leading-relaxed">
+                  <p className="text-[13px] text-[#4B5563] leading-relaxed">
                     {feat.summary}
                   </p>
 
@@ -306,7 +304,7 @@ export const HelpPage: React.FC = () => {
                     <div className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wide">
                       {t('help.stepsLabel')}
                     </div>
-                    <ol className="list-decimal list-inside space-y-1 text-xs text-[#111827]">
+                    <ol className="list-decimal list-inside space-y-1 text-[13px] text-[#111827]">
                       {feat.steps.map((stepText, idx) => (
                         <li key={idx} className="leading-relaxed">
                           <span className="text-[#374151]">{stepText}</span>
@@ -362,12 +360,12 @@ export const HelpPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="text-xs text-[#374151] bg-[#F7F8FA] border border-[#DFE3E8] rounded px-3 py-2">
+                <div className="text-[13px] text-[#374151]">
                   <span className="font-semibold text-[#111827]">{t('help.scenarioLabel')}: </span>
                   {uc.scenario}
                 </div>
 
-                <ol className="list-decimal list-inside space-y-1 text-xs text-[#374151]">
+                <ol className="list-decimal list-inside space-y-1 text-[13px] text-[#374151]">
                   {uc.steps.map((s, idx) => (
                     <li key={idx} className="leading-relaxed">
                       {s}
@@ -434,8 +432,11 @@ export const HelpPage: React.FC = () => {
       )}
       </SectionFade>
 
-      <footer className="no-print border-t border-[#DFE3E8] pt-3 mt-4 text-[11px] text-[#6B7280] flex items-center justify-between">
-        <span className="font-medium text-[#4B5563]">{brandName}</span>
+      <footer className="no-print border-t border-[#DFE3E8] pt-3 mt-4 text-[11px] text-[#6B7280] flex items-center justify-between gap-2 flex-wrap">
+        <span className="font-medium text-[#4B5563]">
+          {brandName}
+          {organizationName ? ` ${t('brand.forPrefix')} ${organizationName}` : ''}
+        </span>
         <span className="inline-flex items-center gap-1">
           <span>{t('footer.madePrefix')}</span>
           <i className="fa-solid fa-heart text-[10px] text-[#C92A2A]" aria-label="love" />

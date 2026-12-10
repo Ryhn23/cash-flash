@@ -52,13 +52,11 @@ export const DashboardPage: React.FC = () => {
 
   if (!activeGroup) {
     return (
-      <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex items-center justify-center">
+      <div className="bg-[#F4F5F7] min-h-[calc(100vh-48px)] p-4 flex items-center justify-center">
         <div className="bg-white border border-[#DFE3E8] rounded-[4px] p-6 text-center max-w-sm w-full">
-          <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
-            <i className="fa-solid fa-layer-group" />
-          </div>
+          <i className="fa-solid fa-layer-group text-2xl text-[#9CA3AF] mb-3" />
           <h3 className="text-sm font-semibold text-[#111827]">{t('common.noGroupActiveTitle')}</h3>
-          <p className="text-xs text-[#6B7280] mt-1 leading-relaxed">
+          <p className="text-[13px] text-[#6B7280] mt-1 leading-relaxed">
             {user?.systemRole === 'SUPER_ADMIN'
               ? t('common.noGroupAdminDesc')
               : t('common.noGroupMemberDesc')}

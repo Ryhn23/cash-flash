@@ -1,6 +1,20 @@
 import { create } from 'zustand';
 import type { User, FinancialGroup, GroupRole } from '../types/index.js';
 
+export interface LoginAppearance {
+  bgMode: 'default' | 'custom' | 'none';
+  bgUrl: string | null;
+  blur: number;
+  overlay: number;
+}
+
+const DEFAULT_LOGIN_APPEARANCE: LoginAppearance = {
+  bgMode: 'default',
+  bgUrl: '/images/login-bg.jpg',
+  blur: 6,
+  overlay: 55,
+};
+
 interface AppState {
   user: User | null;
   csrfToken: string | null;
@@ -11,6 +25,8 @@ interface AppState {
   isSidebarVisible: boolean;
   language: 'id' | 'en';
   brandName: string;
+  organizationName: string;
+  loginAppearance: LoginAppearance;
   
   setUser: (user: User | null) => void;
   setCsrfToken: (token: string | null) => void;
@@ -22,6 +38,8 @@ interface AppState {
   setSidebarVisible: (visible: boolean) => void;
   setLanguage: (lang: 'id' | 'en') => void;
   setBrandName: (name: string) => void;
+  setOrganizationName: (name: string) => void;
+  setLoginAppearance: (appearance: LoginAppearance) => void;
   logout: () => void;
 }
 
@@ -63,12 +81,46 @@ const getStoredBrand = (): string => {
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       const val = window.localStorage.getItem('nextcash_brand');
-      if (val && val.trim()) return val.trim();
+      if (val && val.trim() && val.trim() !== 'Next-Cash' && val.trim() !== 'CashNext') return val.trim();
     } catch {
       // ignore
     }
   }
-  return 'Next-Cash';
+  return 'NextCash';
+};
+
+const getStoredOrg = (): string => {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const val = window.localStorage.getItem('nextcash_org');
+      if (val) return val.trim();
+    } catch {
+      // ignore
+    }
+  }
+  return '';
+};
+
+const getStoredLoginAppearance = (): LoginAppearance => {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem('cashnext_login_appearance');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<LoginAppearance>;
+        if (parsed && (parsed.bgMode === 'default' || parsed.bgMode === 'custom' || parsed.bgMode === 'none')) {
+          return {
+            bgMode: parsed.bgMode,
+            bgUrl: parsed.bgUrl ?? DEFAULT_LOGIN_APPEARANCE.bgUrl,
+            blur: typeof parsed.blur === 'number' ? parsed.blur : DEFAULT_LOGIN_APPEARANCE.blur,
+            overlay: typeof parsed.overlay === 'number' ? parsed.overlay : DEFAULT_LOGIN_APPEARANCE.overlay,
+          };
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return DEFAULT_LOGIN_APPEARANCE;
 };
 
 export const useAppStore = create<AppState>((set) => ({
@@ -81,6 +133,8 @@ export const useAppStore = create<AppState>((set) => ({
   isSidebarVisible: getStoredBool('nextcash_sidebar', true),
   language: getStoredLang(),
   brandName: getStoredBrand(),
+  organizationName: getStoredOrg(),
+  loginAppearance: getStoredLoginAppearance(),
 
   setUser: (user) => set({ user }),
   setCsrfToken: (csrfToken) => set({ csrfToken }),
@@ -118,7 +172,7 @@ export const useAppStore = create<AppState>((set) => ({
   },
 
   setBrandName: (name) => {
-    const clean = name.trim() || 'Next-Cash';
+    const clean = name.trim() || 'NextCash';
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         window.localStorage.setItem('nextcash_brand', clean);
@@ -127,6 +181,29 @@ export const useAppStore = create<AppState>((set) => ({
       }
     }
     set({ brandName: clean });
+  },
+
+  setOrganizationName: (name) => {
+    const clean = name.trim();
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem('nextcash_org', clean);
+      } catch {
+        // ignore
+      }
+    }
+    set({ organizationName: clean });
+  },
+
+  setLoginAppearance: (loginAppearance) => {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem('cashnext_login_appearance', JSON.stringify(loginAppearance));
+      } catch {
+        // ignore
+      }
+    }
+    set({ loginAppearance });
   },
 
   logout: () =>

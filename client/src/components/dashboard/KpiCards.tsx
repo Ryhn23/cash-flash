@@ -83,7 +83,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
         <div>
           <div className="flex items-center justify-between gap-2">
             <span className="label-sm">{t('kpi.remainingBudget')}</span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-[3px] text-[11px] font-medium tabular-data bg-[#F3F4F6] text-[#374151] border border-[#DFE3E8]">
+            <span className="text-xs font-medium tabular-data text-[#6B7280]">
               {t('kpi.remainingPct', { pct: kpis.remainingPercentage })}
             </span>
           </div>

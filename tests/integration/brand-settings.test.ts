@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Hono } from 'hono';
-import { settingsRouter, DEFAULT_BRAND_NAME } from '../../server/src/routes/settings.js';
+import { settingsRouter, DEFAULT_BRAND_NAME, DEFAULT_LOGIN_BG_URL } from '../../server/src/routes/settings.js';
 import { db, initDb } from '../../server/src/db/index.js';
 import { users, sessions, financialGroups, groupMembers, appSettings, auditLogs } from '../../server/src/db/schema.js';
 import { hashPassword, hashToken, generateSessionToken, generateCsrfToken } from '../../server/src/utils/security.js';
@@ -17,11 +17,14 @@ function createTestApp() {
   return app;
 }
 
-test('Brand Settings Integration Tests (Public GET, Manager/Admin PATCH, RBAC & Reset)', async () => {
-  const app = createTestApp();
+const VALID_PNG_BYTES = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
 
-  const prevRow = db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, 'brand_name')).get();
-  const originalBrand = prevRow?.value || DEFAULT_BRAND_NAME;
+test('Brand & Login Appearance Settings Integration Tests', async () => {
+  const app = createTestApp();
+  assert.equal(DEFAULT_BRAND_NAME, 'NextCash');
 
   const managerId = uuidv4();
   const editorId = uuidv4();
@@ -65,50 +68,129 @@ test('Brand Settings Integration Tests (Public GET, Manager/Admin PATCH, RBAC & 
     .run();
 
   try {
-    // 1. Public GET works without auth
+    // 1. Public GET /brand returns NextCash
     const getRes = await app.request('/api/settings/brand');
     assert.equal(getRes.status, 200);
-    const getJson = (await getRes.json()) as { success: boolean; brandName: string };
-    assert.equal(getJson.success, true);
-    assert.ok(getJson.brandName.length > 0);
+    const getJson = (await getRes.json()) as { success: boolean; brandName: string; organizationName: string };
+    assert.equal(getJson.brandName, 'NextCash');
 
-    // 2. EDITOR is forbidden (403)
-    const edtRes = await app.request('/api/settings/brand', {
+    // 1b. EDITOR cannot update organizationName (403); GROUP_MANAGER can
+    const edtOrgRes = await app.request('/api/settings/organization', {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
         Cookie: `nextcash_session=${edtToken}`,
         'x-csrf-token': edtCsrf,
       },
-      body: JSON.stringify({ brandName: 'Kas Rahasia' }),
+      body: JSON.stringify({ organizationName: 'Yayasan Test' }),
     });
-    assert.equal(edtRes.status, 403);
+    assert.equal(edtOrgRes.status, 403);
 
-    // 3. GROUP_MANAGER can update brand name
-    const patchRes = await app.request('/api/settings/brand', {
+    const mgrOrgRes = await app.request('/api/settings/organization', {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
         Cookie: `nextcash_session=${mgrToken}`,
         'x-csrf-token': mgrCsrf,
       },
-      body: JSON.stringify({ brandName: 'Kas <b>Safir</b> Pro' }),
+      body: JSON.stringify({ organizationName: '<b>Cinta Kasih Fatimah</b> Foundation' }),
+    });
+    assert.equal(mgrOrgRes.status, 200);
+    const mgrOrgJson = (await mgrOrgRes.json()) as { brandName: string; organizationName: string };
+    assert.equal(mgrOrgJson.brandName, 'NextCash');
+    assert.equal(mgrOrgJson.organizationName, 'Cinta Kasih Fatimah Foundation');
+
+    // 2. Public GET /login-appearance returns default appearance
+    const appRes = await app.request('/api/settings/login-appearance');
+    assert.equal(appRes.status, 200);
+    const appJson = (await appRes.json()) as { bgMode: string; bgUrl: string | null; blur: number; overlay: number };
+    assert.equal(appJson.bgMode, 'default');
+    assert.equal(appJson.bgUrl, DEFAULT_LOGIN_BG_URL);
+
+    // 3. EDITOR is forbidden from updating login appearance (403)
+    const edtRes = await app.request('/api/settings/login-appearance', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `nextcash_session=${edtToken}`,
+        'x-csrf-token': edtCsrf,
+      },
+      body: JSON.stringify({ bgMode: 'none' }),
+    });
+    assert.equal(edtRes.status, 403);
+
+    // 4. GROUP_MANAGER can update blur/overlay/mode
+    const patchRes = await app.request('/api/settings/login-appearance', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `nextcash_session=${mgrToken}`,
+        'x-csrf-token': mgrCsrf,
+      },
+      body: JSON.stringify({ bgMode: 'default', blur: 12, overlay: 65 }),
     });
     assert.equal(patchRes.status, 200);
-    const patchJson = (await patchRes.json()) as { success: boolean; brandName: string };
-    assert.equal(patchJson.brandName, 'Kas Safir Pro');
+    const patchJson = (await patchRes.json()) as { blur: number; overlay: number };
+    assert.equal(patchJson.blur, 12);
+    assert.equal(patchJson.overlay, 65);
 
-    // 4. Subsequent GET returns persisted brand
-    const getAfter = await app.request('/api/settings/brand');
-    const getAfterJson = (await getAfter.json()) as { brandName: string };
-    assert.equal(getAfterJson.brandName, 'Kas Safir Pro');
+    // 5. Invalid file upload rejected (400)
+    const badForm = new FormData();
+    badForm.append('file', new File(['not-an-image'], 'fake.png', { type: 'image/png' }));
+    const badUpload = await app.request('/api/settings/login-bg', {
+      method: 'POST',
+      headers: {
+        Cookie: `nextcash_session=${mgrToken}`,
+        'x-csrf-token': mgrCsrf,
+      },
+      body: badForm,
+    });
+    assert.equal(badUpload.status, 400);
+
+    // 6. Valid PNG upload switches to custom mode & serves bytes
+    const goodForm = new FormData();
+    goodForm.append('file', new File([VALID_PNG_BYTES], 'bg.png', { type: 'image/png' }));
+    const goodUpload = await app.request('/api/settings/login-bg', {
+      method: 'POST',
+      headers: {
+        Cookie: `nextcash_session=${mgrToken}`,
+        'x-csrf-token': mgrCsrf,
+      },
+      body: goodForm,
+    });
+    assert.equal(goodUpload.status, 200);
+    const uploadJson = (await goodUpload.json()) as { bgMode: string; bgUrl: string };
+    assert.equal(uploadJson.bgMode, 'custom');
+    assert.ok(uploadJson.bgUrl.startsWith('/api/settings/login-bg/file'));
+
+    const serveRes = await app.request('/api/settings/login-bg/file');
+    assert.equal(serveRes.status, 200);
+
+    // 7. Reset to default via DELETE /login-bg
+    const delRes = await app.request('/api/settings/login-bg', {
+      method: 'DELETE',
+      headers: {
+        Cookie: `nextcash_session=${mgrToken}`,
+        'x-csrf-token': mgrCsrf,
+      },
+    });
+    assert.equal(delRes.status, 200);
+    const delJson = (await delRes.json()) as { bgMode: string; bgUrl: string };
+    assert.equal(delJson.bgMode, 'default');
+    assert.equal(delJson.bgUrl, DEFAULT_LOGIN_BG_URL);
   } finally {
-    // Restore original brand & clean up test entities
     db.insert(appSettings)
-      .values({ key: 'brand_name', value: originalBrand, updatedAt: new Date().toISOString() })
+      .values({ key: 'brand_name', value: DEFAULT_BRAND_NAME, updatedAt: new Date().toISOString() })
       .onConflictDoUpdate({
         target: appSettings.key,
-        set: { value: originalBrand, updatedAt: new Date().toISOString() },
+        set: { value: DEFAULT_BRAND_NAME, updatedAt: new Date().toISOString() },
+      })
+      .run();
+    db.insert(appSettings)
+      .values({ key: 'organization_name', value: '', updatedAt: new Date().toISOString() })
+      .onConflictDoUpdate({
+        target: appSettings.key,
+        set: { value: '', updatedAt: new Date().toISOString() },
       })
       .run();
     db.delete(auditLogs).where(eq(auditLogs.actorId, managerId)).run();

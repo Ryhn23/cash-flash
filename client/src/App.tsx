@@ -57,7 +57,10 @@ export const App: React.FC = () => {
     isSidebarVisible,
     language,
     brandName,
+    organizationName,
     setBrandName,
+    setOrganizationName,
+    setLoginAppearance,
   } = useAppStore();
   const { t } = useTranslation();
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
@@ -68,27 +71,56 @@ export const App: React.FC = () => {
   }, [language]);
 
   useEffect(() => {
-    const suffix = language === 'en' ? 'Financial Management System' : 'Sistem Manajemen Keuangan';
-    document.title = `${brandName} | ${suffix}`;
-  }, [brandName, language]);
+    if (organizationName) {
+      const connector = language === 'en' ? 'for' : 'untuk';
+      document.title = `${brandName} ${connector} ${organizationName}`;
+    } else {
+      const suffix = language === 'en' ? 'Financial Management System' : 'Sistem Manajemen Keuangan';
+      document.title = `${brandName} | ${suffix}`;
+    }
+  }, [brandName, organizationName, language]);
 
-  // Load dynamic brand setting on boot
+  // Load dynamic brand, organization & login appearance settings on boot
   useEffect(() => {
     let cancelled = false;
     api
-      .get<{ success: boolean; brandName: string }>('/api/settings/brand')
+      .get<{ success: boolean; brandName: string; organizationName?: string }>('/api/settings/brand')
       .then((res) => {
-        if (!cancelled && res?.brandName) {
-          setBrandName(res.brandName);
+        if (!cancelled) {
+          if (res?.brandName) setBrandName(res.brandName);
+          if (res?.organizationName !== undefined) setOrganizationName(res.organizationName);
         }
       })
       .catch(() => {
         // Fallback to stored/default brand
       });
+
+    api
+      .get<{
+        success: boolean;
+        bgMode: 'default' | 'custom' | 'none';
+        bgUrl: string | null;
+        blur: number;
+        overlay: number;
+      }>('/api/settings/login-appearance')
+      .then((res) => {
+        if (!cancelled && res?.bgMode) {
+          setLoginAppearance({
+            bgMode: res.bgMode,
+            bgUrl: res.bgUrl,
+            blur: res.blur,
+            overlay: res.overlay,
+          });
+        }
+      })
+      .catch(() => {
+        // Fallback to stored/default appearance
+      });
+
     return () => {
       cancelled = true;
     };
-  }, [setBrandName]);
+  }, [setBrandName, setOrganizationName, setLoginAppearance]);
 
   // Check existing session on boot
   useEffect(() => {
@@ -151,7 +183,7 @@ export const App: React.FC = () => {
       <div
         className={clsx(
           'print-reset-pad flex-1 flex flex-col min-w-0 transition-all duration-150 ease-in-out',
-          isSidebarVisible ? 'md:pl-[72px]' : 'pl-0'
+          isSidebarVisible ? 'md:pl-[78px]' : 'pl-0'
         )}
       >
         <TopHeader
@@ -171,13 +203,11 @@ export const App: React.FC = () => {
                 activeGroup ? (
                   <GroupSettingsView group={activeGroup} canManage={canManage} />
                 ) : (
-                  <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex items-center justify-center">
+                  <div className="bg-[#F4F5F7] min-h-[calc(100vh-48px)] p-4 flex items-center justify-center">
                     <div className="bg-white border border-[#DFE3E8] rounded-[4px] p-6 text-center max-w-sm w-full">
-                      <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
-                        <i className="fa-solid fa-sliders" />
-                      </div>
+                      <i className="fa-solid fa-sliders text-2xl text-[#9CA3AF] mb-3" />
                       <h3 className="text-sm font-semibold text-[#111827]">{t('common.noGroupTitle')}</h3>
-                      <p className="text-xs text-[#6B7280] mt-1">
+                      <p className="text-[13px] text-[#6B7280] mt-1">
                         {t('common.noGroupSelectDesc')}
                       </p>
                     </div>

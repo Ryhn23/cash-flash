@@ -17,7 +17,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1"
+            className="block text-xs font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1.5"
           >
             {label}
             {props.required && <span className="text-[#C92A2A] ml-0.5">*</span>}
@@ -26,7 +26,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         <div className="relative">
           {icon && (
             <div className="absolute inset-y-0 left-0 w-8 flex items-center justify-center pointer-events-none text-[#6B7280]">
-              <i className={clsx(icon, 'text-[11px]')} />
+              <i className={clsx(icon, 'text-xs')} />
             </div>
           )}
           <input
@@ -46,12 +46,12 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           />
         </div>
         {error ? (
-          <p className="text-[11px] text-[#C92A2A] mt-1 flex items-center gap-1">
-            <i className="fa-solid fa-circle-exclamation text-[10px]" />
+          <p className="text-xs text-[#C92A2A] mt-1 flex items-center gap-1">
+            <i className="fa-solid fa-circle-exclamation text-[11px]" />
             <span>{error}</span>
           </p>
         ) : helperText ? (
-          <p className="text-[11px] text-[#6B7280] mt-1">{helperText}</p>
+          <p className="text-xs text-[#6B7280] mt-1">{helperText}</p>
         ) : null}
       </div>
     );

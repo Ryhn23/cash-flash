@@ -364,10 +364,10 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               type="button"
               onClick={() => onManageReceipt(tx)}
               className={clsx(
-                'h-6 px-1.5 rounded-[3px] flex items-center justify-center gap-1 transition-colors text-[11px] border',
+                'h-7 px-2 rounded-[3px] flex items-center justify-center gap-1 transition-colors text-xs',
                 hasReceipt
-                  ? 'bg-[#F3F4F6] text-[#111827] border-[#C4CBD4] hover:bg-[#ECEEF2]'
-                  : 'bg-white text-[#9CA3AF] border-[#DFE3E8] hover:text-[#111827] hover:bg-[#F7F8FA]'
+                  ? 'text-[#111827] hover:bg-[#ECEEF2] font-medium'
+                  : 'text-[#9CA3AF] hover:text-[#111827] hover:bg-[#F7F8FA]'
               )}
               title={hasReceipt ? t('ledger.viewReceipt') : t('ledger.uploadReceipt')}
             >
@@ -533,7 +533,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
   ].filter(Boolean).length;
 
   const renderMobileTxCard = (tx: Transaction) => {
-    const isLocked = closedPeriodsSet.has(tx.txDate.slice(0, 7));
+    const isLocked = closedPeriodsSet?.has(tx.txDate.slice(0, 7)) ?? false;
     const isIncome = tx.type === 'INCOME';
     const isTransfer = tx.type === 'TRANSFER';
     const statusDotColor =
@@ -592,7 +592,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         </div>
 
         <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-[11px] text-[#6B7280] tabular-data">
-          <span>{tx.categoryName || t('ledger.uncategorized')}</span>
+          <span>{tx.categoryName || t('ledger.uncategorizedLabel')}</span>
           <span>&bull;</span>
           <span>{tx.accountName || '-'}</span>
           <span>&bull;</span>
@@ -661,7 +661,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                     type="button"
                     onClick={() => onEditTransaction(tx)}
                     aria-label={t('ledger.editTx')}
-                    className="w-8 h-8 rounded-[3px] border border-[#DFE3E8] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
+                    className="w-8 h-8 rounded-[3px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
                   >
                     <i className="fa-solid fa-pen text-xs" />
                   </button>
@@ -672,7 +672,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                     type="button"
                     onClick={() => onDeleteTransaction(tx)}
                     aria-label={t('ledger.deleteTx')}
-                    className="w-8 h-8 rounded-[3px] border border-[#DFE3E8] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
+                    className="w-8 h-8 rounded-[3px] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
                   >
                     <i className="fa-regular fa-trash-can text-xs" />
                   </button>
@@ -996,8 +996,8 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                 {t('ledger.tableTitle')}
               </h2>
               {groupBy !== 'NONE' && (
-                <span className="text-[11px] text-[#6B7280] px-1.5 py-0.5 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px]">
-                  {groupBy === 'CATEGORY' ? t('ledger.groupedByCategory') : t('ledger.groupedByMonth')}
+                <span className="text-xs text-[#6B7280]">
+                  &bull; {groupBy === 'CATEGORY' ? t('ledger.groupedByCategory') : t('ledger.groupedByMonth')}
                 </span>
               )}
             </div>
@@ -1069,12 +1069,12 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             aria-label={t('ledger.tableTitle')}
             className="hidden md:block overflow-x-auto bg-white"
           >
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-[13px] border-collapse">
               <thead>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr
                     key={headerGroup.id}
-                    className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]"
+                    className="h-9 bg-[#F7F8FA] border-b border-[#DFE3E8]"
                   >
                     {headerGroup.headers.map((header) => (
                       <th
@@ -1102,7 +1102,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                       return (
                         <tr
                           key={row.id}
-                          className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors"
+                          className="h-10 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors"
                         >
                           {row.getVisibleCells().map((cell) => (
                             <td key={cell.id} className="px-3 py-1 whitespace-nowrap">

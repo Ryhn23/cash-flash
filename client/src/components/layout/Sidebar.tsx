@@ -21,6 +21,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
     logout,
     isSidebarVisible,
     brandName,
+    organizationName,
   } = useAppStore();
 
   const { t } = useTranslation();
@@ -86,7 +87,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
             <i className="fa-solid fa-receipt text-xs" />
           </div>
           {isMobileDrawer && (
-            <span className="font-bold text-xs tracking-tight text-[#111827]">{brandName}</span>
+            <div className="min-w-0">
+              <span className="font-bold text-xs tracking-tight text-[#111827] block truncate">
+                {brandName}
+              </span>
+              {organizationName && (
+                <span className="text-[11px] text-[#6B7280] block truncate">
+                  {t('brand.forPrefix')} {organizationName}
+                </span>
+              )}
+            </div>
           )}
         </div>
         {isMobileDrawer && (
@@ -117,7 +127,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
               className={clsx(
                 'relative w-full transition-colors cursor-pointer',
                 isMobileDrawer
-                  ? 'flex items-center gap-2.5 px-3.5 py-2.5 text-left text-xs'
+                  ? 'flex items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px]'
                   : 'flex flex-col items-center justify-center py-3 px-1 gap-1',
                 isActive
                   ? 'bg-[#ECEEF2] text-[#111827] font-semibold'
@@ -132,14 +142,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
                 />
               )}
               <div className="relative flex items-center justify-center">
-                <i className={clsx(item.icon, isMobileDrawer ? 'text-xs w-4 text-center' : 'text-[15px]')} />
+                <i className={clsx(item.icon, isMobileDrawer ? 'text-sm w-4 text-center' : 'text-base')} />
                 {!isMobileDrawer && item.badge && (
                   <span className="absolute -top-1.5 -right-2.5 min-w-[14px] h-[14px] px-1 rounded-full bg-[#1F2937] text-white text-[9px] font-semibold leading-[14px] text-center tabular-data">
                     {item.badge}
                   </span>
                 )}
               </div>
-              <span className={clsx(isMobileDrawer ? 'flex-1 truncate' : 'text-[10px] leading-tight tracking-tight text-center')}>
+              <span className={clsx(isMobileDrawer ? 'flex-1 truncate' : 'text-[11px] leading-tight tracking-tight text-center')}>
                 {isMobileDrawer ? item.title : item.shortLabel}
               </span>
               {isMobileDrawer && item.badge && (
@@ -225,10 +235,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
 
   return (
     <>
-      {/* Desktop Collapsible 72px Icon Rail */}
+      {/* Desktop Collapsible 78px Icon Rail */}
       <aside
         className={clsx(
-          'no-print hidden md:block fixed inset-y-0 left-0 z-30 w-[72px] transition-transform duration-150 ease-in-out',
+          'no-print hidden md:block fixed inset-y-0 left-0 z-30 w-[78px] transition-transform duration-150 ease-in-out',
           !isSidebarVisible && '-translate-x-full pointer-events-none'
         )}
       >

@@ -28,19 +28,33 @@ type SettingsTab = 'general' | 'accounts' | 'periods' | 'categories' | 'units' |
 export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, canManage }) => {
   const queryClient = useQueryClient();
   const { t } = useTranslation();
-  const { brandName, setBrandName, user } = useAppStore();
+  const { organizationName, setOrganizationName, loginAppearance, setLoginAppearance, user } = useAppStore();
   const [activeSubTab, setActiveSubTab] = useState<SettingsTab>('general');
-  const canEditBrand = canManage || user?.systemRole === 'SUPER_ADMIN';
+  const canEditAppearance = canManage || user?.systemRole === 'SUPER_ADMIN';
 
-  // Brand Settings State
-  const [brandInput, setBrandInput] = useState(brandName);
-  const [isSavingBrand, setIsSavingBrand] = useState(false);
-  const [brandMsg, setBrandMsg] = useState<string | null>(null);
-  const [brandError, setBrandError] = useState<string | null>(null);
+  // Organization Name State
+  const [orgInput, setOrgInput] = useState(organizationName);
+  const [isSavingOrg, setIsSavingOrg] = useState(false);
+  const [orgMsg, setOrgMsg] = useState<string | null>(null);
+  const [orgError, setOrgError] = useState<string | null>(null);
 
   useEffect(() => {
-    setBrandInput(brandName);
-  }, [brandName]);
+    setOrgInput(organizationName);
+  }, [organizationName]);
+
+  // Login Appearance Settings State
+  const [bgModeDraft, setBgModeDraft] = useState<'default' | 'custom' | 'none'>(loginAppearance.bgMode);
+  const [bgBlurDraft, setBgBlurDraft] = useState<number>(loginAppearance.blur);
+  const [bgOverlayDraft, setBgOverlayDraft] = useState<number>(loginAppearance.overlay);
+  const [isSavingAppearance, setIsSavingAppearance] = useState(false);
+  const [appearanceMsg, setAppearanceMsg] = useState<string | null>(null);
+  const [appearanceError, setAppearanceError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBgModeDraft(loginAppearance.bgMode);
+    setBgBlurDraft(loginAppearance.blur);
+    setBgOverlayDraft(loginAppearance.overlay);
+  }, [loginAppearance]);
 
   // Group Details Form State
   const [name, setName] = useState(group.name);
@@ -183,43 +197,118 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
     }
   };
 
-  // Save Brand Settings
-  const handleSaveBrand = async (e: React.FormEvent) => {
+  // Organization Name Handler
+  const handleSaveOrg = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSavingBrand(true);
-    setBrandMsg(null);
-    setBrandError(null);
+    setIsSavingOrg(true);
+    setOrgMsg(null);
+    setOrgError(null);
     try {
-      const res = await api.patch<{ success: boolean; brandName: string }>('/api/settings/brand', {
-        brandName: brandInput,
+      const res = await api.patch<{
+        success: boolean;
+        brandName: string;
+        organizationName: string;
+      }>('/api/settings/organization', {
+        organizationName: orgInput,
       });
-      setBrandName(res.brandName);
-      setBrandInput(res.brandName);
-      setBrandMsg(t('settings.brandSaved'));
-      setTimeout(() => setBrandMsg(null), 3000);
+      setOrganizationName(res.organizationName);
+      setOrgInput(res.organizationName);
+      setOrgMsg(t('settings.orgNameSaved'));
+      setTimeout(() => setOrgMsg(null), 3000);
     } catch (err: any) {
-      setBrandError(err.message || 'Gagal memperbarui nama brand');
+      setOrgError(err.message || 'Gagal memperbarui nama organisasi');
     } finally {
-      setIsSavingBrand(false);
+      setIsSavingOrg(false);
     }
   };
 
-  const handleResetBrand = async () => {
-    setIsSavingBrand(true);
-    setBrandMsg(null);
-    setBrandError(null);
+  // Login Appearance Handlers
+  const handleSaveAppearance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingAppearance(true);
+    setAppearanceMsg(null);
+    setAppearanceError(null);
     try {
-      const res = await api.patch<{ success: boolean; brandName: string }>('/api/settings/brand', {
-        brandName: 'Next-Cash',
+      const res = await api.patch<{
+        success: boolean;
+        bgMode: 'default' | 'custom' | 'none';
+        bgUrl: string | null;
+        blur: number;
+        overlay: number;
+      }>('/api/settings/login-appearance', {
+        bgMode: bgModeDraft,
+        blur: bgBlurDraft,
+        overlay: bgOverlayDraft,
       });
-      setBrandName(res.brandName);
-      setBrandInput(res.brandName);
-      setBrandMsg(t('settings.brandSaved'));
-      setTimeout(() => setBrandMsg(null), 3000);
+      setLoginAppearance({
+        bgMode: res.bgMode,
+        bgUrl: res.bgUrl,
+        blur: res.blur,
+        overlay: res.overlay,
+      });
+      setAppearanceMsg(t('settings.loginBgSaved'));
+      setTimeout(() => setAppearanceMsg(null), 3000);
     } catch (err: any) {
-      setBrandError(err.message || 'Gagal mereset nama brand');
+      setAppearanceError(err.message || 'Gagal memperbarui tampilan halaman masuk');
     } finally {
-      setIsSavingBrand(false);
+      setIsSavingAppearance(false);
+    }
+  };
+
+  const handleUploadLoginBg = async (file?: File) => {
+    if (!file) return;
+    setIsSavingAppearance(true);
+    setAppearanceMsg(null);
+    setAppearanceError(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await api.post<{
+        success: boolean;
+        bgMode: 'default' | 'custom' | 'none';
+        bgUrl: string | null;
+        blur: number;
+        overlay: number;
+      }>('/api/settings/login-bg', formData);
+      setLoginAppearance({
+        bgMode: res.bgMode,
+        bgUrl: res.bgUrl,
+        blur: res.blur,
+        overlay: res.overlay,
+      });
+      setAppearanceMsg(t('settings.loginBgSaved'));
+      setTimeout(() => setAppearanceMsg(null), 3000);
+    } catch (err: any) {
+      setAppearanceError(err.message || 'Gagal mengunggah gambar latar');
+    } finally {
+      setIsSavingAppearance(false);
+    }
+  };
+
+  const handleResetLoginBg = async () => {
+    setIsSavingAppearance(true);
+    setAppearanceMsg(null);
+    setAppearanceError(null);
+    try {
+      const res = await api.delete<{
+        success: boolean;
+        bgMode: 'default' | 'custom' | 'none';
+        bgUrl: string | null;
+        blur: number;
+        overlay: number;
+      }>('/api/settings/login-bg');
+      setLoginAppearance({
+        bgMode: res.bgMode,
+        bgUrl: res.bgUrl,
+        blur: res.blur,
+        overlay: res.overlay,
+      });
+      setAppearanceMsg(t('settings.loginBgSaved'));
+      setTimeout(() => setAppearanceMsg(null), 3000);
+    } catch (err: any) {
+      setAppearanceError(err.message || 'Gagal mereset tampilan halaman masuk');
+    } finally {
+      setIsSavingAppearance(false);
     }
   };
 
@@ -385,7 +474,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-medium text-[#6B7280] px-2 py-1 bg-white border border-[#DFE3E8] rounded-[3px]">
+          <span className="text-xs font-medium text-[#6B7280]">
             {canManage ? t('settings.accessFull') : t('settings.accessLimited')}
           </span>
           {activeSubTab === 'members' && canManage && (
@@ -584,50 +673,192 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
               <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
                 <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white">
                   <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-                    {t('settings.brandTitle')}
+                    {t('settings.webSettingsTitle')}
                   </h3>
                 </div>
-                <form onSubmit={handleSaveBrand} className="p-4 space-y-3">
-                  {brandMsg && (
+                <div className="p-4 space-y-4">
+                  {/* Organization / Foundation Name */}
+                  <form onSubmit={handleSaveOrg} className="space-y-2.5 pb-4 border-b border-[#ECEFF2]">
+                    {orgMsg && (
+                      <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+                        <i className="fa-solid fa-check text-[#15803D]" />
+                        <span>{orgMsg}</span>
+                      </div>
+                    )}
+                    {orgError && (
+                      <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
+                        <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
+                        <span>{orgError}</span>
+                      </div>
+                    )}
+                    <Input
+                      label={t('settings.orgNameLabel')}
+                      placeholder={t('settings.orgNamePlaceholder')}
+                      value={orgInput}
+                      onChange={(e) => setOrgInput(e.target.value)}
+                      maxLength={80}
+                      disabled={!canEditAppearance}
+                    />
+                    {canEditAppearance && (
+                      <div className="flex justify-end">
+                        <Button type="submit" variant="secondary" size="sm" isLoading={isSavingOrg}>
+                          {t('common.save')}
+                        </Button>
+                      </div>
+                    )}
+                  </form>
+
+                  {/* Login Screen Appearance */}
+                  <form onSubmit={handleSaveAppearance} className="space-y-3">
+                  {appearanceMsg && (
                     <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
                       <i className="fa-solid fa-check text-[#15803D]" />
-                      <span>{brandMsg}</span>
+                      <span>{appearanceMsg}</span>
                     </div>
                   )}
-                  {brandError && (
+                  {appearanceError && (
                     <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] text-[#111827] rounded-[3px] text-xs flex items-center gap-2">
                       <i className="fa-solid fa-triangle-exclamation text-[#B91C1C]" />
-                      <span>{brandError}</span>
+                      <span>{appearanceError}</span>
                     </div>
                   )}
-                  <Input
-                    label={t('settings.brandNameLabel')}
-                    placeholder={t('settings.brandPlaceholder')}
-                    value={brandInput}
-                    onChange={(e) => setBrandInput(e.target.value)}
-                    maxLength={50}
-                    disabled={!canEditBrand}
-                  />
-                  <p className="text-[11px] text-[#6B7280] leading-relaxed">
-                    {t('settings.brandHint')}
-                  </p>
-                  {canEditBrand && (
+
+                  {/* Live Preview */}
+                  <div className="relative h-28 rounded-[4px] border border-[#DFE3E8] overflow-hidden bg-[#F4F5F7] flex items-center justify-center">
+                    {bgModeDraft !== 'none' && (
+                      <>
+                        <img
+                          src={
+                            bgModeDraft === 'custom' && loginAppearance.bgMode === 'custom' && loginAppearance.bgUrl
+                              ? loginAppearance.bgUrl
+                              : '/images/login-bg.jpg'
+                          }
+                          alt=""
+                          className="absolute inset-0 w-full h-full object-cover scale-105"
+                          style={{ filter: `blur(${bgBlurDraft}px)` }}
+                        />
+                        <div
+                          className="absolute inset-0"
+                          style={{ backgroundColor: `rgba(11, 15, 25, ${bgOverlayDraft / 100})` }}
+                        />
+                      </>
+                    )}
+                    <div className="relative z-10 w-24 h-16 rounded-[3px] bg-white/95 border border-[#DFE3E8] shadow-sm p-2 flex flex-col justify-between">
+                      <div className="w-8 h-1.5 rounded bg-[#1F2937]" />
+                      <div className="space-y-1">
+                        <div className="w-full h-2 rounded bg-[#ECEFF2]" />
+                        <div className="w-full h-2 rounded bg-[#ECEFF2]" />
+                      </div>
+                      <div className="w-full h-2.5 rounded bg-[#1F2937]" />
+                    </div>
+                  </div>
+
+                  {/* Mode Switcher */}
+                  <div>
+                    <span className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                      {t('settings.loginBgMode')}
+                    </span>
+                    <div className="grid grid-cols-3 gap-1 bg-[#F7F8FA] p-0.5 rounded-[3px] border border-[#DFE3E8]">
+                      {(
+                        [
+                          { id: 'default', label: t('settings.loginBgDefault') },
+                          { id: 'custom', label: t('settings.loginBgCustom') },
+                          { id: 'none', label: t('settings.loginBgNone') },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={!canEditAppearance}
+                          onClick={() => setBgModeDraft(opt.id)}
+                          className={clsx(
+                            'h-7 rounded-[2px] text-xs font-medium transition-colors disabled:opacity-50',
+                            bgModeDraft === opt.id
+                              ? 'bg-[#1F2937] text-white'
+                              : 'text-[#4B5563] hover:text-[#111827]'
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {bgModeDraft !== 'none' && (
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] text-[#374151] mb-1">
+                          <span className="font-medium">{t('settings.loginBgBlur')}</span>
+                          <span className="tabular-data text-[#6B7280]">{bgBlurDraft}px</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={24}
+                          value={bgBlurDraft}
+                          disabled={!canEditAppearance}
+                          onChange={(e) => setBgBlurDraft(Number(e.target.value))}
+                          className="w-full accent-[#1F2937] cursor-pointer"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] text-[#374151] mb-1">
+                          <span className="font-medium">{t('settings.loginBgOverlay')}</span>
+                          <span className="tabular-data text-[#6B7280]">{bgOverlayDraft}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={20}
+                          max={80}
+                          value={bgOverlayDraft}
+                          disabled={!canEditAppearance}
+                          onChange={(e) => setBgOverlayDraft(Number(e.target.value))}
+                          className="w-full accent-[#1F2937] cursor-pointer"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {canEditAppearance && (
+                    <div>
+                      <label className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[3px] border border-[#C4CBD4] bg-white hover:bg-[#F7F8FA] text-xs font-medium text-[#1F2937] cursor-pointer transition-colors">
+                        <i className="fa-solid fa-image text-[11px]" />
+                        <span>{t('settings.loginBgUpload')}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleUploadLoginBg(f);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <p className="text-[11px] text-[#6B7280] mt-1.5 leading-relaxed">
+                        {t('settings.loginBgHint')}
+                      </p>
+                    </div>
+                  )}
+
+                  {canEditAppearance && (
                     <div className="pt-2 border-t border-[#ECEFF2] flex items-center justify-between gap-2">
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={handleResetBrand}
-                        disabled={isSavingBrand || brandName === 'Next-Cash'}
+                        onClick={handleResetLoginBg}
+                        disabled={isSavingAppearance}
                       >
                         {t('settings.brandReset')}
                       </Button>
-                      <Button type="submit" variant="primary" size="sm" isLoading={isSavingBrand}>
+                      <Button type="submit" variant="primary" size="sm" isLoading={isSavingAppearance}>
                         {t('common.save')}
                       </Button>
                     </div>
                   )}
-                </form>
+                  </form>
+                </div>
               </div>
             </div>
           </div>

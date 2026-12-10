@@ -22,9 +22,9 @@ export const Button: React.FC<ButtonProps> = ({
     'inline-flex items-center justify-center font-medium rounded-[3px] transition-[color,background-color,border-color,box-shadow,transform] duration-150 ease-out active:scale-[0.985] motion-reduce:active:scale-100 select-none no-gradient focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 whitespace-nowrap';
 
   const sizeClasses = {
-    sm: 'h-7 text-xs px-2.5 gap-1.5',
-    md: 'h-8 text-xs px-3 gap-1.5',
-    lg: 'h-9 text-[13px] px-4 gap-2 font-semibold',
+    sm: 'h-8 text-[13px] px-3 gap-1.5',
+    md: 'h-9 text-[13.5px] px-3.5 gap-2',
+    lg: 'h-10 text-sm px-4 gap-2 font-semibold',
   }[size];
 
   const variantClasses = {
@@ -47,9 +47,9 @@ export const Button: React.FC<ButtonProps> = ({
       {...props}
     >
       {isLoading ? (
-        <i className="fa-solid fa-circle-notch fa-spin text-current text-[11px]" />
+        <i className="fa-solid fa-circle-notch fa-spin text-current text-xs" />
       ) : icon ? (
-        <i className={clsx(icon, 'text-current text-[11px]')} />
+        <i className={clsx(icon, 'text-current text-xs')} />
       ) : null}
       {children}
     </button>

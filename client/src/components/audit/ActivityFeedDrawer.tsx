@@ -50,12 +50,10 @@ export const ActivityFeedDrawer: React.FC = () => {
               {/* Header */}
               <div className="px-4 py-3 border-b border-[#DFE3E8] flex items-center justify-between bg-[#F7F8FA]">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center text-xs">
-                    <i className="fa-solid fa-clock-rotate-left" />
-                  </div>
+                  <i className="fa-solid fa-clock-rotate-left text-sm text-[#4B5563]" />
                   <div>
                     <h3 className="text-sm font-semibold text-[#111827]">{t('audit.drawerTitle')}</h3>
-                    <p className="text-[11px] text-[#6B7280]">
+                    <p className="text-xs text-[#6B7280]">
                       {t('audit.groupPrefix')} {activeGroup?.name || '-'}
                     </p>
                   </div>

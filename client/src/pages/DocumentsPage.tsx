@@ -148,13 +148,11 @@ export const DocumentsPage: React.FC = () => {
 
   if (!activeGroup) {
     return (
-      <div className="bg-[#F4F5F7] min-h-[calc(100vh-44px)] p-4 flex items-center justify-center">
+      <div className="bg-[#F4F5F7] min-h-[calc(100vh-48px)] p-4 flex items-center justify-center">
         <div className="bg-white border border-[#DFE3E8] rounded-[4px] p-6 text-center max-w-sm w-full">
-          <div className="w-10 h-10 rounded-[3px] bg-[#F7F8FA] border border-[#DFE3E8] text-[#6B7280] mx-auto flex items-center justify-center text-base mb-3">
-            <i className="fa-solid fa-folder-open" />
-          </div>
+          <i className="fa-solid fa-folder-open text-2xl text-[#9CA3AF] mb-3" />
           <h3 className="text-sm font-semibold text-[#111827]">{t('common.noGroupActiveTitle')}</h3>
-          <p className="text-xs text-[#6B7280] mt-1">{t('common.noGroupMemberDesc')}</p>
+          <p className="text-[13px] text-[#6B7280] mt-1">{t('common.noGroupMemberDesc')}</p>
         </div>
       </div>
     );
@@ -263,7 +261,7 @@ export const DocumentsPage: React.FC = () => {
                 setSearch(e.target.value);
                 setPageIndex(0);
               }}
-              className="w-full h-9 md:h-7 pl-7 pr-6 rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#1F2937]"
+              className="w-full h-9 md:h-8 pl-7 pr-6 rounded-[3px] border border-[#C4CBD4] bg-white text-[13px] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#1F2937]"
             />
           </div>
 
@@ -406,7 +404,7 @@ export const DocumentsPage: React.FC = () => {
                       >
                         {doc.title}
                       </button>
-                      <span className="px-1.5 py-0.5 rounded-[2px] bg-[#F7F8FA] border border-[#DFE3E8] text-[10px] font-semibold text-[#4B5563] tabular-data shrink-0">
+                      <span className="text-xs font-medium text-[#6B7280] tabular-data shrink-0">
                         {formatMimeShort(doc.mimeType)} &bull; {formatBytes(doc.fileSize)}
                       </span>
                     </div>
@@ -448,14 +446,14 @@ export const DocumentsPage: React.FC = () => {
                           type="button"
                           onClick={() => handleOpenDetail(doc)}
                           aria-label={t('docs.previewTitle')}
-                          className="w-8 h-8 rounded-[3px] border border-[#DFE3E8] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
+                          className="w-8 h-8 rounded-[3px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
                         >
                           <i className="fa-solid fa-eye text-xs" />
                         </button>
                         <a
                           href={`/uploads/${doc.filePath}?download=1`}
                           aria-label={t('docs.downloadBtn')}
-                          className="w-8 h-8 rounded-[3px] border border-[#DFE3E8] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
+                          className="w-8 h-8 rounded-[3px] text-[#4B5563] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
                         >
                           <i className="fa-solid fa-download text-xs" />
                         </a>
@@ -464,7 +462,7 @@ export const DocumentsPage: React.FC = () => {
                             type="button"
                             onClick={() => handleDeleteDoc(doc)}
                             aria-label={t('common.delete')}
-                            className="w-8 h-8 rounded-[3px] border border-[#DFE3E8] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
+                            className="w-8 h-8 rounded-[3px] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] flex items-center justify-center"
                           >
                             <i className="fa-regular fa-trash-can text-xs" />
                           </button>
@@ -476,9 +474,9 @@ export const DocumentsPage: React.FC = () => {
               </div>
 
               <div tabIndex={0} role="region" aria-label={t('nav.documentsTitle')} className="hidden md:block overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
+                <table className="w-full text-left text-[13px] border-collapse">
                 <thead>
-                  <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                  <tr className="h-9 bg-[#F7F8FA] border-b border-[#DFE3E8]">
                     <th className="px-3 w-10 text-center label-sm whitespace-nowrap">#</th>
                     <th className="px-3 label-sm whitespace-nowrap">{t('docs.colTitle')}</th>
                     <th className="px-3 label-sm whitespace-nowrap">{t('docs.colType')}</th>
@@ -492,7 +490,7 @@ export const DocumentsPage: React.FC = () => {
                   {visibleDocs.map((doc, idx) => (
                     <tr
                       key={doc.id}
-                      className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors"
+                      className="h-10 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors"
                     >
                       <td className="px-3 text-center tabular-data text-[#6B7280]">
                         {pageIndex * pageSize + idx + 1}

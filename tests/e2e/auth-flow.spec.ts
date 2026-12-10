@@ -4,7 +4,7 @@ test.describe('E2E Stage 1: Authentication & Session Gatekeeping', () => {
   test('unauthenticated user is redirected to LoginPage', async ({ page }) => {
     await page.goto('/');
     // Check brand and form elements
-    await expect(page.locator('h1')).toContainText('Next-Cash');
+    await expect(page.locator('h1')).toContainText('NextCash');
     await expect(page.getByLabel('Alamat Email')).toBeVisible();
     await expect(page.getByLabel('Kata Sandi')).toBeVisible();
     await expect(page.getByRole('button', { name: /Masuk/i })).toBeVisible();
