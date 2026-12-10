@@ -7,6 +7,7 @@ import { LoginPage } from './pages/LoginPage.js';
 import { Sidebar } from './components/layout/Sidebar.js';
 import { TopHeader } from './components/layout/TopHeader.js';
 import { MobileBottomNav } from './components/layout/MobileBottomNav.js';
+import { BrandLogo } from './components/ui/BrandLogo.js';
 import type { AnalyticsReport } from './types/index.js';
 import { PageTransition } from './utils/motion.js';
 import clsx from 'clsx';
@@ -152,9 +153,7 @@ export const App: React.FC = () => {
   if (isCheckingAuth) {
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center text-[#6B7280]">
-        <div className="w-8 h-8 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center mb-3">
-          <i className="fa-solid fa-receipt text-sm" />
-        </div>
+        <BrandLogo size={32} className="text-[#1F2937] mb-3" />
         <i className="fa-solid fa-circle-notch fa-spin text-base text-[#1F2937]" />
         <span className="text-xs font-medium text-[#4B5563] mt-2">{t('common.checkingSession')}</span>
       </div>

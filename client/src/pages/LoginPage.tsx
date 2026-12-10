@@ -4,6 +4,7 @@ import { api } from '../api/client.js';
 import { EASE_CORPORATE, MOTION_DURATION } from '../utils/motion.js';
 import { useAppStore } from '../store/useAppStore.js';
 import { Button } from '../components/ui/Button.js';
+import { BrandLogo } from '../components/ui/BrandLogo.js';
 import { LanguageSwitcher } from '../components/ui/LanguageSwitcher.js';
 import { useTranslation } from '../i18n/index.js';
 import clsx from 'clsx';
@@ -93,7 +94,7 @@ export const LoginPage: React.FC = () => {
           )}
         >
           <div className="inline-flex items-center gap-2.5 self-start">
-            <i className="fa-solid fa-receipt text-base opacity-90" aria-hidden="true" />
+            <BrandLogo size={26} className="opacity-95" />
             <div className="flex flex-wrap items-baseline gap-2">
               <span className="text-lg font-bold tracking-tight">{brandName}</span>
               {organizationName && (
@@ -147,7 +148,7 @@ export const LoginPage: React.FC = () => {
             {/* Card Header */}
             <div className="flex items-center justify-between gap-2 pb-4 mb-5 border-b border-[#ECEFF2]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <i className="fa-solid fa-receipt text-sm text-[#1F2937] shrink-0" aria-hidden="true" />
+                <BrandLogo size={24} className="text-[#1F2937]" />
                 <div className="min-w-0">
                   <h1 className="text-lg font-bold text-[#111827] tracking-tight leading-tight truncate">
                     {brandName}

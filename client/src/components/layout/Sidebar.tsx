@@ -4,6 +4,7 @@ import { useAppStore } from '../../store/useAppStore.js';
 import { api } from '../../api/client.js';
 import { useTranslation } from '../../i18n/index.js';
 import { EASE_CORPORATE, MOTION_DURATION } from '../../utils/motion.js';
+import { BrandLogo } from '../ui/BrandLogo.js';
 import clsx from 'clsx';
 
 export interface SidebarProps {
@@ -83,9 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
       {/* Brand Mark */}
       <div className="h-11 border-b border-[#DFE3E8] flex items-center justify-between px-3 shrink-0 bg-[#F7F8FA]">
         <div className={clsx('flex items-center gap-2', !isMobileDrawer && 'mx-auto')}>
-          <div className="w-7 h-7 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center">
-            <i className="fa-solid fa-receipt text-xs" />
-          </div>
+          <BrandLogo size={22} className="text-[#1F2937]" />
           {isMobileDrawer && (
             <div className="min-w-0">
               <span className="font-bold text-xs tracking-tight text-[#111827] block truncate">

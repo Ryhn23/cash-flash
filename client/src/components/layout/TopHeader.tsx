@@ -4,6 +4,7 @@ import { useAppStore } from '../../store/useAppStore.js';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher.js';
 import { Button } from '../ui/Button.js';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher.js';
+import { BrandLogo } from '../ui/BrandLogo.js';
 import { useTranslation } from '../../i18n/index.js';
 import { EASE_CORPORATE, MOTION_DURATION } from '../../utils/motion.js';
 import clsx from 'clsx';
@@ -78,14 +79,17 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 
         {/* Breadcrumb */}
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="hidden sm:inline text-[13px] font-semibold text-[#6B7280] tracking-tight">
-            {brandName}
-            {organizationName && (
-              <span className="hidden lg:inline font-normal text-[#9CA3AF]">
-                {' '}
-                {t('brand.forPrefix')} {organizationName}
-              </span>
-            )}
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#6B7280] tracking-tight">
+            <BrandLogo size={16} className="text-[#1F2937]" />
+            <span>
+              {brandName}
+              {organizationName && (
+                <span className="hidden lg:inline font-normal text-[#9CA3AF]">
+                  {' '}
+                  {t('brand.forPrefix')} {organizationName}
+                </span>
+              )}
+            </span>
           </span>
           <i className="hidden sm:inline fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
           <WorkspaceSwitcher />
