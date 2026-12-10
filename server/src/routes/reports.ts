@@ -7,6 +7,7 @@ import {
   groupCategories,
   groupDocuments,
   transactions,
+  appSettings,
   type FinancialGroup,
 } from '../db/schema.js';
 import { authMiddleware } from '../middleware/auth.js';
@@ -363,7 +364,10 @@ reportsRouter.get('/:groupId/reports/export', requireGroupAccess('VIEWER'), asyn
       verificationNote: tx.verificationNote,
     }));
 
-  const excelBuffer = await generateMonthlyReportExcelWorkbook(report, txRows);
+  const orgName = (
+    db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, 'organization_name')).get()?.value || ''
+  ).trim();
+  const excelBuffer = await generateMonthlyReportExcelWorkbook(report, txRows, orgName);
   const safeFilename = `LAPORAN_${group.slug.toUpperCase()}_${report.period}.xlsx`;
 
   c.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

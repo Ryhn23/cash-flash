@@ -11,6 +11,7 @@ export interface ExcelImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   groupId: string;
+  canManage?: boolean;
   onImportSuccess: () => void;
 }
 
@@ -18,15 +19,38 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   isOpen,
   onClose,
   groupId,
+  canManage = false,
   onImportSuccess,
 }) => {
   const [file, setFile] = useState<File | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isCommitting, setIsCommitting] = useState(false);
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
+  const [autoCreateCategories, setAutoCreateCategories] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<any | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { t } = useTranslation();
+
+  const handleDownloadTemplate = async () => {
+    setIsDownloadingTemplate(true);
+    setError(null);
+    try {
+      const blob = await api.get<Blob>(`/api/groups/${groupId}/import/template`);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'TEMPLATE_IMPOR_TRANSAKSI.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err.message || 'Gagal mengunduh template Excel');
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
+  };
 
   const handleFileDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -39,8 +63,8 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     setError(null);
     setReport(null);
     const ext = selected.name.toLowerCase();
-    if (!ext.endsWith('.xlsx') && !ext.endsWith('.xls') && !ext.endsWith('.csv')) {
-      setError('Hanya mendukung format file spreadsheet (.xlsx, .xls, atau .csv)');
+    if (!ext.endsWith('.xlsx')) {
+      setError('Hanya mendukung format file Excel (.xlsx)');
       return;
     }
     setFile(selected);
@@ -68,7 +92,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   };
 
   const handleCommit = async () => {
-    if (!report || report.validCount === 0) return;
+    if (!report || report.validCount + report.duplicateCount === 0) return;
     setIsCommitting(true);
     setError(null);
 
@@ -78,6 +102,8 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         txDate: r.txDate,
         description: r.description,
         categoryId: r.categoryId,
+        categoryName: r.categoryName || null,
+        accountId: r.accountId || null,
         quantity: r.quantity,
         unit: r.unit,
         unitPrice: r.unitPrice,
@@ -87,7 +113,10 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
       }));
 
     try {
-      await api.post(`/api/groups/${groupId}/import/commit`, { rows: validRows });
+      await api.post(`/api/groups/${groupId}/import/commit`, {
+        rows: validRows,
+        autoCreateCategories: canManage && autoCreateCategories,
+      });
       onImportSuccess();
       onClose();
     } catch (err: any) {
@@ -121,21 +150,38 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
         {/* Step 1: Upload or Drop Zone */}
         {!report ? (
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={handleFileDrop}
-            className={clsx(
-              'border border-dashed rounded-[3px] p-5 text-center transition-colors',
-              file ? 'border-[#1F2937] bg-[#ECEEF2]/40' : 'border-[#C4CBD4] hover:border-[#1F2937] bg-[#F7F8FA]'
-            )}
-          >
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={(e) => e.target.files?.[0] && selectFile(e.target.files[0])}
-              accept=".xlsx,.xls,.csv"
-              className="hidden"
-            />
+          <div className="space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px]">
+              <p className="text-[11px] text-[#4B5563]">
+                {t('modal.excelTemplateHint')}
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleDownloadTemplate}
+                isLoading={isDownloadingTemplate}
+                icon="fa-solid fa-download"
+              >
+                {t('modal.excelDownloadTemplate')}
+              </Button>
+            </div>
+
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={handleFileDrop}
+              className={clsx(
+                'border border-dashed rounded-[3px] p-5 text-center transition-colors',
+                file ? 'border-[#1F2937] bg-[#ECEEF2]/40' : 'border-[#C4CBD4] hover:border-[#1F2937] bg-[#F7F8FA]'
+              )}
+            >
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={(e) => e.target.files?.[0] && selectFile(e.target.files[0])}
+                accept=".xlsx"
+                className="hidden"
+              />
 
             <div className="w-8 h-8 rounded-[3px] bg-[#1F2937] text-white flex items-center justify-center mx-auto mb-2">
               <i className="fa-solid fa-file-excel text-sm" />
@@ -182,6 +228,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                 </div>
               </div>
             )}
+            </div>
           </div>
         ) : (
           /* Step 2: Dry-run Validation Report */
@@ -222,6 +269,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                     <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colDate')}</th>
                     <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colDesc')}</th>
                     <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colCategory')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colAccount')}</th>
                     <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colTotal')} (Rp)</th>
                     <th className="px-3 text-center label-sm whitespace-nowrap">{t('ledger.colStatus')}</th>
                   </tr>
@@ -238,7 +286,21 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                       <td className="px-3 tabular-data text-[#374151]">{row.txDate || '-'}</td>
                       <td className="px-3 font-medium text-[#111827] truncate max-w-xs">{row.description}</td>
                       <td className="px-3 text-[#4B5563]">
-                        {row.categoryName || <span className="italic text-[#9CA3AF]">Belum ada</span>}
+                        {row.categoryName ? (
+                          <span className="inline-flex items-center gap-1">
+                            <span>{row.categoryName}</span>
+                            {row.isNewCategory && (
+                              <span className="px-1 py-0.5 text-[10px] font-semibold bg-[#ECEEF2] text-[#1F2937] rounded-[2px]">
+                                {t('modal.excelNewCatBadge')}
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="italic text-[#9CA3AF]">-</span>
+                        )}
+                      </td>
+                      <td className="px-3 text-[#4B5563] whitespace-nowrap">
+                        {row.accountName || '-'}
                       </td>
                       <td className="px-3 text-right tabular-data font-semibold text-[#111827]">
                         {formatRupiah(row.totalPrice)}
@@ -251,6 +313,18 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                 </tbody>
               </table>
             </div>
+
+            {canManage && report.newCategoryNames?.length > 0 && (
+              <label className="flex items-center gap-2 p-2 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px] text-xs text-[#111827] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoCreateCategories}
+                  onChange={(e) => setAutoCreateCategories(e.target.checked)}
+                  className="rounded border-[#C4CBD4]"
+                />
+                <span>{t('modal.excelAutoCreateCats', { count: report.newCategoryNames.length })}</span>
+              </label>
+            )}
 
             <div className="flex items-center justify-between pt-2.5 border-t border-[#DFE3E8]">
               <Button variant="secondary" size="sm" onClick={reset}>

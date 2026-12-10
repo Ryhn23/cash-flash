@@ -5,7 +5,7 @@ import path from 'node:path';
 import { eq, and, desc } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
-import { groupDocuments, transactions, users, type FinancialGroup } from '../db/schema.js';
+import { groupDocuments, transactions, users, appSettings, type FinancialGroup } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
@@ -119,7 +119,10 @@ documentsRouter.get('/:groupId/documents/export', requireGroupAccess('VIEWER'), 
   const { search, status, month } = c.req.query();
 
   const { documents } = queryGroupDocuments(groupId, { search, status, month });
-  const excelBuffer = await generateDocumentsExcelWorkbook(group.name, documents);
+  const orgName = (
+    db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, 'organization_name')).get()?.value || ''
+  ).trim();
+  const excelBuffer = await generateDocumentsExcelWorkbook(group.name, documents, orgName);
 
   const safeFilename = `DOKUMEN_${group.slug.toUpperCase()}_${new Date().toISOString().split('T')[0]}.xlsx`;
   c.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

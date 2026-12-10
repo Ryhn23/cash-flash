@@ -6,6 +6,10 @@ import { db } from '../db/index.js';
 import {
   financialGroups,
   groupCategories,
+  groupUnits,
+  cashAccounts,
+  groupDocuments,
+  appSettings,
   transactions,
   users,
   type FinancialGroup,
@@ -17,7 +21,9 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { stripHtml } from '../utils/security.js';
 import { recordAuditLog } from '../services/audit.js';
 import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
+import { getGroupAccountBalances } from '../services/accounts.js';
 import {
+  generateImportTemplateWorkbook,
   generateSafirExcelWorkbook,
   parseAndValidateExcel,
   commitImportedRows,
@@ -41,7 +47,58 @@ const importRateLimiter = rateLimit({
   message: 'Batas kuota import terlampaui (maksimal 10x per jam). Silakan coba lagi nanti.',
 });
 
-// GET /api/groups/:groupId/export - Download Safir formatted Excel workbook
+function getOrganizationName(): string {
+  const row = db
+    .select({ value: appSettings.value })
+    .from(appSettings)
+    .where(eq(appSettings.key, 'organization_name'))
+    .get();
+  return (row?.value || '').trim();
+}
+
+// GET /api/groups/:groupId/import/template - Download dynamic group-tailored Excel import template
+excelRouter.get('/:groupId/import/template', requireGroupAccess('EDITOR'), async (c) => {
+  const groupId = c.req.param('groupId');
+  const group = c.get('group') as FinancialGroup;
+
+  const categories = db
+    .select({ name: groupCategories.name, budgetAllocation: groupCategories.budgetAllocation })
+    .from(groupCategories)
+    .where(eq(groupCategories.groupId, groupId))
+    .all();
+
+  const accounts = db
+    .select({
+      name: cashAccounts.name,
+      accountType: cashAccounts.accountType,
+      isDefault: cashAccounts.isDefault,
+    })
+    .from(cashAccounts)
+    .where(eq(cashAccounts.groupId, groupId))
+    .all();
+
+  const units = db
+    .select({ name: groupUnits.name })
+    .from(groupUnits)
+    .where(eq(groupUnits.groupId, groupId))
+    .all()
+    .map((u) => u.name);
+
+  const templateBuffer = await generateImportTemplateWorkbook({
+    groupName: group.name,
+    organizationName: getOrganizationName(),
+    categories,
+    accounts,
+    units,
+  });
+
+  const safeFilename = `TEMPLATE_IMPOR_${group.slug.toUpperCase()}.xlsx`;
+  c.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  c.header('Content-Disposition', `attachment; filename="${safeFilename}"`);
+  return c.body(templateBuffer as any);
+});
+
+// GET /api/groups/:groupId/export - Download full formatted Excel workbook
 excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
   const groupId = c.req.param('groupId');
   const group = c.get('group') as FinancialGroup;
@@ -55,10 +112,12 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
       description: transactions.description,
       categoryId: transactions.categoryId,
       categoryName: groupCategories.name,
+      accountId: transactions.accountId,
       quantity: transactions.quantity,
       unit: transactions.unit,
       unitPrice: transactions.unitPrice,
       totalPrice: transactions.totalPrice,
+      approvalStatus: transactions.approvalStatus,
       dataStatus: transactions.dataStatus,
       creatorName: users.name,
       verificationNote: transactions.verificationNote,
@@ -86,24 +145,46 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     .where(eq(groupCategories.groupId, groupId))
     .all();
 
+  const accountBalances = getGroupAccountBalances(groupId);
+  const accountNameMap = new Map(accountBalances.map((a) => [a.id, a.name]));
+
+  const docs = db
+    .select({ transactionId: groupDocuments.transactionId, title: groupDocuments.title })
+    .from(groupDocuments)
+    .where(eq(groupDocuments.groupId, groupId))
+    .all();
+  const docTitlesByTx = new Map<string, string[]>();
+  for (const d of docs) {
+    if (!d.transactionId) continue;
+    const arr = docTitlesByTx.get(d.transactionId) || [];
+    arr.push(d.title);
+    docTitlesByTx.set(d.transactionId, arr);
+  }
+
   const exportData: ExportTransactionData[] = txList.map((t) => ({
     id: t.id,
     txDate: t.txDate,
     type: t.type,
     description: t.description,
     categoryName: t.categoryName || 'Belum dikategorikan',
+    accountName: t.accountId ? accountNameMap.get(t.accountId) || '-' : '-',
     quantity: t.quantity,
     unit: t.unit,
     unitPrice: t.unitPrice,
     totalPrice: t.totalPrice,
+    approvalStatus: t.approvalStatus,
     dataStatus: t.dataStatus,
+    attachments: (docTitlesByTx.get(t.id) || []).join(', '),
     creatorName: t.creatorName,
     verificationNote: t.verificationNote,
   }));
 
-  const excelBuffer = await generateSafirExcelWorkbook(group.name, exportData, catList);
+  const excelBuffer = await generateSafirExcelWorkbook(group.name, exportData, catList, {
+    organizationName: getOrganizationName(),
+    accounts: accountBalances,
+  });
 
-  const safeFilename = `BELANJA_${group.slug.toUpperCase()}_${new Date().toISOString().split('T')[0]}.xlsx`;
+  const safeFilename = `TRANSAKSI_${group.slug.toUpperCase()}_${new Date().toISOString().split('T')[0]}.xlsx`;
 
   c.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   c.header('Content-Disposition', `attachment; filename="${safeFilename}"`);
@@ -133,8 +214,14 @@ excelRouter.post(
       .where(eq(groupCategories.groupId, groupId))
       .all();
 
+    const accounts = db
+      .select({ id: cashAccounts.id, name: cashAccounts.name, isDefault: cashAccounts.isDefault })
+      .from(cashAccounts)
+      .where(eq(cashAccounts.groupId, groupId))
+      .all();
+
     try {
-      const report = await parseAndValidateExcel(fileBuffer, groupId, categories);
+      const report = await parseAndValidateExcel(fileBuffer, groupId, categories, accounts);
       return c.json({ success: true, report });
     } catch (err: any) {
       return c.json({ success: false, error: err.message || 'Gagal memproses berkas Excel' }, 400);
@@ -150,12 +237,15 @@ excelRouter.post(
   zValidator(
     'json',
     z.object({
+      autoCreateCategories: z.boolean().optional(),
       rows: z
         .array(
           z.object({
             txDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal harus YYYY-MM-DD'),
             description: z.string().trim().min(1).max(500).transform(stripHtml),
             categoryId: z.string().uuid().nullable().optional(),
+            categoryName: z.string().trim().max(80).transform(stripHtml).nullable().optional(),
+            accountId: z.string().uuid().nullable().optional(),
             quantity: z.number().finite().positive().max(1_000_000_000),
             unit: z.string().trim().min(1).max(50).transform(stripHtml),
             unitPrice: z.number().finite().min(0).max(100_000_000_000_000),
@@ -173,7 +263,7 @@ excelRouter.post(
     const groupId = c.req.param('groupId');
     const group = c.get('group') as FinancialGroup;
     const groupRole = c.get('groupRole');
-    const { rows } = c.req.valid('json');
+    const { rows, autoCreateCategories } = c.req.valid('json');
 
     const validCategoryIds = new Set(
       db
@@ -184,9 +274,21 @@ excelRouter.post(
         .map((cat) => cat.id)
     );
 
+    const validAccountIds = new Set(
+      db
+        .select({ id: cashAccounts.id })
+        .from(cashAccounts)
+        .where(eq(cashAccounts.groupId, groupId))
+        .all()
+        .map((acc) => acc.id)
+    );
+
     for (const r of rows) {
       if (r.categoryId && !validCategoryIds.has(r.categoryId)) {
         return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 400);
+      }
+      if (r.accountId && !validAccountIds.has(r.accountId)) {
+        return c.json({ success: false, error: 'Rekening tidak ditemukan pada grup ini' }, 400);
       }
       if (isPeriodClosed(groupId, r.txDate)) {
         return c.json(
@@ -198,11 +300,15 @@ excelRouter.post(
 
     const isEditorRequiringApproval =
       group.approvalEnabled === 1 && groupRole === 'EDITOR' && actor.systemRole !== 'SUPER_ADMIN';
+    const canAutoCreateCats =
+      Boolean(autoCreateCategories) &&
+      (groupRole === 'GROUP_MANAGER' || actor.systemRole === 'SUPER_ADMIN');
 
     const insertedCount = await commitImportedRows(groupId, actor.id, rows as any, {
       approvalEnabled: group.approvalEnabled,
       approvalThreshold: group.approvalThreshold,
       isEditorRequiringApproval,
+      autoCreateCategories: canAutoCreateCats,
     });
 
     recordAuditLog({

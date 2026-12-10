@@ -4,7 +4,7 @@ import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { Select } from '../ui/Select.js';
 import { api } from '../../api/client.js';
-import type { GroupCategory } from '../../types/index.js';
+import type { GroupCategory, CashAccount } from '../../types/index.js';
 import { formatRupiah, parseRupiahInput } from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
@@ -14,7 +14,9 @@ export interface SmartImportModalProps {
   onClose: () => void;
   groupId: string;
   categories: GroupCategory[];
+  accounts?: CashAccount[];
   units: string[];
+  onCreateCategory?: (name: string) => Promise<GroupCategory | null>;
   onSubmit: (data: any) => Promise<void>;
 }
 
@@ -23,7 +25,9 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
   onClose,
   groupId,
   categories,
+  accounts = [],
   units,
+  onCreateCategory,
   onSubmit,
 }) => {
   const [step, setStep] = useState<'UPLOAD' | 'REVIEW'>('UPLOAD');
@@ -40,6 +44,10 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState<string>('');
+  const [accountId, setAccountId] = useState<string>('');
+  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [quantity, setQuantity] = useState<number>(1);
   const [unit, setUnit] = useState<string>('Unit');
   const [customUnit, setCustomUnit] = useState<string>('');
@@ -66,6 +74,9 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
     setType('EXPENSE');
     setDescription('');
     setCategoryId(categories[0]?.id || '');
+    setAccountId(accounts.find((a) => a.isDefault === 1)?.id || accounts[0]?.id || '');
+    setIsAddingCategory(false);
+    setNewCategoryName('');
     setQuantity(1);
     setUnit(units[0] || 'Unit');
     setCustomUnit('');
@@ -88,8 +99,8 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
       setScanError('Format file tidak didukung. Harap unggah gambar JPG, PNG, atau WEBP.');
       return;
     }
-    if (selectedFile.size > 15 * 1024 * 1024) {
-      setScanError('Ukuran file terlalu besar. Maksimal 15 MB.');
+    if (selectedFile.size > 5 * 1024 * 1024) {
+      setScanError('Ukuran file terlalu besar. Maksimal 5 MB.');
       return;
     }
     setFile(selectedFile);
@@ -108,23 +119,25 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
     try {
       const res = await api.post<{
         success: boolean;
-        data: {
-          receiptPath: string;
-          scanned: {
-            txDate: string | null;
-            description: string | null;
-            quantity: number | null;
-            unit: string | null;
-            unitPrice: number | null;
-            totalPrice: number | null;
-            invoiceNumber: string | null;
-            rawText?: string;
-          };
+        receiptPath: string;
+        detected: {
+          txDate: string | null;
+          description: string | null;
+          quantity: number | null;
+          unit: string | null;
+          unitPrice: number | null;
+          totalPrice: number | null;
+          verificationNote?: string;
+          rawText?: string;
         };
       }>(`/api/groups/${groupId}/smart-import/scan`, formData);
 
-      const scanned = res.data.scanned;
-      setReceiptPath(res.data.receiptPath);
+      const scanned = res.detected;
+      setReceiptPath(res.receiptPath);
+      setAccountId(accounts.find((a) => a.isDefault === 1)?.id || accounts[0]?.id || '');
+      if (!categoryId && categories[0]?.id) {
+        setCategoryId(categories[0].id);
+      }
 
       setTxDate(scanned.txDate || new Date().toISOString().split('T')[0]);
       setDescription(scanned.description || '');
@@ -149,15 +162,13 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
 
       if (scannedTotal > 0 && scannedUnitPrice === 0 && scannedQty > 0) {
         scannedUnitPrice = Math.round(scannedTotal / scannedQty);
-      } else if (scannedTotal === 0 && scannedUnitPrice > 0 && scannedQty > 0) {
-        setTotalPrice(Math.round(scannedUnitPrice * scannedQty));
       }
 
       setUnitPrice(scannedUnitPrice);
       setTotalPrice(scannedTotal || Math.round(scannedUnitPrice * scannedQty));
 
-      if (scanned.invoiceNumber) {
-        setVerificationNote(`Pindai Faktur No: ${scanned.invoiceNumber}`);
+      if (scanned.verificationNote) {
+        setVerificationNote(scanned.verificationNote);
       }
 
       setStep('REVIEW');
@@ -233,6 +244,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
         type,
         description: description.trim(),
         categoryId: categoryId || null,
+        accountId: accountId || null,
         quantity,
         unit: finalUnit,
         unitPrice,
@@ -392,18 +404,99 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                 </Select>
               </div>
 
-              <Select
-                label={t('modal.txCategory')}
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-              >
-                <option value="">{t('modal.txCategorySelect')}</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+              <div className={clsx('grid gap-2', accounts.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
+                {!isAddingCategory ? (
+                  <Select
+                    label={t('modal.txCategory')}
+                    value={categoryId}
+                    onChange={(e) => {
+                      if (e.target.value === '__CREATE_NEW__') {
+                        setIsAddingCategory(true);
+                        setNewCategoryName('');
+                      } else {
+                        setCategoryId(e.target.value);
+                      }
+                    }}
+                  >
+                    <option value="">{t('modal.txCategorySelect')}</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                    {onCreateCategory && (
+                      <option value="__CREATE_NEW__">{t('modal.txCategoryCustomOption')}</option>
+                    )}
+                  </Select>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                      {t('modal.txCategory')}
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        placeholder={t('modal.txCategoryCustomPlaceholder')}
+                        className="w-full input-base"
+                        value={newCategoryName}
+                        onChange={(e) => setNewCategoryName(e.target.value)}
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        disabled={isCreatingCategory || !newCategoryName.trim()}
+                        onClick={async () => {
+                          const trimmed = newCategoryName.trim();
+                          if (!trimmed || !onCreateCategory) return;
+                          setIsCreatingCategory(true);
+                          setSaveError(null);
+                          try {
+                            const created = await onCreateCategory(trimmed);
+                            if (created) {
+                              setCategoryId(created.id);
+                              setIsAddingCategory(false);
+                              setNewCategoryName('');
+                            }
+                          } catch (err: any) {
+                            setSaveError(err.message || 'Gagal menambahkan kategori');
+                          } finally {
+                            setIsCreatingCategory(false);
+                          }
+                        }}
+                        className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
+                        title={t('common.add')}
+                      >
+                        <i className={clsx(isCreatingCategory ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingCategory(false);
+                          setNewCategoryName('');
+                        }}
+                        className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
+                        title={t('common.cancel')}
+                      >
+                        <i className="fa-solid fa-xmark" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {accounts.length > 0 && (
+                  <Select
+                    label={t('accounts.selectAccount')}
+                    value={accountId}
+                    onChange={(e) => setAccountId(e.target.value)}
+                  >
+                    {accounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </div>
 
               <Input
                 label={t('modal.txDesc')}

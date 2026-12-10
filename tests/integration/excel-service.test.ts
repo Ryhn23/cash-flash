@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import {
+  generateImportTemplateWorkbook,
   generateSafirExcelWorkbook,
   parseAndValidateExcel,
   commitImportedRows,
   type ExportTransactionData,
 } from '../../server/src/services/excel.js';
 import { db } from '../../server/src/db/index.js';
-import { users, financialGroups, groupCategories, transactions } from '../../server/src/db/schema.js';
+import { users, financialGroups, groupCategories, cashAccounts, transactions } from '../../server/src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -51,8 +52,21 @@ test('Tahap 3: Excel Engine Integration (Export, Import Preview & Commit)', asyn
 
   let generatedBuffer: ExcelJS.Buffer;
 
-  await t.test('generateSafirExcelWorkbook produces valid multi-sheet workbook with live formulas', async () => {
-    generatedBuffer = await generateSafirExcelWorkbook('Grup Test Safir', sampleTransactions, sampleCategories);
+  await t.test('generateSafirExcelWorkbook produces valid multi-sheet workbook with live formulas and accounts sheet', async () => {
+    generatedBuffer = await generateSafirExcelWorkbook('Grup Test Safir', sampleTransactions, sampleCategories, {
+      organizationName: 'Yayasan Test',
+      accounts: [
+        {
+          name: 'Kas Utama',
+          accountType: 'CASH',
+          accountNumber: null,
+          initialBalance: 1000000,
+          totalIn: 0,
+          totalOut: 550000,
+          currentBalance: 450000,
+        },
+      ],
+    });
     assert.ok(generatedBuffer, 'Workbook buffer should be generated');
 
     // Reload workbook with ExcelJS to inspect contents
@@ -64,6 +78,9 @@ test('Tahap 3: Excel Engine Integration (Export, Import Preview & Commit)', asyn
 
     const ringkasanSheet = wb.getWorksheet('Ringkasan');
     assert.ok(ringkasanSheet, 'Sheet "Ringkasan" must exist');
+
+    const accountsSheet = wb.getWorksheet('Saldo Rekening');
+    assert.ok(accountsSheet, 'Sheet "Saldo Rekening" must exist');
 
     // Verify Belanja header & formulas
     const row5 = belanjaSheet.getRow(5);
@@ -148,6 +165,105 @@ test('Tahap 3: Excel Engine Integration (Export, Import Preview & Commit)', asyn
     assert.strictEqual(dbTxs[0].totalPrice, 150000);
 
     // Clean up
+    db.delete(financialGroups).where(eq(financialGroups.id, testGroupId)).run();
+    db.delete(users).where(eq(users.id, testUserId)).run();
+  });
+
+  await t.test('generateImportTemplateWorkbook round-trips with parseAndValidateExcel and auto-creates new categories', async () => {
+    const testGroupId = uuidv4();
+    const testUserId = uuidv4();
+    const testCatId = uuidv4();
+    const testAccId = uuidv4();
+
+    db.insert(users)
+      .values({
+        id: testUserId,
+        name: 'Template User',
+        email: `tpl_test_${Date.now()}@example.com`,
+        passwordHash: 'dummy',
+        systemRole: 'USER',
+      })
+      .run();
+
+    db.insert(financialGroups)
+      .values({
+        id: testGroupId,
+        name: 'Group Template Test',
+        slug: `group-tpl-${Date.now()}`,
+        createdBy: testUserId,
+      })
+      .run();
+
+    db.insert(groupCategories)
+      .values({ id: testCatId, groupId: testGroupId, name: 'Logistik', type: 'EXPENSE' })
+      .run();
+
+    db.insert(cashAccounts)
+      .values({
+        id: testAccId,
+        groupId: testGroupId,
+        name: 'Bank Mandiri',
+        accountType: 'BANK',
+        initialBalance: 0,
+        isDefault: 1,
+      })
+      .run();
+
+    const tplBuf = await generateImportTemplateWorkbook({
+      groupName: 'Group Template Test',
+      organizationName: 'Yayasan Cinta Kasih',
+      categories: [{ name: 'Logistik' }],
+      accounts: [{ name: 'Bank Mandiri', accountType: 'BANK', isDefault: 1 }],
+      units: ['Box', 'Unit'],
+    });
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(tplBuf as any);
+    assert.ok(wb.getWorksheet('Transaksi'), 'Sheet "Transaksi" must exist');
+    assert.ok(wb.getWorksheet('Referensi'), 'Sheet "Referensi" must exist');
+
+    // Add a row with a brand-new dynamic category name
+    const txSheet = wb.getWorksheet('Transaksi')!;
+    txSheet.getRow(7).values = [
+      3,
+      '2026-12-10',
+      'Pengeluaran',
+      'Beli Peralatan Baru',
+      'Peralatan Khusus',
+      'Bank Mandiri',
+      2,
+      'Box',
+      125000,
+      250000,
+      'Auto-cat test',
+    ];
+    const editedBuf = Buffer.from(await wb.xlsx.writeBuffer());
+
+    const preview = await parseAndValidateExcel(
+      editedBuf,
+      testGroupId,
+      [{ id: testCatId, name: 'Logistik' }],
+      [{ id: testAccId, name: 'Bank Mandiri', isDefault: 1 }]
+    );
+
+    assert.ok(preview.newCategoryNames.includes('Peralatan Khusus'));
+    const customRow = preview.rows.find((r) => r.description === 'Beli Peralatan Baru');
+    assert.ok(customRow);
+    assert.strictEqual(customRow.isNewCategory, true);
+    assert.strictEqual(customRow.accountId, testAccId);
+
+    const committed = await commitImportedRows(testGroupId, testUserId, [customRow], {
+      autoCreateCategories: true,
+    });
+    assert.strictEqual(committed, 1);
+
+    const catsAfter = db
+      .select()
+      .from(groupCategories)
+      .where(eq(groupCategories.groupId, testGroupId))
+      .all();
+    assert.ok(catsAfter.some((c) => c.name === 'Peralatan Khusus'));
+
     db.delete(financialGroups).where(eq(financialGroups.id, testGroupId)).run();
     db.delete(users).where(eq(users.id, testUserId)).run();
   });
