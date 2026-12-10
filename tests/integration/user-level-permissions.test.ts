@@ -225,6 +225,28 @@ test('User Level QA Unit & Integration Tests (RBAC Matrix Verification)', async 
       assert.strictEqual(tx?.dataStatus, 'VERIFIED_DUPLICATE_OK');
     });
 
+    await st.test('SUPER_ADMIN cannot deactivate self (PATCH /api/users/:userId -> 400)', async () => {
+      const res = await app.request(`/api/users/${superAdminId}`, {
+        method: 'PATCH',
+        headers: headersFor(superAdminToken, superAdminCsrf),
+        body: JSON.stringify({ isActive: 0 }),
+      });
+      assert.strictEqual(res.status, 400);
+      const data = await res.json();
+      assert.strictEqual(data.success, false);
+    });
+
+    await st.test('SUPER_ADMIN cannot demote self (PATCH /api/users/:userId -> 400)', async () => {
+      const res = await app.request(`/api/users/${superAdminId}`, {
+        method: 'PATCH',
+        headers: headersFor(superAdminToken, superAdminCsrf),
+        body: JSON.stringify({ systemRole: 'USER' }),
+      });
+      assert.strictEqual(res.status, 400);
+      const data = await res.json();
+      assert.strictEqual(data.success, false);
+    });
+
     await st.test('SUPER_ADMIN cannot delete self (DELETE /api/users/:userId -> 400)', async () => {
       const res = await app.request(`/api/users/${superAdminId}`, {
         method: 'DELETE',

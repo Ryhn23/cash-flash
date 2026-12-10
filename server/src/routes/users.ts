@@ -129,6 +129,15 @@ usersRouter.patch('/:userId', zValidator('json', updateUserSchema), async (c) =>
     return c.json({ success: false, error: 'Pengguna tidak ditemukan' }, 404);
   }
 
+  if (actor.id === userId) {
+    if (updates.isActive === 0) {
+      return c.json({ success: false, error: 'Tidak dapat menonaktifkan akun Anda sendiri' }, 400);
+    }
+    if (updates.systemRole && updates.systemRole !== 'SUPER_ADMIN') {
+      return c.json({ success: false, error: 'Tidak dapat menurunkan peran Super Admin Anda sendiri' }, 400);
+    }
+  }
+
   const setValues: Record<string, unknown> = {
     updatedAt: new Date().toISOString(),
   };

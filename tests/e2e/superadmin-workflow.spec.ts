@@ -20,6 +20,11 @@ test.describe('E2E Stage 5: SUPER_ADMIN User Workflow (System Governance & Unive
     await expect(page.getByRole('button', { name: /^Pengguna/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Grup Keuangan/ })).toBeVisible();
     await expect(page.getByRole('main').getByRole('button', { name: /Riwayat Aktivitas|Audit Global/i })).toBeVisible();
+
+    const ownRow = page.locator('tbody tr').filter({ hasText: 'admin@nextcash.io' });
+    await expect(ownRow).toBeVisible();
+    await expect(ownRow.getByRole('button', { name: 'Nonaktifkan' })).toHaveCount(0);
+    await expect(ownRow.getByRole('button', { name: 'Hapus' })).toHaveCount(0);
   });
 
   test('SUPER_ADMIN can create a new system user via modal', async ({ page }) => {

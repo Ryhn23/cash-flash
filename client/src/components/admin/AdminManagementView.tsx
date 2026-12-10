@@ -176,6 +176,9 @@ export const AdminManagementView: React.FC = () => {
 
   // Toggle User Active / Suspend
   const handleToggleUserActive = async (u: User) => {
+    if (currentUser?.id === u.id && u.isActive === 1) {
+      return;
+    }
     const nextState = u.isActive === 1 ? 0 : 1;
     const actionLabel = nextState === 1 ? 'mengaktifkan kembali' : 'menonaktifkan (suspend)';
     if (!confirm(`Apakah Anda yakin ingin ${actionLabel} akun ${u.name}?`)) return;
@@ -549,24 +552,26 @@ export const AdminManagementView: React.FC = () => {
                           >
                             {t('admin.editReset')}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleUserActive(u)}
-                            className="px-2 py-1 text-[11px] text-[#374151] hover:text-[#111827] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
-                          >
-                            {u.isActive === 1 ? t('admin.deactivate') : t('admin.activate')}
-                          </button>
                           {currentUser?.id !== u.id && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDeleteUserError(null);
-                                setDeletingUser(u);
-                              }}
-                              className="px-2 py-1 text-[11px] text-[#374151] hover:text-[#111827] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
-                            >
-                              {t('common.delete')}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleUserActive(u)}
+                                className="px-2 py-1 text-[11px] text-[#374151] hover:text-[#111827] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
+                              >
+                                {u.isActive === 1 ? t('admin.deactivate') : t('admin.activate')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteUserError(null);
+                                  setDeletingUser(u);
+                                }}
+                                className="px-2 py-1 text-[11px] text-[#374151] hover:text-[#111827] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
+                              >
+                                {t('common.delete')}
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -823,6 +828,7 @@ export const AdminManagementView: React.FC = () => {
               label="Peran Sistem"
               value={editingUser.systemRole}
               onChange={(e) => setEditingUser({ ...editingUser, systemRole: e.target.value as any })}
+              disabled={editingUser.id === currentUser?.id}
               required
             >
               <option value="USER">Pengguna Biasa (USER)</option>
