@@ -5,7 +5,7 @@ import { eq, desc } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
 import { users, groupMembers, financialGroups, sessions, transactions, auditLogs } from '../db/schema.js';
-import { hashPassword, stripHtml, validatePasswordStrength, PASSWORD_STRENGTH_ERROR } from '../utils/security.js';
+import { hashPassword, stripHtml } from '../utils/security.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
 import { requireSuperAdmin } from '../middleware/rbac.js';
@@ -20,11 +20,7 @@ usersRouter.use('*', authMiddleware, csrfProtection, requireSuperAdmin);
 const createUserSchema = z.object({
   name: z.string().trim().min(2, 'Nama minimal 2 karakter').max(100, 'Nama maksimal 100 karakter').transform(stripHtml),
   email: z.string().trim().email('Format email tidak valid').max(254, 'Email maksimal 254 karakter').transform((val) => stripHtml(val).toLowerCase()),
-  password: z
-    .string()
-    .min(8, 'Kata sandi minimal 8 karakter')
-    .max(128, 'Kata sandi maksimal 128 karakter')
-    .refine((val) => validatePasswordStrength(val).valid, PASSWORD_STRENGTH_ERROR),
+  password: z.string().min(8, 'Kata sandi minimal 8 karakter').max(128, 'Kata sandi maksimal 128 karakter'),
   systemRole: z.enum(['SUPER_ADMIN', 'USER']).default('USER'),
 });
 
@@ -32,12 +28,7 @@ const createUserSchema = z.object({
 const updateUserSchema = z.object({
   name: z.string().trim().min(2, 'Nama minimal 2 karakter').max(100, 'Nama maksimal 100 karakter').transform(stripHtml).optional(),
   email: z.string().trim().email('Format email tidak valid').max(254, 'Email maksimal 254 karakter').transform((val) => stripHtml(val).toLowerCase()).optional(),
-  password: z
-    .string()
-    .min(8, 'Kata sandi minimal 8 karakter')
-    .max(128, 'Kata sandi maksimal 128 karakter')
-    .refine((val) => validatePasswordStrength(val).valid, PASSWORD_STRENGTH_ERROR)
-    .optional(),
+  password: z.string().min(8, 'Kata sandi minimal 8 karakter').max(128, 'Kata sandi maksimal 128 karakter').optional(),
   systemRole: z.enum(['SUPER_ADMIN', 'USER']).optional(),
   isActive: z.number().int().min(0).max(1).optional(),
 });

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { eq, lt, and, ne } from 'drizzle-orm';
+import { eq, lt } from 'drizzle-orm';
 import { setCookie, deleteCookie } from 'hono/cookie';
 import { db } from '../db/index.js';
 import { users, sessions } from '../db/schema.js';
@@ -12,13 +12,10 @@ import {
   generateCsrfToken,
   hashToken,
   stripHtml,
-  validatePasswordStrength,
-  PASSWORD_STRENGTH_ERROR,
 } from '../utils/security.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
 import { rateLimit, getClientIp } from '../middleware/rate-limit.js';
-import { recordAuditLog } from '../services/audit.js';
 import type { AppEnv } from '../types/env.js';
 
 export const authRouter = new Hono<AppEnv>();
@@ -110,7 +107,6 @@ authRouter.post('/login', loginIpRateLimiter, loginAccountRateLimiter, zValidato
   const sessionId = crypto.randomUUID();
 
   // 7 days expiration
-  const nowIso = new Date().toISOString();
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
 
   const ipAddress = getClientIp(c);
@@ -125,7 +121,6 @@ authRouter.post('/login', loginIpRateLimiter, loginAccountRateLimiter, zValidato
       ipAddress,
       userAgent,
       expiresAt,
-      lastActiveAt: nowIso,
     })
     .run();
 
@@ -177,63 +172,3 @@ authRouter.get('/me', authMiddleware, async (c) => {
     csrfToken: session?.csrfToken,
   });
 });
-
-const changePasswordRateLimiter = rateLimit({
-  storeName: 'change-password',
-  max: process.env.NODE_ENV === 'test' ? 1000 : 10,
-  windowMs: 15 * 60 * 1000,
-  keyGenerator: (c) => c.get('user')?.id || getClientIp(c),
-  message: 'Terlalu banyak percobaan ubah kata sandi. Silakan tunggu beberapa saat.',
-});
-
-const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Kata sandi saat ini wajib diisi').max(128),
-  newPassword: z
-    .string()
-    .min(8, 'Kata sandi minimal 8 karakter')
-    .max(128, 'Kata sandi maksimal 128 karakter')
-    .refine((val) => validatePasswordStrength(val).valid, PASSWORD_STRENGTH_ERROR),
-});
-
-// POST /api/auth/change-password
-authRouter.post(
-  '/change-password',
-  authMiddleware,
-  csrfProtection,
-  changePasswordRateLimiter,
-  zValidator('json', changePasswordSchema),
-  async (c) => {
-    const user = c.get('user');
-    const session = c.get('session');
-    const { currentPassword, newPassword } = c.req.valid('json');
-
-    const isCurrentValid = await verifyPassword(currentPassword, user.passwordHash);
-    if (!isCurrentValid) {
-      return c.json({ success: false, error: 'Kata sandi saat ini tidak sesuai' }, 400);
-    }
-
-    const newHash = await hashPassword(newPassword);
-    db.update(users)
-      .set({ passwordHash: newHash, updatedAt: new Date().toISOString() })
-      .where(eq(users.id, user.id))
-      .run();
-
-    // Revoke all other active sessions for this user
-    if (session) {
-      db.delete(sessions)
-        .where(and(eq(sessions.userId, user.id), ne(sessions.id, session.id)))
-        .run();
-    }
-
-    recordAuditLog({
-      actorId: user.id,
-      action: 'CHANGE_PASSWORD',
-      entityType: 'USER',
-      entityId: user.id,
-      newValues: { passwordChanged: true },
-      ipAddress: getClientIp(c),
-    });
-
-    return c.json({ success: true, message: 'Kata sandi berhasil diperbarui' });
-  }
-);
