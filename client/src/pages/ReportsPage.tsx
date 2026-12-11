@@ -304,6 +304,11 @@ export const ReportsPage: React.FC = () => {
                       <tr key={acc.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
                         <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
                           {acc.name}
+                          {acc.bankName && (
+                            <span className="ml-1.5 text-[11px] font-normal text-[#4B5563]">
+                              &bull; {acc.bankName}
+                            </span>
+                          )}
                           {acc.accountNumber && (
                             <span className="ml-1.5 text-[11px] text-[#6B7280] tabular-data">
                               ({acc.accountNumber})

@@ -220,7 +220,7 @@ const idBundle: HelpContentBundle = {
       id: 'settings',
       icon: 'fa-solid fa-sliders',
       title: 'Rekening, Kategori & Anggaran',
-      summary: 'Kelola daftar rekening kas/bank, kategori pengeluaran, batas anggaran bulanan, dan aturan persetujuan grup.',
+      summary: 'Kelola daftar rekening kas/bank, kategori transaksi, batas anggaran bulanan, dan aturan persetujuan grup.',
       targetTab: 'settings',
       steps: [
         'Tambahkan rekening baru lengkap dengan tipe (Kas Tunai / Bank / E-Wallet) dan saldo awal.',

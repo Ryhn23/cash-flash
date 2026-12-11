@@ -280,27 +280,45 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
       }),
       columnHelper.accessor('quantity', {
         header: () => <span className="text-right block">{t('ledger.colQty')}</span>,
-        cell: (info) => (
-          <div className="text-right tabular-data text-xs text-[#374151]">
-            {formatQuantity(info.getValue(), lang)}
-          </div>
-        ),
+        cell: (info) => {
+          const tx = info.row.original;
+          if (tx.unit === 'Nominal' || tx.type === 'TRANSFER') {
+            return <div className="text-right tabular-data text-xs text-[#9CA3AF]">-</div>;
+          }
+          return (
+            <div className="text-right tabular-data text-xs text-[#374151]">
+              {formatQuantity(info.getValue(), lang)}
+            </div>
+          );
+        },
       }),
       columnHelper.accessor('unit', {
         header: t('ledger.colUnit'),
-        cell: (info) => (
-          <span className="text-xs text-[#4B5563] whitespace-nowrap">
-            {info.getValue()}
-          </span>
-        ),
+        cell: (info) => {
+          const tx = info.row.original;
+          if (tx.unit === 'Nominal' || tx.type === 'TRANSFER') {
+            return <span className="text-xs text-[#9CA3AF]">-</span>;
+          }
+          return (
+            <span className="text-xs text-[#4B5563] whitespace-nowrap">
+              {info.getValue()}
+            </span>
+          );
+        },
       }),
       columnHelper.accessor('unitPrice', {
         header: () => <span className="text-right block">{t('ledger.colUnitPrice')}</span>,
-        cell: (info) => (
-          <div className="text-right tabular-data text-xs text-[#4B5563]">
-            {formatCurrency(info.getValue(), currency, lang)}
-          </div>
-        ),
+        cell: (info) => {
+          const tx = info.row.original;
+          if (tx.unit === 'Nominal' || tx.type === 'TRANSFER') {
+            return <div className="text-right tabular-data text-xs text-[#9CA3AF]">-</div>;
+          }
+          return (
+            <div className="text-right tabular-data text-xs text-[#4B5563]">
+              {formatCurrency(info.getValue(), currency, lang)}
+            </div>
+          );
+        },
       }),
       columnHelper.accessor('totalPrice', {
         header: () => <span className="text-right block">{t('ledger.colTotal')}</span>,
@@ -616,10 +634,14 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           <span>{tx.categoryName || t('ledger.uncategorizedLabel')}</span>
           <span>&bull;</span>
           <span>{tx.accountName || '-'}</span>
-          <span>&bull;</span>
-          <span>
-            {formatQuantity(tx.quantity, lang)} {tx.unit} &times; {formatCurrency(tx.unitPrice, currency, lang)}
-          </span>
+          {tx.unit !== 'Nominal' && tx.type !== 'TRANSFER' && (
+            <>
+              <span>&bull;</span>
+              <span>
+                {formatQuantity(tx.quantity, lang)} {tx.unit} &times; {formatCurrency(tx.unitPrice, currency, lang)}
+              </span>
+            </>
+          )}
         </div>
 
         <div className="pt-2 border-t border-[#F3F4F6] flex flex-wrap items-center justify-between gap-2">

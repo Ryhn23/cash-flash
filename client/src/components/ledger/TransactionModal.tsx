@@ -24,8 +24,12 @@ export interface TransactionModalProps {
   accounts?: CashAccount[];
   units: string[];
   currency?: CurrencyCode;
-  onCreateCategory?: (name: string) => Promise<GroupCategory | null>;
+  onCreateCategory?: (name: string, type?: 'EXPENSE' | 'INCOME') => Promise<GroupCategory | null>;
   initialValues?: {
+    type?: 'EXPENSE' | 'INCOME' | 'TRANSFER';
+    accountId?: string;
+    currency?: CurrencyCode;
+    entryMode?: 'ITEMIZED' | 'LUMP_SUM';
     description?: string;
     receiptPath?: string;
   };
@@ -47,6 +51,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const { t, lang } = useTranslation();
 
   const [calcMode, setCalcMode] = useState<'FORWARD' | 'REVERSE'>('FORWARD');
+  const [entryMode, setEntryMode] = useState<'ITEMIZED' | 'LUMP_SUM'>('ITEMIZED');
 
   const [txDate, setTxDate] = useState('');
   const [type, setType] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>('EXPENSE');
@@ -94,6 +99,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setAccountId(transaction.accountId || defaultAcc);
       setTransferAccountId(transaction.transferAccountId || secondAcc);
       setQuantity(transaction.quantity);
+      setEntryMode(transaction.unit === 'Nominal' ? 'LUMP_SUM' : 'ITEMIZED');
       setTxCurrency(existingCurrency);
       setIsRateInverted(false);
       setRateInput(
@@ -116,17 +122,27 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         setIsCustomUnit(true);
       }
     } else {
-      const initialCurr = (defaultAccObj?.currency as CurrencyCode) || groupCurrency;
+      const initialType = initialValues?.type || 'EXPENSE';
+      const preselectedAccId = initialValues?.accountId || defaultAcc;
+      const preselectedAccObj = accounts.find((a) => a.id === preselectedAccId) || defaultAccObj;
+      const initialCurr = initialValues?.currency || (preselectedAccObj?.currency as CurrencyCode) || groupCurrency;
+      const initialEntryMode = initialValues?.entryMode || (initialType === 'INCOME' ? 'LUMP_SUM' : 'ITEMIZED');
+      const preferredCat =
+        initialType === 'INCOME'
+          ? categories.find((c) => c.type === 'INCOME')?.id || ''
+          : categories.find((c) => c.type !== 'INCOME')?.id || categories[0]?.id || '';
+
       setTxDate(new Date().toISOString().split('T')[0]);
-      setType('EXPENSE');
+      setType(initialType);
       setDescription(initialValues?.description || '');
-      setCategoryId(categories[0]?.id || '');
-      setAccountId(defaultAcc);
-      setTransferAccountId(secondAcc);
+      setCategoryId(preferredCat);
+      setAccountId(preselectedAccId);
+      setTransferAccountId(accounts.find((a) => a.id !== preselectedAccId)?.id || secondAcc);
       setQuantity(1);
       setUnit(units[0] || 'Unit');
       setCustomUnit('');
       setIsCustomUnit(false);
+      setEntryMode(initialEntryMode);
       setTxCurrency(initialCurr);
       setIsRateInverted(false);
       setRateInput('');
@@ -148,7 +164,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     setIsCreatingCategory(true);
     setError(null);
     try {
-      const created = await onCreateCategory(trimmed);
+      const created = await onCreateCategory(trimmed, type === 'INCOME' ? 'INCOME' : 'EXPENSE');
       if (created) {
         setCategoryId(created.id);
         setIsAddingCategory(false);
@@ -314,6 +330,42 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       return;
     }
 
+    if (entryMode === 'LUMP_SUM') {
+      if (totalPrice <= 0) {
+        setError(t('modal.errTotalPositive'));
+        return;
+      }
+      const baseTotal = isForeignCurrency ? convertedBaseTotal : roundForCurrency(totalPrice, groupCurrency);
+      setIsSubmitting(true);
+      try {
+        await onSubmit({
+          txDate,
+          type,
+          description: description.trim(),
+          categoryId: categoryId || null,
+          accountId: accountId || null,
+          quantity: 1,
+          unit: 'Nominal',
+          unitPrice: baseTotal,
+          totalPrice: baseTotal,
+          currency: txCurrency,
+          exchangeRate: canonicalExchangeRate,
+          originalUnitPrice: isForeignCurrency ? roundForCurrency(totalPrice, txCurrency) : null,
+          originalTotalPrice: isForeignCurrency ? roundForCurrency(totalPrice, txCurrency) : null,
+          calcMode: 'REVERSE',
+          entryMode: 'LUMP_SUM',
+          verificationNote: verificationNote.trim() || undefined,
+          receiptPath: !isEditing ? initialValues?.receiptPath : undefined,
+        });
+        onClose();
+      } catch (err: any) {
+        setError(err.message || 'Gagal menyimpan transaksi');
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (quantity <= 0) {
       setError(t('modal.errQtyPositive'));
       return;
@@ -345,6 +397,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         originalUnitPrice: isForeignCurrency ? unitPrice : null,
         originalTotalPrice: isForeignCurrency ? roundForCurrency(totalPrice, txCurrency) : null,
         calcMode,
+        entryMode: 'ITEMIZED',
         verificationNote: verificationNote.trim() || undefined,
         receiptPath: !isEditing ? initialValues?.receiptPath : undefined,
       });
@@ -388,7 +441,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             <div className={clsx('grid gap-1.5', accounts.length >= 2 ? 'grid-cols-3' : 'grid-cols-2')}>
               <button
                 type="button"
-                onClick={() => setType('EXPENSE')}
+                onClick={() => {
+                  setType('EXPENSE');
+                  if (!isEditing) setEntryMode('ITEMIZED');
+                }}
                 className={clsx(
                   'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
                   type === 'EXPENSE'
@@ -396,12 +452,18 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
                 )}
               >
-                <i className="fa-solid fa-arrow-down text-[10px]" />
+                <i className="fa-solid fa-arrow-up text-[10px]" />
                 <span>{t('ledger.typeExpense')}</span>
               </button>
               <button
                 type="button"
-                onClick={() => setType('INCOME')}
+                onClick={() => {
+                  setType('INCOME');
+                  if (!isEditing) {
+                    setEntryMode('LUMP_SUM');
+                    setCategoryId(categories.find((c) => c.type === 'INCOME')?.id || '');
+                  }
+                }}
                 className={clsx(
                   'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
                   type === 'INCOME'
@@ -409,7 +471,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
                 )}
               >
-                <i className="fa-solid fa-arrow-up text-[10px]" />
+                <i className="fa-solid fa-arrow-down text-[10px]" />
                 <span>{t('ledger.typeIncome')}</span>
               </button>
               {accounts.length >= 2 && (
@@ -452,7 +514,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               >
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name}
+                    {a.name}{a.bankName ? ` — ${a.bankName}` : ''}{a.currency && a.currency !== groupCurrency ? ` (${a.currency})` : ''}
                   </option>
                 ))}
               </Select>
@@ -465,7 +527,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               >
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name}
+                    {a.name}{a.bankName ? ` — ${a.bankName}` : ''}{a.currency && a.currency !== groupCurrency ? ` (${a.currency})` : ''}
                   </option>
                 ))}
               </Select>
@@ -524,7 +586,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                       setCategoryId(e.target.value);
                     }
                   }}
-                  required={categories.length > 0}
+                  required={type === 'EXPENSE' && categories.length > 0}
                 >
                   <option value="">{t('modal.txCategorySelect')}</option>
                   {categories.map((c) => (
@@ -588,182 +650,233 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 >
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name}{a.currency && a.currency !== groupCurrency ? ` (${a.currency})` : ''}
+                      {a.name}{a.bankName ? ` — ${a.bankName}` : ''}{a.currency && a.currency !== groupCurrency ? ` (${a.currency})` : ''}
                     </option>
                   ))}
                 </Select>
               )}
             </div>
 
-            {/* Dual-Direction Calculation Mode & Currency Selector */}
-        <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px]">
-          <span className="text-xs font-semibold text-[#374151] flex items-center gap-1.5">
-            <i className="fa-solid fa-calculator text-[#4B5563]" />
-            <span>{t('modal.calcMethod')}</span>
-          </span>
-          <div className="flex items-center gap-2">
-            <select
-              aria-label={t('currency.txCurrency')}
-              value={txCurrency}
-              onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
-              className="h-7 px-2 text-[11px] font-semibold bg-white border border-[#C4CBD4] rounded-[3px] text-[#111827] focus:outline-none focus:border-[#1F2937]"
-            >
-              {SUPPORTED_CURRENCIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.code} ({c.symbol})
-                </option>
-              ))}
-            </select>
-            <div className="flex items-center gap-1 bg-white p-0.5 border border-[#C4CBD4] rounded-[3px]">
-              <button
-                type="button"
-                onClick={() => handleModeSwitch('FORWARD')}
-                className={clsx(
-                  'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
-                  calcMode === 'FORWARD'
-                    ? 'bg-[#1F2937] text-white'
-                    : 'text-[#4B5563] hover:text-[#111827]'
-                )}
-              >
-                {t('modal.calcForward')}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleModeSwitch('REVERSE')}
-                className={clsx(
-                  'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
-                  calcMode === 'REVERSE'
-                    ? 'bg-[#1F2937] text-white'
-                    : 'text-[#4B5563] hover:text-[#111827]'
-                )}
-              >
-                {t('modal.calcReverse')}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Row 4: Jumlah, Satuan, Harga Satuan, Total Harga */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-          <Input
-            label={t('modal.qty')}
-            type="number"
-            step="any"
-            min="0.001"
-            value={quantity}
-            onChange={(e) => handleQuantityChange(parseFloat(e.target.value) || 0)}
-            required
-          />
-
-          <div>
-            <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-              {t('modal.unit')} <span className="text-[#C92A2A]">*</span>
-            </label>
-            {!isCustomUnit ? (
-              <select
-                className="w-full input-base"
-                value={unit}
-                onChange={(e) => {
-                  if (e.target.value === 'CUSTOM') {
-                    setIsCustomUnit(true);
-                  } else {
-                    setUnit(e.target.value);
-                  }
-                }}
-              >
-                {units.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-                <option value="CUSTOM">{t('modal.unitCustomOption')}</option>
-              </select>
-            ) : (
-              <div className="flex items-center gap-1">
-                <input
-                  type="text"
-                  placeholder={t('modal.unitCustomPlaceholder')}
-                  className="w-full input-base"
-                  value={customUnit}
-                  onChange={(e) => setCustomUnit(e.target.value)}
-                  autoFocus
-                />
+            {/* Entry Mode (Nominal Uang vs Rincian Item), Calc Mode & Currency Selector */}
+            <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px]">
+              <div className="flex items-center gap-1 bg-white p-0.5 border border-[#C4CBD4] rounded-[3px]">
                 <button
                   type="button"
-                  onClick={() => setIsCustomUnit(false)}
-                  className="px-2 py-1.5 text-xs text-[#6B7280] hover:text-[#111827]"
+                  onClick={() => setEntryMode('LUMP_SUM')}
+                  className={clsx(
+                    'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
+                    entryMode === 'LUMP_SUM'
+                      ? 'bg-[#1F2937] text-white'
+                      : 'text-[#4B5563] hover:text-[#111827]'
+                  )}
                 >
-                  <i className="fa-solid fa-rotate-left" />
+                  {t('modal.entryModeLumpSum')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEntryMode('ITEMIZED')}
+                  className={clsx(
+                    'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
+                    entryMode === 'ITEMIZED'
+                      ? 'bg-[#1F2937] text-white'
+                      : 'text-[#4B5563] hover:text-[#111827]'
+                  )}
+                >
+                  {t('modal.entryModeItemized')}
                 </button>
               </div>
+
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label={t('currency.txCurrency')}
+                  value={txCurrency}
+                  onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
+                  className="h-7 px-2 text-[11px] font-semibold bg-white border border-[#C4CBD4] rounded-[3px] text-[#111827] focus:outline-none focus:border-[#1F2937]"
+                >
+                  {SUPPORTED_CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} ({c.symbol})
+                    </option>
+                  ))}
+                </select>
+                {entryMode === 'ITEMIZED' && (
+                  <div className="flex items-center gap-1 bg-white p-0.5 border border-[#C4CBD4] rounded-[3px]">
+                    <button
+                      type="button"
+                      onClick={() => handleModeSwitch('FORWARD')}
+                      className={clsx(
+                        'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
+                        calcMode === 'FORWARD'
+                          ? 'bg-[#1F2937] text-white'
+                          : 'text-[#4B5563] hover:text-[#111827]'
+                      )}
+                    >
+                      {t('modal.calcForward')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleModeSwitch('REVERSE')}
+                      className={clsx(
+                        'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
+                        calcMode === 'REVERSE'
+                          ? 'bg-[#1F2937] text-white'
+                          : 'text-[#4B5563] hover:text-[#111827]'
+                      )}
+                    >
+                      {t('modal.calcReverse')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Row 4: Lump-Sum Nominal OR Itemized (Qty, Unit, UnitPrice, TotalPrice) */}
+            {entryMode === 'LUMP_SUM' ? (
+              <div>
+                <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                  {t('modal.amountLabel')} ({txCurrency}) <span className="text-[#C92A2A]">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="w-full input-base tabular-data font-semibold text-[#111827]"
+                  value={
+                    getCurrencyDecimals(txCurrency) === 0
+                      ? totalPrice
+                        ? formatCurrency(totalPrice, txCurrency, lang)
+                        : ''
+                      : totalPriceText
+                  }
+                  onChange={(e) => {
+                    const parsed = parseCurrencyInput(e.target.value, txCurrency);
+                    setTotalPrice(parsed);
+                    setTotalPriceText(e.target.value.replace(/[^0-9.,]/g, ''));
+                  }}
+                  placeholder={getCurrencyPlaceholder(txCurrency)}
+                  required
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <Input
+                  label={t('modal.qty')}
+                  type="number"
+                  step="any"
+                  min="0.001"
+                  value={quantity}
+                  onChange={(e) => handleQuantityChange(parseFloat(e.target.value) || 0)}
+                  required
+                />
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                    {t('modal.unit')} <span className="text-[#C92A2A]">*</span>
+                  </label>
+                  {!isCustomUnit ? (
+                    <select
+                      className="w-full input-base"
+                      value={unit}
+                      onChange={(e) => {
+                        if (e.target.value === 'CUSTOM') {
+                          setIsCustomUnit(true);
+                        } else {
+                          setUnit(e.target.value);
+                        }
+                      }}
+                    >
+                      {units.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                      <option value="CUSTOM">{t('modal.unitCustomOption')}</option>
+                    </select>
+                  ) : (
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        placeholder={t('modal.unitCustomPlaceholder')}
+                        className="w-full input-base"
+                        value={customUnit}
+                        onChange={(e) => setCustomUnit(e.target.value)}
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setIsCustomUnit(false)}
+                        className="px-2 py-1.5 text-xs text-[#6B7280] hover:text-[#111827]"
+                      >
+                        <i className="fa-solid fa-rotate-left" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                    {t('modal.unitPrice')}
+                    {calcMode === 'REVERSE' && <span className="text-[#6B7280] font-normal"> (Auto)</span>}
+                  </label>
+                  <input
+                    type="text"
+                    className={clsx(
+                      'w-full input-base tabular-data',
+                      calcMode === 'REVERSE' && 'bg-[#F7F8FA] text-[#4B5563]'
+                    )}
+                    value={
+                      calcMode === 'REVERSE'
+                        ? unitPrice.toFixed(2)
+                        : getCurrencyDecimals(txCurrency) === 0
+                          ? unitPrice
+                            ? unitPrice.toString()
+                            : ''
+                          : unitPriceText
+                    }
+                    onChange={(e) => {
+                      if (calcMode === 'FORWARD') {
+                        handleUnitPriceChange(
+                          parseCurrencyInput(e.target.value, txCurrency),
+                          e.target.value.replace(/[^0-9.,]/g, '')
+                        );
+                      }
+                    }}
+                    readOnly={calcMode === 'REVERSE'}
+                    placeholder="0"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                    {t('modal.totalPrice')} <span className="text-[#C92A2A]">*</span>
+                    {calcMode === 'FORWARD' && <span className="text-[#6B7280] font-normal"> (Auto)</span>}
+                  </label>
+                  <input
+                    type="text"
+                    className={clsx(
+                      'w-full input-base tabular-data font-semibold',
+                      calcMode === 'FORWARD' ? 'bg-[#ECEEF2] text-[#111827]' : 'bg-white text-[#111827]'
+                    )}
+                    value={
+                      getCurrencyDecimals(txCurrency) === 0 || calcMode === 'FORWARD'
+                        ? totalPrice
+                          ? formatCurrency(totalPrice, txCurrency, lang)
+                          : ''
+                        : totalPriceText
+                    }
+                    onChange={(e) => {
+                      if (calcMode === 'REVERSE') {
+                        handleTotalPriceChange(
+                          parseCurrencyInput(e.target.value, txCurrency),
+                          e.target.value.replace(/[^0-9.,]/g, '')
+                        );
+                      }
+                    }}
+                    readOnly={calcMode === 'FORWARD'}
+                    placeholder={getCurrencyPlaceholder(txCurrency)}
+                    required
+                  />
+                </div>
+              </div>
             )}
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-              {t('modal.unitPrice')}
-              {calcMode === 'REVERSE' && <span className="text-[#6B7280] font-normal"> (Auto)</span>}
-            </label>
-            <input
-              type="text"
-              className={clsx(
-                'w-full input-base tabular-data',
-                calcMode === 'REVERSE' && 'bg-[#F7F8FA] text-[#4B5563]'
-              )}
-              value={
-                calcMode === 'REVERSE'
-                  ? unitPrice.toFixed(2)
-                  : getCurrencyDecimals(txCurrency) === 0
-                    ? unitPrice
-                      ? unitPrice.toString()
-                      : ''
-                    : unitPriceText
-              }
-              onChange={(e) => {
-                if (calcMode === 'FORWARD') {
-                  handleUnitPriceChange(
-                    parseCurrencyInput(e.target.value, txCurrency),
-                    e.target.value.replace(/[^0-9.,]/g, '')
-                  );
-                }
-              }}
-              readOnly={calcMode === 'REVERSE'}
-              placeholder="0"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-              {t('modal.totalPrice')} <span className="text-[#C92A2A]">*</span>
-              {calcMode === 'FORWARD' && <span className="text-[#6B7280] font-normal"> (Auto)</span>}
-            </label>
-            <input
-              type="text"
-              className={clsx(
-                'w-full input-base tabular-data font-semibold',
-                calcMode === 'FORWARD' ? 'bg-[#ECEEF2] text-[#111827]' : 'bg-white text-[#111827]'
-              )}
-              value={
-                getCurrencyDecimals(txCurrency) === 0 || calcMode === 'FORWARD'
-                  ? totalPrice
-                    ? formatCurrency(totalPrice, txCurrency, lang)
-                    : ''
-                  : totalPriceText
-              }
-              onChange={(e) => {
-                if (calcMode === 'REVERSE') {
-                  handleTotalPriceChange(
-                    parseCurrencyInput(e.target.value, txCurrency),
-                    e.target.value.replace(/[^0-9.,]/g, '')
-                  );
-                }
-              }}
-              readOnly={calcMode === 'FORWARD'}
-              placeholder={getCurrencyPlaceholder(txCurrency)}
-              required
-            />
-          </div>
-        </div>
           </>
         )}
 

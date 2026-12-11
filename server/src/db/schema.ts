@@ -81,6 +81,7 @@ export const cashAccounts = sqliteTable('cash_accounts', {
   groupId: text('group_id').notNull().references(() => financialGroups.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   accountType: text('account_type', { enum: ['CASH', 'BANK', 'EWALLET', 'PETTY_CASH'] }).notNull().default('CASH'),
+  bankName: text('bank_name'),
   accountNumber: text('account_number'),
   currency: text('currency'),
   initialBalance: integer('initial_balance').notNull().default(0),
@@ -189,12 +190,20 @@ export const appSettings = sqliteTable('app_settings', {
   updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const banks = sqliteTable('banks', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull().unique(),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type FinancialGroup = typeof financialGroups.$inferSelect;
 export type GroupMember = typeof groupMembers.$inferSelect;
 export type GroupCategory = typeof groupCategories.$inferSelect;
 export type GroupUnit = typeof groupUnits.$inferSelect;
+export type Bank = typeof banks.$inferSelect;
+export type NewBank = typeof banks.$inferInsert;
 export type CashAccount = typeof cashAccounts.$inferSelect;
 export type ClosedPeriod = typeof closedPeriods.$inferSelect;
 export type GroupDocument = typeof groupDocuments.$inferSelect;

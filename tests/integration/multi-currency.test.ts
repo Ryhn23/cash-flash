@@ -11,8 +11,9 @@ import { analyticsRouter } from '../../server/src/routes/analytics.js';
 import { accountsRouter } from '../../server/src/routes/accounts.js';
 import { reportsRouter } from '../../server/src/routes/reports.js';
 import { excelRouter } from '../../server/src/routes/excel.js';
+import { banksRouter } from '../../server/src/routes/banks.js';
 import { db } from '../../server/src/db/index.js';
-import { users, financialGroups, groupCategories } from '../../server/src/db/schema.js';
+import { users, financialGroups, groupCategories, banks } from '../../server/src/db/schema.js';
 import { hashPassword } from '../../server/src/utils/security.js';
 import type { AppEnv } from '../../server/src/types/env.js';
 
@@ -25,6 +26,7 @@ function createApp() {
   app.route('/api/groups', accountsRouter);
   app.route('/api/groups', reportsRouter);
   app.route('/api/groups', excelRouter);
+  app.route('/api/banks', banksRouter);
   return app;
 }
 
@@ -49,6 +51,7 @@ test('Multi-Currency & Manual Conversion Integration Suite', async (t) => {
   const adminId = uuidv4();
   const adminEmail = `mc_admin_${ts}@test.com`;
   const createdGroupIds: string[] = [];
+  const createdBankIds: string[] = [];
 
   db.insert(users)
     .values({
@@ -78,6 +81,9 @@ test('Multi-Currency & Manual Conversion Integration Suite', async (t) => {
   t.after(() => {
     for (const gid of createdGroupIds) {
       db.delete(financialGroups).where(eq(financialGroups.id, gid)).run();
+    }
+    for (const bid of createdBankIds) {
+      db.delete(banks).where(eq(banks.id, bid)).run();
     }
     db.delete(users).where(eq(users.id, adminId)).run();
   });
@@ -411,5 +417,164 @@ test('Multi-Currency & Manual Conversion Integration Suite', async (t) => {
       body: JSON.stringify({ rows: [row0] }),
     });
     assert.equal(commitRes.status, 200);
+  });
+
+  await t.test('7. Create foreign-currency account with openingDate, exchangeRate & recordAsIncome=true', async () => {
+    const createAccRes = await app.request(`/api/groups/${idrGroupId}/accounts`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'Rekening Donasi SGD',
+        accountType: 'BANK',
+        currency: 'SGD',
+        initialBalance: 500,
+        exchangeRate: 12000,
+        openingDate: '2026-12-07',
+        recordAsIncome: true,
+      }),
+    });
+    assert.equal(createAccRes.status, 200);
+    const createdAccData = (await createAccRes.json()) as any;
+    const sgdAccId = createdAccData.account.id;
+    assert.equal(createdAccData.account.initialBalance, 0);
+
+    const accRes = await app.request(`/api/groups/${idrGroupId}/accounts`, {
+      headers: { Cookie: auth.cookie },
+    });
+    const accData = (await accRes.json()) as any;
+    const sgdAcc = accData.accounts.find((a: any) => a.id === sgdAccId);
+    assert.equal(sgdAcc.totalIn, 6000000);
+    assert.equal(sgdAcc.currentBalance, 6000000);
+
+    const txRes = await app.request(`/api/groups/${idrGroupId}/transactions?accountId=${sgdAccId}`, {
+      headers: { Cookie: auth.cookie },
+    });
+    const txData = (await txRes.json()) as any;
+    assert.equal(txData.transactions.length, 1);
+    const openingTx = txData.transactions[0];
+    assert.equal(openingTx.txDate, '2026-12-07');
+    assert.equal(openingTx.type, 'INCOME');
+    assert.equal(openingTx.unit, 'Nominal');
+    assert.equal(openingTx.quantity, 1);
+    assert.equal(openingTx.currency, 'SGD');
+    assert.equal(openingTx.exchangeRate, 12000);
+    assert.equal(openingTx.originalTotalPrice, 500);
+    assert.equal(openingTx.totalPrice, 6000000);
+  });
+
+  await t.test('8. LUMP_SUM monetary transactions (no qty/unit) in IDR and foreign currency', async () => {
+    const lumpIdrRes = await app.request(`/api/groups/${idrGroupId}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        txDate: '2026-12-08',
+        type: 'INCOME',
+        description: 'Donasi Tunai Harian',
+        accountId: kasIdrId,
+        totalPrice: 1500000,
+        currency: 'IDR',
+        entryMode: 'LUMP_SUM',
+      }),
+    });
+    assert.equal(lumpIdrRes.status, 200);
+    const lumpIdr = (await lumpIdrRes.json()) as any;
+    assert.equal(lumpIdr.transaction.quantity, 1);
+    assert.equal(lumpIdr.transaction.unit, 'Nominal');
+    assert.equal(lumpIdr.transaction.totalPrice, 1500000);
+    assert.equal(lumpIdr.transaction.unitPrice, 1500000);
+
+    const lumpUsdRes = await app.request(`/api/groups/${idrGroupId}/transactions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        txDate: '2026-12-09',
+        type: 'EXPENSE',
+        description: 'Biaya Admin Bank Internasional',
+        categoryId: idrCatId,
+        accountId: bankUsdId,
+        originalTotalPrice: 12.5,
+        currency: 'USD',
+        exchangeRate: 16000,
+        entryMode: 'LUMP_SUM',
+      }),
+    });
+    assert.equal(lumpUsdRes.status, 200);
+    const lumpUsd = (await lumpUsdRes.json()) as any;
+    assert.equal(lumpUsd.transaction.quantity, 1);
+    assert.equal(lumpUsd.transaction.unit, 'Nominal');
+    assert.equal(lumpUsd.transaction.originalTotalPrice, 12.5);
+    assert.equal(lumpUsd.transaction.totalPrice, 200000);
+  });
+
+  await t.test('9. Reusable Bank Directory (/api/banks) & Account bankName reuse/edit', async () => {
+    const bankName = `Bank Test ${ts}`;
+    const postBank1 = await app.request('/api/banks', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name: bankName }),
+    });
+    assert.equal(postBank1.status, 200);
+    const bank1Data = (await postBank1.json()) as any;
+    createdBankIds.push(bank1Data.bank.id);
+    assert.equal(bank1Data.bank.name, bankName);
+
+    // Case-insensitive dedup returns same bank ID
+    const postBankDup = await app.request('/api/banks', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name: bankName.toLowerCase() }),
+    });
+    assert.equal(postBankDup.status, 200);
+    const bankDupData = (await postBankDup.json()) as any;
+    assert.equal(bankDupData.bank.id, bank1Data.bank.id);
+
+    // Create account with a new bank name -> auto-registered in /api/banks
+    const autoBankName = `BSI Syariah ${ts}`;
+    const accRes = await app.request(`/api/groups/${idrGroupId}/accounts`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'Rekening Operasional BSI',
+        accountType: 'BANK',
+        bankName: autoBankName,
+        accountNumber: '700123456',
+      }),
+    });
+    assert.equal(accRes.status, 200);
+    const accData = (await accRes.json()) as any;
+    assert.equal(accData.account.bankName, autoBankName);
+
+    const listBanksRes = await app.request('/api/banks', {
+      headers: { Cookie: auth.cookie },
+    });
+    const listBanksData = (await listBanksRes.json()) as any;
+    const autoBank = listBanksData.banks.find((b: any) => b.name === autoBankName);
+    assert.ok(autoBank, 'Account creation should auto-register bankName in reusable directory');
+    createdBankIds.push(autoBank.id);
+
+    // Update account to reuse bank1
+    const patchAccRes = await app.request(`/api/groups/${idrGroupId}/accounts/${accData.account.id}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ bankName }),
+    });
+    assert.equal(patchAccRes.status, 200);
+    const patchedAcc = (await patchAccRes.json()) as any;
+    assert.equal(patchedAcc.account.bankName, bankName);
+
+    // Reports endpoint includes bankName
+    const repRes = await app.request(`/api/groups/${idrGroupId}/reports?month=2026-12`, {
+      headers: { Cookie: auth.cookie },
+    });
+    const repData = (await repRes.json()) as any;
+    const repAcc = repData.accountCashflow.find((a: any) => a.id === accData.account.id);
+    assert.equal(repAcc.bankName, bankName);
+
+    // Delete bank1 from directory
+    const delBankRes = await app.request(`/api/banks/${bank1Data.bank.id}`, {
+      method: 'DELETE',
+      headers,
+    });
+    assert.equal(delBankRes.status, 200);
   });
 });

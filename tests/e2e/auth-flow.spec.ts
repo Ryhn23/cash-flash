@@ -35,7 +35,7 @@ test.describe('E2E Stage 1: Authentication & Session Gatekeeping', () => {
 
     // Logout
     await page.locator('button[title="Keluar Akun"]').click();
-    await expect(page.getByRole('button', { name: /Masuk/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Masuk ke Sistem/i })).toBeVisible();
   });
 });
 

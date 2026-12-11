@@ -7,6 +7,7 @@ export interface AccountBalanceSummary {
   groupId: string;
   name: string;
   accountType: 'CASH' | 'BANK' | 'EWALLET' | 'PETTY_CASH';
+  bankName: string | null;
   accountNumber: string | null;
   currency: string | null;
   initialBalance: number;

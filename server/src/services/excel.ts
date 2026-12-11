@@ -268,6 +268,7 @@ export async function generateSafirExcelWorkbook(
     accounts?: Array<{
       name: string;
       accountType: string;
+      bankName?: string | null;
       accountNumber: string | null;
       initialBalance: number;
       totalIn: number;
@@ -599,7 +600,7 @@ export async function generateSafirExcelWorkbook(
       const r = accSheet.getRow(idx + 2);
       r.values = [
         sanitizeFormula(a.name),
-        a.accountType,
+        a.bankName ? `${a.accountType} (${sanitizeFormula(a.bankName)})` : a.accountType,
         a.accountNumber ? sanitizeFormula(a.accountNumber) : '-',
         a.initialBalance,
         a.totalIn,
@@ -1258,6 +1259,7 @@ export async function generateMonthlyReportExcelWorkbook(
     accountCashflow: Array<{
       name: string;
       accountType: string;
+      bankName?: string | null;
       accountNumber: string | null;
       openingBalance: number;
       inflow: number;
@@ -1336,7 +1338,7 @@ export async function generateMonthlyReportExcelWorkbook(
     const row = s2.getRow(idx + 2);
     row.values = [
       sanitizeFormula(a.name),
-      a.accountType,
+      a.bankName ? `${a.accountType} (${sanitizeFormula(a.bankName)})` : a.accountType,
       a.accountNumber ? sanitizeFormula(a.accountNumber) : '-',
       a.openingBalance,
       a.inflow,

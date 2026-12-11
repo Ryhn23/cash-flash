@@ -25,7 +25,7 @@ test.describe('E2E Stage 2: EDITOR User Workflow (Ledger Operations & Dual-Calc)
 
     // Fill form inside modal
     await modal.getByLabel('Deskripsi Transaksi').fill('Kertas HVS A4 70gr E2E Forward');
-    await modal.getByLabel('Kategori Pengeluaran').selectOption({ index: 1 });
+    await modal.getByLabel('Kategori Transaksi').selectOption({ index: 1 });
 
     const qtyInput = modal.getByLabel('Jumlah');
     await qtyInput.fill('4');
@@ -59,7 +59,7 @@ test.describe('E2E Stage 2: EDITOR User Workflow (Ledger Operations & Dual-Calc)
     await modal.getByRole('button', { name: 'Dari Total' }).click();
 
     await modal.getByLabel('Deskripsi Transaksi').fill('Tinta Printer Epson E2E Reverse');
-    await modal.getByLabel('Kategori Pengeluaran').selectOption({ index: 1 });
+    await modal.getByLabel('Kategori Transaksi').selectOption({ index: 1 });
 
     await modal.getByLabel('Jumlah').fill('3');
 

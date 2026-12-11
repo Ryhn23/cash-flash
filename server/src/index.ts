@@ -21,6 +21,7 @@ import { periodsRouter } from './routes/periods.js';
 import { reportsRouter } from './routes/reports.js';
 import { documentsRouter } from './routes/documents.js';
 import { settingsRouter } from './routes/settings.js';
+import { banksRouter } from './routes/banks.js';
 import { sqlite, DB_PATH } from './db/index.js';
 import { runSeed } from './db/seed.js';
 import { initProductionAdmin } from './db/init-admin.js';
@@ -74,6 +75,7 @@ app.route('/api/groups', reportsRouter);
 app.route('/api/groups', documentsRouter);
 app.route('/api/audit', auditRouter);
 app.route('/api/settings', settingsRouter);
+app.route('/api/banks', banksRouter);
 
 // Enhanced Production Health & Readiness check
 app.get('/api/health', (c) => {

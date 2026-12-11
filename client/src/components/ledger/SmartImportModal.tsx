@@ -524,7 +524,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                   >
                     {accounts.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name}
+                        {a.name}{a.bankName ? ` — ${a.bankName}` : ''}
                       </option>
                     ))}
                   </Select>

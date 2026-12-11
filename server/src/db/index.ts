@@ -98,6 +98,7 @@ export function initDb() {
       group_id TEXT NOT NULL REFERENCES financial_groups(id) ON DELETE CASCADE,
       name TEXT NOT NULL,
       account_type TEXT NOT NULL DEFAULT 'CASH' CHECK(account_type IN ('CASH', 'BANK', 'EWALLET', 'PETTY_CASH')),
+      bank_name TEXT,
       account_number TEXT,
       currency TEXT,
       initial_balance INTEGER NOT NULL DEFAULT 0,
@@ -201,6 +202,12 @@ export function initDb() {
     INSERT OR IGNORE INTO app_settings (key, value) VALUES ('login_bg_mode', 'default');
     INSERT OR IGNORE INTO app_settings (key, value) VALUES ('login_bg_blur', '6');
     INSERT OR IGNORE INTO app_settings (key, value) VALUES ('login_bg_overlay', '55');
+
+    CREATE TABLE IF NOT EXISTS banks (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   // Idempotent migrations for existing SQLite databases
@@ -226,6 +233,9 @@ export function initDb() {
   const accountColNames = new Set(accountCols.map((c) => c.name));
   if (!accountColNames.has('currency')) {
     sqlite.exec(`ALTER TABLE cash_accounts ADD COLUMN currency TEXT`);
+  }
+  if (!accountColNames.has('bank_name')) {
+    sqlite.exec(`ALTER TABLE cash_accounts ADD COLUMN bank_name TEXT`);
   }
 
   const txTableMeta = sqlite

@@ -106,6 +106,7 @@ const transactionBaseSchema = z.object({
   originalUnitPrice: z.number().finite().min(0, 'Harga satuan asal tidak boleh negatif').max(100_000_000_000_000).nullable().optional(),
   originalTotalPrice: z.number().finite().min(0, 'Total harga asal tidak boleh negatif').max(100_000_000_000_000).nullable().optional(),
   calcMode: z.enum(['FORWARD', 'REVERSE']).default('FORWARD'),
+  entryMode: z.enum(['ITEMIZED', 'LUMP_SUM']).optional(),
   verificationNote: z.string().trim().max(500, 'Catatan maksimal 500 karakter').transform(stripHtml).optional(),
   receiptPath: z.string().trim().max(255).nullable().optional(),
 });
@@ -130,6 +131,7 @@ const transactionInputSchema = transactionBaseSchema.superRefine((data, ctx) => 
 interface ComputeAmountsInput {
   type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
   calcMode: 'FORWARD' | 'REVERSE';
+  entryMode?: 'ITEMIZED' | 'LUMP_SUM';
   quantity: number;
   unit: string;
   unitPrice: number;
@@ -159,9 +161,10 @@ function computeTransactionAmounts(input: ComputeAmountsInput): ComputeAmountsRe
   const baseCurrency = normalizeCurrency(input.groupCurrency);
   const txCurrency = normalizeCurrency(input.currency, baseCurrency);
   const isForeign = txCurrency !== baseCurrency;
+  const isLumpSum = input.type !== 'TRANSFER' && (input.entryMode === 'LUMP_SUM' || input.unit === 'Nominal');
 
-  let quantity = input.quantity;
-  let unit = input.unit;
+  let quantity = isLumpSum ? 1 : input.quantity;
+  let unit = isLumpSum ? 'Nominal' : input.unit;
 
   if (!isForeign) {
     let unitPrice = input.unitPrice || 0;
@@ -174,6 +177,9 @@ function computeTransactionAmounts(input: ComputeAmountsInput): ComputeAmountsRe
       if (totalPrice <= 0) {
         return { ok: false, error: 'Nominal transfer harus lebih dari 0' };
       }
+    } else if (isLumpSum) {
+      totalPrice = roundForCurrency(totalPrice > 0 ? totalPrice : unitPrice, baseCurrency);
+      unitPrice = totalPrice;
     } else if (input.calcMode === 'REVERSE' && totalPrice > 0) {
       totalPrice = roundForCurrency(totalPrice, baseCurrency);
       unitPrice = totalPrice / quantity;
@@ -226,7 +232,11 @@ function computeTransactionAmounts(input: ComputeAmountsInput): ComputeAmountsRe
     };
   }
 
-  if (input.calcMode === 'REVERSE' && originalTotalPrice > 0) {
+  if (isLumpSum) {
+    const rawOriginal = originalTotalPrice > 0 ? originalTotalPrice : originalUnitPrice;
+    originalTotalPrice = roundForCurrency(rawOriginal, txCurrency);
+    originalUnitPrice = originalTotalPrice;
+  } else if (input.calcMode === 'REVERSE' && originalTotalPrice > 0) {
     originalTotalPrice = roundForCurrency(originalTotalPrice, txCurrency);
     originalUnitPrice = originalTotalPrice / quantity;
   } else {
@@ -444,6 +454,7 @@ transactionsRouter.post(
     const computed = computeTransactionAmounts({
       type: body.type,
       calcMode: body.calcMode,
+      entryMode: body.entryMode,
       quantity: body.quantity,
       unit: body.unit,
       unitPrice: body.unitPrice || 0,
@@ -630,6 +641,7 @@ transactionsRouter.patch(
     const computed = computeTransactionAmounts({
       type: nextType,
       calcMode: nextCalcMode,
+      entryMode: body.entryMode,
       quantity: nextQuantity,
       unit: nextUnit,
       unitPrice: body.unitPrice !== undefined ? body.unitPrice : currentTx.unitPrice,

@@ -260,6 +260,7 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       id: acc.id,
       name: acc.name,
       accountType: acc.accountType,
+      bankName: acc.bankName,
       accountNumber: acc.accountNumber,
       openingBalance: s.openingBalance,
       inflow: s.inflow,

@@ -6,12 +6,15 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
 import { cashAccounts, transactions, type FinancialGroup } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
-import { SUPPORTED_CURRENCIES, roundForCurrency } from '../utils/currency.js';
+import { SUPPORTED_CURRENCIES, normalizeCurrency, roundForCurrency } from '../utils/currency.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
 import { recordAuditLog } from '../services/audit.js';
 import { getGroupAccountBalances } from '../services/accounts.js';
+import { ensureBankExists } from './banks.js';
+import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
+import { recalculateGroupAnomalies } from '../services/anomaly.js';
 import type { AppEnv } from '../types/env.js';
 
 export const accountsRouter = new Hono<AppEnv>();
@@ -21,6 +24,13 @@ accountsRouter.use('*', authMiddleware, csrfProtection);
 const accountInputSchema = z.object({
   name: z.string().trim().min(2, 'Nama rekening minimal 2 karakter').max(80).transform(stripHtml),
   accountType: z.enum(['CASH', 'BANK', 'EWALLET', 'PETTY_CASH']).default('CASH'),
+  bankName: z
+    .string()
+    .trim()
+    .max(80)
+    .transform((v) => (v ? stripHtml(v) : null))
+    .nullable()
+    .optional(),
   accountNumber: z
     .string()
     .trim()
@@ -30,6 +40,9 @@ const accountInputSchema = z.object({
     .optional(),
   currency: z.enum(SUPPORTED_CURRENCIES).nullable().optional(),
   initialBalance: z.number().finite().min(0, 'Saldo awal tidak boleh negatif').default(0),
+  exchangeRate: z.number().finite().positive('Kurs konversi harus lebih dari 0').max(1_000_000_000).optional(),
+  openingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal harus YYYY-MM-DD').optional(),
+  recordAsIncome: z.boolean().optional(),
   isDefault: z.number().int().min(0).max(1).optional(),
 });
 
@@ -51,7 +64,33 @@ accountsRouter.post(
     const groupId = c.req.param('groupId');
     const group = c.get('group') as FinancialGroup;
     const body = c.req.valid('json');
-    const initialBalance = roundForCurrency(body.initialBalance, group.currency);
+    const baseCurrency = normalizeCurrency(group.currency);
+    const accCurrency = body.currency ? normalizeCurrency(body.currency, baseCurrency) : null;
+    const isForeignOpening = Boolean(accCurrency && accCurrency !== baseCurrency && body.initialBalance > 0);
+    const rate = isForeignOpening ? Number(body.exchangeRate) : 1;
+
+    if (isForeignOpening && (!Number.isFinite(rate) || rate <= 0)) {
+      return c.json(
+        { success: false, error: 'Kurs konversi wajib diisi dan lebih dari 0 untuk saldo awal mata uang asing' },
+        400
+      );
+    }
+
+    const sourceAmount = accCurrency
+      ? roundForCurrency(body.initialBalance, accCurrency)
+      : roundForCurrency(body.initialBalance, baseCurrency);
+    const convertedInitial = isForeignOpening
+      ? roundForCurrency(sourceAmount * rate, baseCurrency)
+      : sourceAmount;
+    const shouldRecordTx = Boolean(body.recordAsIncome && convertedInitial > 0);
+    const txDate = body.openingDate || new Date().toISOString().split('T')[0];
+
+    if (shouldRecordTx && isPeriodClosed(groupId, txDate)) {
+      return c.json(
+        { success: false, error: `Periode ${extractPeriod(txDate)} sudah ditutup buku` },
+        403
+      );
+    }
 
     const existing = db
       .select({ id: cashAccounts.id })
@@ -65,6 +104,7 @@ accountsRouter.post(
 
     const id = uuidv4();
     const isDefault = body.isDefault === 1 ? 1 : 0;
+    const storedInitialBalance = shouldRecordTx ? 0 : convertedInitial;
 
     db.transaction((tx) => {
       if (isDefault === 1) {
@@ -76,13 +116,50 @@ accountsRouter.post(
           groupId,
           name: body.name,
           accountType: body.accountType,
+          bankName: body.bankName || null,
           accountNumber: body.accountNumber || null,
           currency: body.currency ?? null,
-          initialBalance,
+          initialBalance: storedInitialBalance,
           isDefault,
         })
         .run();
-    });
+
+      if (shouldRecordTx) {
+        const txCurrency = accCurrency || baseCurrency;
+        tx.insert(transactions)
+          .values({
+            id: uuidv4(),
+            groupId,
+            txDate,
+            type: 'INCOME',
+            description: `Saldo Awal / Dana Masuk - ${body.name}`,
+            categoryId: null,
+            accountId: id,
+            transferAccountId: null,
+            quantity: 1,
+            unit: 'Nominal',
+            unitPrice: convertedInitial,
+            totalPrice: convertedInitial,
+            currency: txCurrency,
+            exchangeRate: rate,
+            originalUnitPrice: isForeignOpening ? sourceAmount : null,
+            originalTotalPrice: isForeignOpening ? sourceAmount : null,
+            dataStatus: 'OK',
+            approvalStatus: 'APPROVED',
+            createdBy: actor.id,
+            updatedBy: actor.id,
+          })
+          .run();
+      }
+    }, { behavior: 'immediate' });
+
+    if (shouldRecordTx) {
+      recalculateGroupAnomalies(groupId, [txDate]);
+    }
+
+    if (body.bankName) {
+      ensureBankExists(body.bankName);
+    }
 
     const created = db.select().from(cashAccounts).where(eq(cashAccounts.id, id)).get();
 
@@ -95,8 +172,10 @@ accountsRouter.post(
       newValues: {
         name: body.name,
         accountType: body.accountType,
+        bankName: body.bankName ?? null,
         currency: body.currency ?? null,
-        initialBalance,
+        initialBalance: storedInitialBalance,
+        ...(shouldRecordTx ? { openingDate: txDate, recordedIncome: convertedInitial } : {}),
       },
     });
 
@@ -140,6 +219,7 @@ accountsRouter.patch(
     const updates: Record<string, unknown> = {};
     if (body.name !== undefined) updates.name = body.name;
     if (body.accountType !== undefined) updates.accountType = body.accountType;
+    if (body.bankName !== undefined) updates.bankName = body.bankName;
     if (body.accountNumber !== undefined) updates.accountNumber = body.accountNumber;
     if (body.currency !== undefined) updates.currency = body.currency;
     if (body.initialBalance !== undefined) updates.initialBalance = roundForCurrency(body.initialBalance, group.currency);
@@ -157,6 +237,10 @@ accountsRouter.patch(
       }
     });
 
+    if (body.bankName) {
+      ensureBankExists(body.bankName);
+    }
+
     const updated = db.select().from(cashAccounts).where(eq(cashAccounts.id, accountId)).get();
 
     recordAuditLog({
@@ -168,6 +252,7 @@ accountsRouter.patch(
       oldValues: {
         name: current.name,
         accountType: current.accountType,
+        bankName: current.bankName,
         currency: current.currency,
         initialBalance: current.initialBalance,
         isDefault: current.isDefault,

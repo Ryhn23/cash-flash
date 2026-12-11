@@ -1,11 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client.js';
 import { useAppStore } from '../store/useAppStore.js';
-import type { AnalyticsReport } from '../types/index.js';
+import type { AnalyticsReport, GroupCategory, CurrencyCode } from '../types/index.js';
 import { KpiCards } from '../components/dashboard/KpiCards.js';
 import { CategoryBreakdownTable } from '../components/dashboard/CategoryBreakdownTable.js';
 import { SpendCharts, TopExpensesPanel } from '../components/dashboard/SpendCharts.js';
+import { TransactionModal } from '../components/ledger/TransactionModal.js';
 import { Button } from '../components/ui/Button.js';
 import { formatCurrency, formatDateIndo } from '../utils/format.js';
 import { useTranslation } from '../i18n/index.js';
@@ -21,9 +22,51 @@ function toIsoDate(d: Date): string {
 }
 
 export const DashboardPage: React.FC = () => {
+  const queryClient = useQueryClient();
   const { user, activeGroup, setActiveTab } = useAppStore();
   const { t, lang } = useTranslation();
   const [period, setPeriod] = useState<PeriodPreset>('ALL');
+  const [txModalInitial, setTxModalInitial] = useState<{
+    type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
+    accountId?: string;
+    currency?: CurrencyCode;
+    entryMode?: 'ITEMIZED' | 'LUMP_SUM';
+  } | null>(null);
+
+  const canEdit =
+    activeGroup?.userRole === 'GROUP_MANAGER' ||
+    activeGroup?.userRole === 'EDITOR' ||
+    user?.systemRole === 'SUPER_ADMIN';
+  const canManage =
+    activeGroup?.userRole === 'GROUP_MANAGER' || user?.systemRole === 'SUPER_ADMIN';
+
+  const { data: catData } = useQuery<{ success: boolean; categories: GroupCategory[] }>({
+    queryKey: ['group-categories', activeGroup?.id],
+    queryFn: () =>
+      activeGroup
+        ? api.get(`/api/groups/${activeGroup.id}/categories`)
+        : Promise.resolve({ success: true, categories: [] }),
+    enabled: !!activeGroup && !!txModalInitial,
+  });
+
+  const { data: unitData } = useQuery<{ success: boolean; units: string[] }>({
+    queryKey: ['group-units', activeGroup?.id],
+    queryFn: () =>
+      activeGroup
+        ? api.get(`/api/groups/${activeGroup.id}/units`)
+        : Promise.resolve({ success: true, units: [] }),
+    enabled: !!activeGroup && !!txModalInitial,
+  });
+
+  const handleQuickTxSubmit = async (payload: any) => {
+    if (!activeGroup) return;
+    await api.post(`/api/groups/${activeGroup.id}/transactions`, payload);
+    queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
+  };
 
   const { startDate, endDate } = useMemo(() => {
     if (period === 'ALL') return { startDate: undefined, endDate: undefined };
@@ -202,15 +245,51 @@ export const DashboardPage: React.FC = () => {
                     &bull; {t('accounts.totalBalance')}: {formatCurrency(kpis.totalCashBalance || 0, groupCurrency, lang)}
                   </span>
                 </div>
-                {(kpis.pendingApprovalCount || 0) > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('ledger')}
-                    className="px-2 py-0.5 rounded-[3px] bg-[#F3F4F6] border border-[#C4CBD4] text-[#111827] text-[11px] font-semibold tabular-data hover:bg-[#ECEEF2] transition-colors"
-                  >
-                    {t('approval.pendingBanner', { count: kpis.pendingApprovalCount || 0 })}
-                  </button>
-                )}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {canEdit && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTxModalInitial({
+                            type: 'INCOME',
+                            accountId: accountBalances.find((a) => a.isDefault === 1)?.id || accountBalances[0]?.id,
+                            entryMode: 'LUMP_SUM',
+                          })
+                        }
+                        className="px-2 py-0.5 rounded-[3px] bg-[#1F2937] text-white text-[11px] font-medium hover:bg-[#111827] transition-colors inline-flex items-center gap-1"
+                      >
+                        <i className="fa-solid fa-plus text-[9px]" />
+                        <span>{t('accounts.cashInBtn')}</span>
+                      </button>
+                      {accountBalances.length >= 2 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTxModalInitial({
+                              type: 'TRANSFER',
+                              accountId: accountBalances.find((a) => a.isDefault === 1)?.id || accountBalances[0]?.id,
+                              entryMode: 'LUMP_SUM',
+                            })
+                          }
+                          className="px-2 py-0.5 rounded-[3px] bg-white border border-[#C4CBD4] text-[#111827] text-[11px] font-medium hover:bg-[#ECEEF2] transition-colors inline-flex items-center gap-1"
+                        >
+                          <i className="fa-solid fa-right-left text-[9px]" />
+                          <span>{t('accounts.transferBtn')}</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {(kpis.pendingApprovalCount || 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('ledger')}
+                      className="px-2 py-0.5 rounded-[3px] bg-[#F3F4F6] border border-[#C4CBD4] text-[#111827] text-[11px] font-semibold tabular-data hover:bg-[#ECEEF2] transition-colors"
+                    >
+                      {t('approval.pendingBanner', { count: kpis.pendingApprovalCount || 0 })}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {accountBalances.map((acc) => {
@@ -232,13 +311,34 @@ export const DashboardPage: React.FC = () => {
                         <div className="min-w-0">
                           <div className="text-xs font-medium text-[#111827] truncate">{acc.name}</div>
                           <div className="text-[10px] text-[#6B7280] tabular-data truncate">
+                            {acc.bankName ? `${acc.bankName} · ` : ''}
                             {acc.accountNumber || acc.accountType}
                             {acc.currency && acc.currency !== groupCurrency ? ` · ${acc.currency}` : ''}
                           </div>
                         </div>
                       </div>
-                      <div className="text-xs font-semibold tabular-data text-[#111827] shrink-0">
-                        {formatCurrency(acc.currentBalance, groupCurrency, lang)}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="text-xs font-semibold tabular-data text-[#111827]">
+                          {formatCurrency(acc.currentBalance, groupCurrency, lang)}
+                        </div>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTxModalInitial({
+                                type: 'INCOME',
+                                accountId: acc.id,
+                                currency: (acc.currency as CurrencyCode) || groupCurrency,
+                                entryMode: 'LUMP_SUM',
+                              })
+                            }
+                            title={t('accounts.cashInBtn')}
+                            aria-label={`${t('accounts.cashInBtn')} ${acc.name}`}
+                            className="w-5 h-5 rounded-[3px] border border-[#C4CBD4] bg-white hover:bg-[#ECEEF2] text-[#374151] flex items-center justify-center transition-colors"
+                          >
+                            <i className="fa-solid fa-plus text-[9px]" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -270,6 +370,29 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <TransactionModal
+        isOpen={!!txModalInitial}
+        onClose={() => setTxModalInitial(null)}
+        onSubmit={handleQuickTxSubmit}
+        categories={catData?.categories || []}
+        accounts={accountBalances}
+        units={unitData?.units || ['Unit', 'Paket', 'Pcs']}
+        currency={groupCurrency}
+        initialValues={txModalInitial || undefined}
+        onCreateCategory={
+          canManage
+            ? async (catName: string, txType?: 'EXPENSE' | 'INCOME') => {
+                const res = await api.post<{ success: boolean; category: GroupCategory }>(
+                  `/api/groups/${activeGroup.id}/categories`,
+                  { name: catName, type: txType || 'EXPENSE', budgetAllocation: 0 }
+                );
+                queryClient.invalidateQueries({ queryKey: ['group-categories', activeGroup.id] });
+                return res.category || null;
+              }
+            : undefined
+        }
+      />
     </div>
   );
 };

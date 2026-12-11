@@ -851,10 +851,10 @@ export const DocumentsPage: React.FC = () => {
         currency={activeGroup.currency || 'IDR'}
         onCreateCategory={
           user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER'
-            ? async (name: string) => {
+            ? async (name: string, txType?: 'EXPENSE' | 'INCOME') => {
                 const res = await api.post<{ success: boolean; category: GroupCategory }>(
                   `/api/groups/${activeGroup.id}/categories`,
-                  { name, type: 'EXPENSE', budgetAllocation: 0 }
+                  { name, type: txType || 'EXPENSE', budgetAllocation: 0 }
                 );
                 queryClient.invalidateQueries({ queryKey: ['group-categories', activeGroup.id] });
                 queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });

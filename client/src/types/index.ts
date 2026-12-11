@@ -84,11 +84,18 @@ export interface DocumentsResponse {
   };
 }
 
+export interface BankItem {
+  id: string;
+  name: string;
+  createdAt?: string;
+}
+
 export interface CashAccount {
   id: string;
   groupId: string;
   name: string;
   accountType: AccountType;
+  bankName?: string | null;
   accountNumber: string | null;
   currency?: CurrencyCode | null;
   initialBalance: number;
@@ -165,6 +172,7 @@ export interface FinancialReport {
     id: string;
     name: string;
     accountType: AccountType;
+    bankName?: string | null;
     accountNumber: string | null;
     openingBalance: number;
     inflow: number;
