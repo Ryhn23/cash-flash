@@ -2,7 +2,14 @@ import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client.js';
 import { useAppStore } from '../store/useAppStore.js';
-import type { Transaction, GroupCategory, CashAccount, ClosedPeriodItem } from '../types/index.js';
+import type {
+  Transaction,
+  GroupCategory,
+  GroupProgram,
+  FundingSource,
+  CashAccount,
+  ClosedPeriodItem,
+} from '../types/index.js';
 import { TransactionTable } from '../components/ledger/TransactionTable.js';
 import { TransactionModal } from '../components/ledger/TransactionModal.js';
 import { DuplicateResolutionModal } from '../components/ledger/DuplicateResolutionModal.js';
@@ -48,6 +55,22 @@ export const LedgerPage: React.FC = () => {
     enabled: !!activeGroup,
   });
   const categories = catData?.categories || [];
+
+  // Fetch programs
+  const { data: progData } = useQuery<{ success: boolean; programs: GroupProgram[] }>({
+    queryKey: ['group-programs', activeGroup?.id],
+    queryFn: () => (activeGroup ? api.get(`/api/groups/${activeGroup.id}/programs`) : Promise.resolve({ success: true, programs: [] })),
+    enabled: !!activeGroup,
+  });
+  const programs = progData?.programs || [];
+
+  // Fetch funding sources
+  const { data: fundData } = useQuery<{ success: boolean; fundingSources: FundingSource[] }>({
+    queryKey: ['group-funding-sources', activeGroup?.id],
+    queryFn: () => (activeGroup ? api.get(`/api/groups/${activeGroup.id}/funding-sources`) : Promise.resolve({ success: true, fundingSources: [] })),
+    enabled: !!activeGroup,
+  });
+  const fundingSources = fundData?.fundingSources || [];
 
   // Fetch units
   const { data: unitData } = useQuery<{ success: boolean; units: string[] }>({
@@ -111,6 +134,8 @@ export const LedgerPage: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['group-programs', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
   };
@@ -123,6 +148,8 @@ export const LedgerPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['group-programs', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
     } catch (err: any) {
@@ -146,6 +173,8 @@ export const LedgerPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['group-programs', activeGroup.id] });
+      queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['audit-logs', activeGroup.id] });
@@ -160,6 +189,8 @@ export const LedgerPage: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['group-programs', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['audit-logs', activeGroup.id] });
@@ -181,6 +212,8 @@ export const LedgerPage: React.FC = () => {
         <TransactionTable
           transactions={transactions}
           categories={categories}
+          programs={programs}
+          fundingSources={fundingSources}
           accounts={accounts}
           currency={activeGroup.currency || 'IDR'}
           closedPeriodsSet={closedPeriodsSet}
@@ -222,6 +255,8 @@ export const LedgerPage: React.FC = () => {
         onSubmit={handleSubmitTransaction}
         transaction={selectedTx}
         categories={categories}
+        programs={programs}
+        fundingSources={fundingSources}
         accounts={accounts}
         units={units}
         currency={activeGroup.currency || 'IDR'}
@@ -235,6 +270,32 @@ export const LedgerPage: React.FC = () => {
                 queryClient.invalidateQueries({ queryKey: ['group-categories', activeGroup.id] });
                 queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
                 return res.category || null;
+              }
+            : undefined
+        }
+        onCreateProgram={
+          user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER'
+            ? async (name: string) => {
+                const res = await api.post<{ success: boolean; program: GroupProgram }>(
+                  `/api/groups/${activeGroup.id}/programs`,
+                  { name, budgetAllocation: 0 }
+                );
+                queryClient.invalidateQueries({ queryKey: ['group-programs', activeGroup.id] });
+                queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
+                return res.program || null;
+              }
+            : undefined
+        }
+        onCreateFundingSource={
+          user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER'
+            ? async (name: string) => {
+                const res = await api.post<{ success: boolean; fundingSource: FundingSource }>(
+                  `/api/groups/${activeGroup.id}/funding-sources`,
+                  { name, sourceType: 'DONOR' }
+                );
+                queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.id] });
+                queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
+                return res.fundingSource || null;
               }
             : undefined
         }
@@ -258,6 +319,8 @@ export const LedgerPage: React.FC = () => {
         onClose={() => setIsSmartImportOpen(false)}
         groupId={activeGroup.id}
         categories={categories}
+        programs={programs}
+        fundingSources={fundingSources}
         accounts={accounts}
         units={units}
         currency={activeGroup.currency || 'IDR'}

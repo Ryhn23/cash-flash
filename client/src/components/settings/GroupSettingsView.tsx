@@ -20,6 +20,9 @@ import type {
   FinancialGroup,
   GroupMember,
   GroupCategory,
+  GroupProgram,
+  FundingSource,
+  FundingSourceType,
   CashAccount,
   PeriodSummaryItem,
   User,
@@ -33,7 +36,7 @@ export interface GroupSettingsViewProps {
   canManage: boolean;
 }
 
-type SettingsTab = 'general' | 'accounts' | 'periods' | 'categories' | 'units' | 'members';
+type SettingsTab = 'general' | 'accounts' | 'programs' | 'funding-sources' | 'periods' | 'categories' | 'units' | 'members';
 
 export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, canManage }) => {
   const queryClient = useQueryClient();
@@ -131,12 +134,33 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   // New & Edit Category State
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
-  const [newCatBudget, setNewCatBudget] = useState(0);
   const [isAddingCat, setIsAddingCat] = useState(false);
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editCatName, setEditCatName] = useState('');
-  const [editCatBudget, setEditCatBudget] = useState(0);
+  const [editCatType, setEditCatType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
   const [isSavingCat, setIsSavingCat] = useState(false);
+
+  // Program & Pagu State
+  const [newProgName, setNewProgName] = useState('');
+  const [newProgBudget, setNewProgBudget] = useState(0);
+  const [newProgDesc, setNewProgDesc] = useState('');
+  const [isAddingProg, setIsAddingProg] = useState(false);
+  const [editingProgId, setEditingProgId] = useState<string | null>(null);
+  const [editProgName, setEditProgName] = useState('');
+  const [editProgBudget, setEditProgBudget] = useState(0);
+  const [editProgDesc, setEditProgDesc] = useState('');
+  const [isSavingProg, setIsSavingProg] = useState(false);
+
+  // Funding Sources State
+  const [newFundName, setNewFundName] = useState('');
+  const [newFundType, setNewFundType] = useState<FundingSourceType>('DONOR');
+  const [newFundDesc, setNewFundDesc] = useState('');
+  const [isAddingFund, setIsAddingFund] = useState(false);
+  const [editingFundId, setEditingFundId] = useState<string | null>(null);
+  const [editFundName, setEditFundName] = useState('');
+  const [editFundType, setEditFundType] = useState<FundingSourceType>('DONOR');
+  const [editFundDesc, setEditFundDesc] = useState('');
+  const [isSavingFund, setIsSavingFund] = useState(false);
 
   // New Unit State
   const [newUnitName, setNewUnitName] = useState('');
@@ -153,6 +177,20 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
     queryFn: () => api.get(`/api/groups/${group.id}/categories`),
   });
   const categories = catData?.categories || [];
+
+  // Fetch group programs
+  const { data: progData } = useQuery<{ success: boolean; programs: GroupProgram[]; totalAllocatedBudget: number }>({
+    queryKey: ['group-programs', group.id],
+    queryFn: () => api.get(`/api/groups/${group.id}/programs`),
+  });
+  const programs = progData?.programs || [];
+
+  // Fetch funding sources
+  const { data: fundData } = useQuery<{ success: boolean; fundingSources: FundingSource[] }>({
+    queryKey: ['group-funding-sources', group.id],
+    queryFn: () => api.get(`/api/groups/${group.id}/funding-sources`),
+  });
+  const fundingSources = fundData?.fundingSources || [];
 
   // Fetch group units
   const { data: unitData } = useQuery<{ success: boolean; units: string[] }>({
@@ -198,7 +236,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   const allUsers = allUsersData?.users || [];
   const nonMembers = allUsers.filter((u) => !members.some((m) => m.userId === u.id));
 
-  const totalCategoryAllocation = categories.reduce((sum, c) => sum + (c.budgetAllocation || 0), 0);
+  const totalProgramAllocation = programs.reduce((sum, p) => sum + (p.budgetAllocation || 0), 0);
   const managerCount = members.filter((m) => m.groupRole === 'GROUP_MANAGER').length;
   const editorCount = members.filter((m) => m.groupRole === 'EDITOR').length;
   const viewerCount = members.filter((m) => m.groupRole === 'VIEWER').length;
@@ -253,11 +291,10 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
       await api.post(`/api/groups/${group.id}/categories`, {
         name: newCatName.trim(),
         type: newCatType,
-        budgetAllocation: newCatBudget,
+        budgetAllocation: 0,
       });
       setNewCatName('');
       setNewCatType('EXPENSE');
-      setNewCatBudget(0);
       queryClient.invalidateQueries({ queryKey: ['group-categories', group.id] });
       queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
     } catch (err: any) {
@@ -274,7 +311,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
     try {
       await api.patch(`/api/groups/${group.id}/categories/${catId}`, {
         name: editCatName.trim(),
-        budgetAllocation: editCatBudget,
+        type: editCatType,
       });
       setEditingCatId(null);
       queryClient.invalidateQueries({ queryKey: ['group-categories', group.id] });
@@ -285,6 +322,128 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
       alert(err.message || 'Gagal memperbarui kategori');
     } finally {
       setIsSavingCat(false);
+    }
+  };
+
+  // Add Program
+  const handleAddProgram = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newProgName.trim()) return;
+    setIsAddingProg(true);
+    try {
+      await api.post(`/api/groups/${group.id}/programs`, {
+        name: newProgName.trim(),
+        description: newProgDesc.trim() || null,
+        budgetAllocation: newProgBudget,
+      });
+      setNewProgName('');
+      setNewProgBudget(0);
+      setNewProgDesc('');
+      queryClient.invalidateQueries({ queryKey: ['group-programs', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal menambahkan program');
+    } finally {
+      setIsAddingProg(false);
+    }
+  };
+
+  // Update Program
+  const handleUpdateProgram = async (programId: string) => {
+    if (!editProgName.trim()) return;
+    setIsSavingProg(true);
+    try {
+      await api.patch(`/api/groups/${group.id}/programs/${programId}`, {
+        name: editProgName.trim(),
+        description: editProgDesc.trim() || null,
+        budgetAllocation: editProgBudget,
+      });
+      setEditingProgId(null);
+      queryClient.invalidateQueries({ queryKey: ['group-programs', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['transactions', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal memperbarui program');
+    } finally {
+      setIsSavingProg(false);
+    }
+  };
+
+  // Delete Program
+  const handleDeleteProgram = async (prog: GroupProgram) => {
+    if (!window.confirm(t('programs.deleteConfirm', { name: prog.name }))) return;
+    try {
+      await api.delete(`/api/groups/${group.id}/programs/${prog.id}`);
+      if (editingProgId === prog.id) setEditingProgId(null);
+      queryClient.invalidateQueries({ queryKey: ['group-programs', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['transactions', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal menghapus program');
+    }
+  };
+
+  // Add Funding Source
+  const handleAddFundingSource = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFundName.trim()) return;
+    setIsAddingFund(true);
+    try {
+      await api.post(`/api/groups/${group.id}/funding-sources`, {
+        name: newFundName.trim(),
+        sourceType: newFundType,
+        description: newFundDesc.trim() || null,
+      });
+      setNewFundName('');
+      setNewFundType('DONOR');
+      setNewFundDesc('');
+      queryClient.invalidateQueries({ queryKey: ['group-funding-sources', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal menambahkan sumber dana');
+    } finally {
+      setIsAddingFund(false);
+    }
+  };
+
+  // Update Funding Source
+  const handleUpdateFundingSource = async (sourceId: string) => {
+    if (!editFundName.trim()) return;
+    setIsSavingFund(true);
+    try {
+      await api.patch(`/api/groups/${group.id}/funding-sources/${sourceId}`, {
+        name: editFundName.trim(),
+        sourceType: editFundType,
+        description: editFundDesc.trim() || null,
+      });
+      setEditingFundId(null);
+      queryClient.invalidateQueries({ queryKey: ['group-funding-sources', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['transactions', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal memperbarui sumber dana');
+    } finally {
+      setIsSavingFund(false);
+    }
+  };
+
+  // Delete Funding Source
+  const handleDeleteFundingSource = async (src: FundingSource) => {
+    if (!window.confirm(t('funding.deleteConfirm', { name: src.name }))) return;
+    try {
+      await api.delete(`/api/groups/${group.id}/funding-sources/${src.id}`);
+      if (editingFundId === src.id) setEditingFundId(null);
+      queryClient.invalidateQueries({ queryKey: ['group-funding-sources', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['transactions', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal menghapus sumber dana');
     }
   };
 
@@ -648,8 +807,10 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   const tabs: Array<{ id: SettingsTab; label: string }> = [
     { id: 'general', label: t('settings.tabGeneral') },
     { id: 'accounts', label: `${t('accounts.title')} (${accounts.length})` },
-    { id: 'periods', label: `${t('periods.tabTitle')} (${periodSummaries.filter((p) => p.isClosed).length})` },
+    { id: 'programs', label: t('programs.tabTitle', { count: programs.length }) },
+    { id: 'funding-sources', label: t('funding.tabTitle', { count: fundingSources.length }) },
     { id: 'categories', label: t('settings.tabCategories', { count: categories.length }) },
+    { id: 'periods', label: `${t('periods.tabTitle')} (${periodSummaries.filter((p) => p.isClosed).length})` },
     { id: 'units', label: t('settings.tabUnits', { count: units.length }) },
     { id: 'members', label: t('settings.tabMembers', { count: members.length }) },
   ];
@@ -711,22 +872,22 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
           </div>
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">{t('settings.tileCategories')}</span>
+            <span className="label-sm">{t('programs.title')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {t('breakdown.catCount', { count: categories.length })}
+              {programs.length}
             </div>
-            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {t('settings.totalCatBudget')}: {formatCurrency(totalCategoryAllocation, activeCurrency, lang)}
+            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5 truncate">
+              {t('programs.totalAllocated')}: {formatCurrency(totalProgramAllocation, activeCurrency, lang)}
             </div>
           </div>
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
-            <span className="label-sm">{t('settings.tileUnits')}</span>
+            <span className="label-sm">{t('funding.title')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {units.length}
+              {fundingSources.length}
             </div>
-            <div className="text-[11px] text-[#6B7280] mt-0.5">
-              {t('settings.unitListTitle')}
+            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
+              {t('breakdown.catCount', { count: categories.length })} &bull; {units.length} {t('settings.tileUnits').toLowerCase()}
             </div>
           </div>
 
@@ -891,9 +1052,9 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                     </span>
                   </div>
                   <div className="px-4 py-2.5 flex items-center justify-between">
-                    <span className="text-[#6B7280]">{t('settings.totalCatBudget')}</span>
+                    <span className="text-[#6B7280]">{t('programs.totalAllocated')}</span>
                     <span className="font-semibold text-[#111827] tabular-data">
-                      {formatCurrency(totalCategoryAllocation, activeCurrency, lang)}
+                      {formatCurrency(totalProgramAllocation, activeCurrency, lang)}
                     </span>
                   </div>
                 </div>
@@ -1499,6 +1660,378 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
           </div>
         )}
 
+        {/* Tab: Program & Pagu Anggaran */}
+        {activeSubTab === 'programs' && (
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+                {t('programs.title')}
+              </h2>
+              <span className="text-xs text-[#6B7280] tabular-data">
+                {t('programs.totalAllocated')}: {formatCurrency(totalProgramAllocation, activeCurrency, lang)}
+              </span>
+            </div>
+
+            {canManage && (
+              <form
+                onSubmit={handleAddProgram}
+                className="px-4 py-3 bg-[#F7F8FA] border-b border-[#DFE3E8] grid grid-cols-1 sm:grid-cols-12 items-end gap-2.5"
+              >
+                <div className="sm:col-span-4">
+                  <Input
+                    label={t('programs.newName')}
+                    placeholder={t('programs.namePlaceholder')}
+                    value={newProgName}
+                    onChange={(e) => setNewProgName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                    {t('programs.newBudget')} ({activeCurrency})
+                  </label>
+                  <input
+                    type="text"
+                    className="w-full input-base tabular-data text-[#111827]"
+                    placeholder={getCurrencyPlaceholder(activeCurrency)}
+                    value={newProgBudget ? formatCurrency(newProgBudget, activeCurrency, lang) : ''}
+                    onChange={(e) => setNewProgBudget(parseCurrencyInput(e.target.value, activeCurrency))}
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <Input
+                    label={t('settings.groupDesc')}
+                    placeholder={t('programs.descPlaceholder')}
+                    value={newProgDesc}
+                    onChange={(e) => setNewProgDesc(e.target.value)}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Button type="submit" variant="primary" size="md" className="w-full" isLoading={isAddingProg} icon="fa-solid fa-plus">
+                    {t('programs.addBtn')}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                    <th className="px-3 w-10 text-center label-sm whitespace-nowrap">#</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('programs.colProgram')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colBudget')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colSpent')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colIncome')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colRemaining')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colUtil')}</th>
+                    {canManage && <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {programs.length === 0 ? (
+                    <tr>
+                      <td colSpan={canManage ? 8 : 7} className="px-4 py-8 text-center text-xs text-[#6B7280]">
+                        {t('programs.empty')}
+                      </td>
+                    </tr>
+                  ) : (
+                    programs.map((p, idx) => {
+                      const isEditingProg = editingProgId === p.id;
+                      const remaining = p.remainingBudget ?? p.budgetAllocation;
+                      const isNegative = remaining < 0;
+                      return (
+                        <tr key={p.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                          <td className="px-3 text-center tabular-data text-[#6B7280]">{idx + 1}</td>
+                          <td className="px-3 font-medium text-[#111827]">
+                            {isEditingProg ? (
+                              <div className="flex flex-col gap-1 py-1">
+                                <input
+                                  type="text"
+                                  className="h-7 px-2 w-full max-w-[240px] rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#111827]"
+                                  value={editProgName}
+                                  onChange={(e) => setEditProgName(e.target.value)}
+                                />
+                                <input
+                                  type="text"
+                                  placeholder={t('programs.descPlaceholder')}
+                                  className="h-7 px-2 w-full max-w-[240px] rounded-[3px] border border-[#C4CBD4] bg-white text-[11px] text-[#4B5563]"
+                                  value={editProgDesc}
+                                  onChange={(e) => setEditProgDesc(e.target.value)}
+                                />
+                              </div>
+                            ) : (
+                              <div>
+                                <div>{p.name}</div>
+                                {p.description && <div className="text-[11px] font-normal text-[#6B7280]">{p.description}</div>}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 text-right tabular-data text-[#111827] font-medium whitespace-nowrap">
+                            {isEditingProg ? (
+                              <input
+                                type="text"
+                                className="h-7 px-2 w-32 text-right rounded-[3px] border border-[#C4CBD4] bg-white text-xs tabular-data"
+                                value={editProgBudget ? formatCurrency(editProgBudget, activeCurrency, lang) : ''}
+                                onChange={(e) => setEditProgBudget(parseCurrencyInput(e.target.value, activeCurrency))}
+                              />
+                            ) : (
+                              formatCurrency(p.budgetAllocation, activeCurrency, lang)
+                            )}
+                          </td>
+                          <td className="px-3 text-right tabular-data text-[#374151] whitespace-nowrap">
+                            {formatCurrency(p.expenseTotal || 0, activeCurrency, lang)}
+                          </td>
+                          <td className="px-3 text-right tabular-data text-[#15803D] whitespace-nowrap">
+                            {(p.incomeTotal || 0) > 0 ? `+${formatCurrency(p.incomeTotal || 0, activeCurrency, lang)}` : '-'}
+                          </td>
+                          <td className={clsx('px-3 text-right tabular-data font-semibold whitespace-nowrap', isNegative ? 'text-[#B91C1C]' : 'text-[#111827]')}>
+                            {formatCurrency(remaining, activeCurrency, lang)}
+                          </td>
+                          <td className="px-3 text-right tabular-data text-[#4B5563] whitespace-nowrap">
+                            {p.budgetAllocation > 0 ? `${p.utilizationPct ?? 0}%` : '-'}
+                          </td>
+                          {canManage && (
+                            <td className="px-3 text-right whitespace-nowrap">
+                              {isEditingProg ? (
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={isSavingProg || !editProgName.trim()}
+                                    onClick={() => handleUpdateProgram(p.id)}
+                                    className="w-6 h-6 rounded-[3px] text-[#15803D] hover:bg-[#ECEEF2] inline-flex items-center justify-center disabled:opacity-40"
+                                  >
+                                    <i className="fa-solid fa-check text-[11px]" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingProgId(null)}
+                                    className="w-6 h-6 rounded-[3px] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
+                                  >
+                                    <i className="fa-solid fa-xmark text-[11px]" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingProgId(p.id);
+                                      setEditProgName(p.name);
+                                      setEditProgBudget(p.budgetAllocation || 0);
+                                      setEditProgDesc(p.description || '');
+                                    }}
+                                    className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
+                                  >
+                                    <i className="fa-regular fa-pen-to-square text-[11px]" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteProgram(p)}
+                                    className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
+                                  >
+                                    <i className="fa-regular fa-trash-can text-[11px]" />
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Tab: Sumber Dana */}
+        {activeSubTab === 'funding-sources' && (
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+                {t('funding.title')}
+              </h2>
+              <span className="text-xs text-[#6B7280] tabular-data">{fundingSources.length}</span>
+            </div>
+
+            {canManage && (
+              <form
+                onSubmit={handleAddFundingSource}
+                className="px-4 py-3 bg-[#F7F8FA] border-b border-[#DFE3E8] grid grid-cols-1 sm:grid-cols-12 items-end gap-2.5"
+              >
+                <div className="sm:col-span-4">
+                  <Input
+                    label={t('funding.newName')}
+                    placeholder={t('funding.namePlaceholder')}
+                    value={newFundName}
+                    onChange={(e) => setNewFundName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                    {t('funding.colType')}
+                  </label>
+                  <select
+                    value={newFundType}
+                    onChange={(e) => setNewFundType(e.target.value as FundingSourceType)}
+                    className="w-full input-base"
+                  >
+                    <option value="DONOR">{t('funding.typeDONOR')}</option>
+                    <option value="FOUNDATION">{t('funding.typeFOUNDATION')}</option>
+                    <option value="GRANT">{t('funding.typeGRANT')}</option>
+                    <option value="INTERNAL">{t('funding.typeINTERNAL')}</option>
+                    <option value="OTHER">{t('funding.typeOTHER')}</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-3">
+                  <Input
+                    label={t('settings.groupDesc')}
+                    placeholder={t('programs.descPlaceholder')}
+                    value={newFundDesc}
+                    onChange={(e) => setNewFundDesc(e.target.value)}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Button type="submit" variant="primary" size="md" className="w-full" isLoading={isAddingFund} icon="fa-solid fa-plus">
+                    {t('funding.addBtn')}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                    <th className="px-3 w-10 text-center label-sm whitespace-nowrap">#</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('funding.colSource')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('funding.colType')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('accounts.colIn')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('accounts.colOut')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colTx')}</th>
+                    {canManage && <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {fundingSources.length === 0 ? (
+                    <tr>
+                      <td colSpan={canManage ? 7 : 6} className="px-4 py-8 text-center text-xs text-[#6B7280]">
+                        {t('funding.empty')}
+                      </td>
+                    </tr>
+                  ) : (
+                    fundingSources.map((s, idx) => {
+                      const isEditingFund = editingFundId === s.id;
+                      const typeLabel = t(`funding.type${s.sourceType}` as any);
+                      return (
+                        <tr key={s.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                          <td className="px-3 text-center tabular-data text-[#6B7280]">{idx + 1}</td>
+                          <td className="px-3 font-medium text-[#111827]">
+                            {isEditingFund ? (
+                              <div className="flex flex-col gap-1 py-1">
+                                <input
+                                  type="text"
+                                  className="h-7 px-2 w-full max-w-[240px] rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#111827]"
+                                  value={editFundName}
+                                  onChange={(e) => setEditFundName(e.target.value)}
+                                />
+                                <input
+                                  type="text"
+                                  placeholder={t('programs.descPlaceholder')}
+                                  className="h-7 px-2 w-full max-w-[240px] rounded-[3px] border border-[#C4CBD4] bg-white text-[11px] text-[#4B5563]"
+                                  value={editFundDesc}
+                                  onChange={(e) => setEditFundDesc(e.target.value)}
+                                />
+                              </div>
+                            ) : (
+                              <div>
+                                <div>{s.name}</div>
+                                {s.description && <div className="text-[11px] font-normal text-[#6B7280]">{s.description}</div>}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 text-[#4B5563] whitespace-nowrap">
+                            {isEditingFund ? (
+                              <select
+                                value={editFundType}
+                                onChange={(e) => setEditFundType(e.target.value as FundingSourceType)}
+                                className="h-7 px-2 rounded-[3px] border border-[#C4CBD4] bg-white text-xs"
+                              >
+                                <option value="DONOR">{t('funding.typeDONOR')}</option>
+                                <option value="FOUNDATION">{t('funding.typeFOUNDATION')}</option>
+                                <option value="GRANT">{t('funding.typeGRANT')}</option>
+                                <option value="INTERNAL">{t('funding.typeINTERNAL')}</option>
+                                <option value="OTHER">{t('funding.typeOTHER')}</option>
+                              </select>
+                            ) : (
+                              typeLabel
+                            )}
+                          </td>
+                          <td className="px-3 text-right tabular-data text-[#15803D] font-medium whitespace-nowrap">
+                            {formatCurrency(s.incomeTotal || 0, activeCurrency, lang)}
+                          </td>
+                          <td className="px-3 text-right tabular-data text-[#374151] whitespace-nowrap">
+                            {formatCurrency(s.expenseTotal || 0, activeCurrency, lang)}
+                          </td>
+                          <td className="px-3 text-right tabular-data text-[#4B5563]">{s.txCount || 0}</td>
+                          {canManage && (
+                            <td className="px-3 text-right whitespace-nowrap">
+                              {isEditingFund ? (
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={isSavingFund || !editFundName.trim()}
+                                    onClick={() => handleUpdateFundingSource(s.id)}
+                                    className="w-6 h-6 rounded-[3px] text-[#15803D] hover:bg-[#ECEEF2] inline-flex items-center justify-center disabled:opacity-40"
+                                  >
+                                    <i className="fa-solid fa-check text-[11px]" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingFundId(null)}
+                                    className="w-6 h-6 rounded-[3px] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
+                                  >
+                                    <i className="fa-solid fa-xmark text-[11px]" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingFundId(s.id);
+                                      setEditFundName(s.name);
+                                      setEditFundType(s.sourceType);
+                                      setEditFundDesc(s.description || '');
+                                    }}
+                                    className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
+                                  >
+                                    <i className="fa-regular fa-pen-to-square text-[11px]" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteFundingSource(s)}
+                                    className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
+                                  >
+                                    <i className="fa-regular fa-trash-can text-[11px]" />
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         {/* Tab 1c: Tutup Buku Periode */}
         {activeSubTab === 'periods' && (
           <div className="space-y-3">
@@ -1653,18 +2186,6 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                     <option value="INCOME">{t('ledger.typeIncome')}</option>
                   </select>
                 </div>
-                <div className="w-full sm:w-44">
-                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-                    {t('settings.newCatBudget')}
-                  </label>
-                  <input
-                    type="text"
-                    className="w-full input-base tabular-data text-[#111827]"
-                    placeholder={getCurrencyPlaceholder(activeCurrency)}
-                    value={newCatBudget ? formatCurrency(newCatBudget, activeCurrency, lang) : ''}
-                    onChange={(e) => setNewCatBudget(parseCurrencyInput(e.target.value, activeCurrency))}
-                  />
-                </div>
                 <Button type="submit" variant="primary" size="md" isLoading={isAddingCat} icon="fa-solid fa-plus">
                   {t('settings.addCatBtn')}
                 </Button>
@@ -1678,22 +2199,18 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                     <th className="px-3 w-12 text-center label-sm whitespace-nowrap">#</th>
                     <th className="px-3 label-sm whitespace-nowrap">{t('breakdown.colCategory')}</th>
                     <th className="px-3 label-sm whitespace-nowrap">{t('settings.catTypeLabel')}</th>
-                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colBudget')}</th>
-                    <th className="px-3 text-right label-sm whitespace-nowrap">%</th>
                     {canManage && <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {categories.length === 0 ? (
                     <tr>
-                      <td colSpan={canManage ? 5 : 4} className="px-4 py-6 text-center text-xs text-[#6B7280]">
+                      <td colSpan={canManage ? 4 : 3} className="px-4 py-6 text-center text-xs text-[#6B7280]">
                         {t('settings.catEmpty')}
                       </td>
                     </tr>
                   ) : (
                     categories.map((c, idx) => {
-                      const share =
-                        budgetLimit > 0 ? ((c.budgetAllocation / budgetLimit) * 100).toFixed(1) : '0.0';
                       const isEditingCat = editingCatId === c.id;
                       return (
                         <tr key={c.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
@@ -1712,22 +2229,19 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                             )}
                           </td>
                           <td className="px-3 text-[#6B7280] whitespace-nowrap">
-                            {c.type === 'INCOME' ? t('ledger.typeIncome') : t('ledger.typeExpense')}
-                          </td>
-                          <td className="px-3 text-right tabular-data text-[#111827] font-medium">
                             {isEditingCat ? (
-                              <input
-                                type="text"
-                                className="h-7 px-2 w-32 text-right rounded-[3px] border border-[#C4CBD4] bg-white text-xs tabular-data text-[#111827] focus:outline-none focus:border-[#1F2937]"
-                                placeholder={getCurrencyPlaceholder(activeCurrency)}
-                                value={editCatBudget ? formatCurrency(editCatBudget, activeCurrency, lang) : ''}
-                                onChange={(e) => setEditCatBudget(parseCurrencyInput(e.target.value, activeCurrency))}
-                              />
+                              <select
+                                value={editCatType}
+                                onChange={(e) => setEditCatType(e.target.value as 'EXPENSE' | 'INCOME')}
+                                className="h-7 px-2 rounded-[3px] border border-[#C4CBD4] bg-white text-xs text-[#111827]"
+                              >
+                                <option value="EXPENSE">{t('ledger.typeExpense')}</option>
+                                <option value="INCOME">{t('ledger.typeIncome')}</option>
+                              </select>
                             ) : (
-                              formatCurrency(c.budgetAllocation, activeCurrency, lang)
+                              c.type === 'INCOME' ? t('ledger.typeIncome') : t('ledger.typeExpense')
                             )}
                           </td>
-                          <td className="px-3 text-right tabular-data text-[#6B7280]">{share}%</td>
                           {canManage && (
                             <td className="px-3 text-right whitespace-nowrap">
                               {isEditingCat ? (
@@ -1757,7 +2271,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                                     onClick={() => {
                                       setEditingCatId(c.id);
                                       setEditCatName(c.name);
-                                      setEditCatBudget(c.budgetAllocation || 0);
+                                      setEditCatType((c.type as 'EXPENSE' | 'INCOME') || 'EXPENSE');
                                     }}
                                     className="w-6 h-6 rounded-[3px] text-[#9CA3AF] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
                                     title={t('common.edit')}
@@ -2100,6 +2614,8 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
         onClose={() => setTxModalInitial(null)}
         onSubmit={handleQuickAccountTxSubmit}
         categories={categories}
+        programs={programs}
+        fundingSources={fundingSources}
         accounts={accounts}
         units={units}
         currency={activeCurrency}
@@ -2113,6 +2629,30 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                 );
                 queryClient.invalidateQueries({ queryKey: ['group-categories', group.id] });
                 return res.category || null;
+              }
+            : undefined
+        }
+        onCreateProgram={
+          canManage
+            ? async (progName: string) => {
+                const res = await api.post<{ success: boolean; program: GroupProgram }>(
+                  `/api/groups/${group.id}/programs`,
+                  { name: progName, budgetAllocation: 0 }
+                );
+                queryClient.invalidateQueries({ queryKey: ['group-programs', group.id] });
+                return res.program || null;
+              }
+            : undefined
+        }
+        onCreateFundingSource={
+          canManage
+            ? async (fundName: string) => {
+                const res = await api.post<{ success: boolean; fundingSource: FundingSource }>(
+                  `/api/groups/${group.id}/funding-sources`,
+                  { name: fundName, sourceType: 'DONOR' }
+                );
+                queryClient.invalidateQueries({ queryKey: ['group-funding-sources', group.id] });
+                return res.fundingSource || null;
               }
             : undefined
         }

@@ -2,9 +2,16 @@ import React, { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client.js';
 import { useAppStore } from '../store/useAppStore.js';
-import type { AnalyticsReport, GroupCategory, CurrencyCode } from '../types/index.js';
+import type {
+  AnalyticsReport,
+  GroupCategory,
+  GroupProgram,
+  FundingSource,
+  CurrencyCode,
+} from '../types/index.js';
 import { KpiCards } from '../components/dashboard/KpiCards.js';
 import { CategoryBreakdownTable } from '../components/dashboard/CategoryBreakdownTable.js';
+import { ProgramBudgetTable } from '../components/dashboard/ProgramBudgetTable.js';
 import { SpendCharts, TopExpensesPanel } from '../components/dashboard/SpendCharts.js';
 import { TransactionModal } from '../components/ledger/TransactionModal.js';
 import { Button } from '../components/ui/Button.js';
@@ -49,6 +56,24 @@ export const DashboardPage: React.FC = () => {
     enabled: !!activeGroup && !!txModalInitial,
   });
 
+  const { data: progData } = useQuery<{ success: boolean; programs: GroupProgram[] }>({
+    queryKey: ['group-programs', activeGroup?.id],
+    queryFn: () =>
+      activeGroup
+        ? api.get(`/api/groups/${activeGroup.id}/programs`)
+        : Promise.resolve({ success: true, programs: [] }),
+    enabled: !!activeGroup && !!txModalInitial,
+  });
+
+  const { data: fundData } = useQuery<{ success: boolean; fundingSources: FundingSource[] }>({
+    queryKey: ['group-funding-sources', activeGroup?.id],
+    queryFn: () =>
+      activeGroup
+        ? api.get(`/api/groups/${activeGroup.id}/funding-sources`)
+        : Promise.resolve({ success: true, fundingSources: [] }),
+    enabled: !!activeGroup && !!txModalInitial,
+  });
+
   const { data: unitData } = useQuery<{ success: boolean; units: string[] }>({
     queryKey: ['group-units', activeGroup?.id],
     queryFn: () =>
@@ -64,6 +89,8 @@ export const DashboardPage: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['group-programs', activeGroup.id] });
+    queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
   };
@@ -133,6 +160,7 @@ export const DashboardPage: React.FC = () => {
   const kpis = data?.kpis;
   const accountBalances = data?.accountBalances || [];
   const categories = data?.categoryBreakdown || [];
+  const programs = data?.programBreakdown || [];
   const timeline = data?.timeline || [];
   const topExpenses = data?.topExpenses || [];
 
@@ -347,13 +375,19 @@ export const DashboardPage: React.FC = () => {
             </div>
           )}
 
-          {/* Row 2: Category Distribution Donut & Cash Flow Bar Analytics */}
+          {/* Row 2: Category Distribution Donut & Program/Category/CashFlow Bar Analytics */}
           <SpendCharts
             categories={categories}
+            programs={programs}
             timeline={timeline}
             totalExpense={kpis.totalExpense}
             currency={groupCurrency}
           />
+
+          {/* Row 2b: Program & Pagu Anggaran Table */}
+          {programs.length > 0 && (
+            <ProgramBudgetTable programs={programs} currency={groupCurrency} />
+          )}
 
           {/* Row 3: Category Breakdown Table (7 cols) + Top Expenses Panel (5 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
@@ -376,6 +410,8 @@ export const DashboardPage: React.FC = () => {
         onClose={() => setTxModalInitial(null)}
         onSubmit={handleQuickTxSubmit}
         categories={catData?.categories || []}
+        programs={progData?.programs || []}
+        fundingSources={fundData?.fundingSources || []}
         accounts={accountBalances}
         units={unitData?.units || ['Unit', 'Paket', 'Pcs']}
         currency={groupCurrency}
@@ -389,6 +425,30 @@ export const DashboardPage: React.FC = () => {
                 );
                 queryClient.invalidateQueries({ queryKey: ['group-categories', activeGroup.id] });
                 return res.category || null;
+              }
+            : undefined
+        }
+        onCreateProgram={
+          canManage
+            ? async (progName: string) => {
+                const res = await api.post<{ success: boolean; program: GroupProgram }>(
+                  `/api/groups/${activeGroup.id}/programs`,
+                  { name: progName, budgetAllocation: 0 }
+                );
+                queryClient.invalidateQueries({ queryKey: ['group-programs', activeGroup.id] });
+                return res.program || null;
+              }
+            : undefined
+        }
+        onCreateFundingSource={
+          canManage
+            ? async (fundName: string) => {
+                const res = await api.post<{ success: boolean; fundingSource: FundingSource }>(
+                  `/api/groups/${activeGroup.id}/funding-sources`,
+                  { name: fundName, sourceType: 'DONOR' }
+                );
+                queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.id] });
+                return res.fundingSource || null;
               }
             : undefined
         }

@@ -3,7 +3,14 @@ import { Modal } from '../ui/Modal.js';
 import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { Select } from '../ui/Select.js';
-import type { Transaction, GroupCategory, CashAccount, CurrencyCode } from '../../types/index.js';
+import type {
+  Transaction,
+  GroupCategory,
+  GroupProgram,
+  FundingSource,
+  CashAccount,
+  CurrencyCode,
+} from '../../types/index.js';
 import {
   SUPPORTED_CURRENCIES,
   formatCurrency,
@@ -21,10 +28,14 @@ export interface TransactionModalProps {
   onSubmit: (data: any) => Promise<void>;
   transaction?: Transaction | null;
   categories: GroupCategory[];
+  programs?: GroupProgram[];
+  fundingSources?: FundingSource[];
   accounts?: CashAccount[];
   units: string[];
   currency?: CurrencyCode;
   onCreateCategory?: (name: string, type?: 'EXPENSE' | 'INCOME') => Promise<GroupCategory | null>;
+  onCreateProgram?: (name: string) => Promise<GroupProgram | null>;
+  onCreateFundingSource?: (name: string) => Promise<FundingSource | null>;
   initialValues?: {
     type?: 'EXPENSE' | 'INCOME' | 'TRANSFER';
     accountId?: string;
@@ -41,10 +52,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   onSubmit,
   transaction,
   categories,
+  programs = [],
+  fundingSources = [],
   accounts = [],
   units,
   currency: groupCurrency = 'IDR',
   onCreateCategory,
+  onCreateProgram,
+  onCreateFundingSource,
   initialValues,
 }) => {
   const isEditing = !!transaction;
@@ -57,6 +72,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [type, setType] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>('EXPENSE');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState<string>('');
+  const [programId, setProgramId] = useState<string>('');
+  const [fundingSourceId, setFundingSourceId] = useState<string>('');
   const [accountId, setAccountId] = useState<string>('');
   const [transferAccountId, setTransferAccountId] = useState<string>('');
   const [quantity, setQuantity] = useState<number>(1);
@@ -66,6 +83,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [isAddingCategory, setIsAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [isCreatingCategory, setIsCreatingCategory] = useState(false);
+  const [isAddingProgram, setIsAddingProgram] = useState(false);
+  const [newProgramName, setNewProgramName] = useState('');
+  const [isCreatingProgram, setIsCreatingProgram] = useState(false);
+  const [isAddingFunding, setIsAddingFunding] = useState(false);
+  const [newFundingName, setNewFundingName] = useState('');
+  const [isCreatingFunding, setIsCreatingFunding] = useState(false);
   const [unitPrice, setUnitPrice] = useState<number>(0);
   const [totalPrice, setTotalPrice] = useState<number>(0);
   const [unitPriceText, setUnitPriceText] = useState<string>('');
@@ -96,6 +119,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setType(transaction.type);
       setDescription(transaction.description);
       setCategoryId(transaction.categoryId || '');
+      setProgramId(transaction.programId || '');
+      setFundingSourceId(transaction.fundingSourceId || '');
       setAccountId(transaction.accountId || defaultAcc);
       setTransferAccountId(transaction.transferAccountId || secondAcc);
       setQuantity(transaction.quantity);
@@ -131,11 +156,15 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         initialType === 'INCOME'
           ? categories.find((c) => c.type === 'INCOME')?.id || ''
           : categories.find((c) => c.type !== 'INCOME')?.id || categories[0]?.id || '';
+      const activeProgs = programs.filter((p) => p.isActive !== 0);
+      const preferredProg = initialType === 'EXPENSE' ? activeProgs[0]?.id || '' : '';
 
       setTxDate(new Date().toISOString().split('T')[0]);
       setType(initialType);
       setDescription(initialValues?.description || '');
       setCategoryId(preferredCat);
+      setProgramId(preferredProg);
+      setFundingSourceId(fundingSources[0]?.id || '');
       setAccountId(preselectedAccId);
       setTransferAccountId(accounts.find((a) => a.id !== preselectedAccId)?.id || secondAcc);
       setQuantity(1);
@@ -156,7 +185,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     setError(null);
     setIsAddingCategory(false);
     setNewCategoryName('');
-  }, [transaction, isOpen, categories, accounts, units, initialValues, groupCurrency]);
+    setIsAddingProgram(false);
+    setNewProgramName('');
+    setIsAddingFunding(false);
+    setNewFundingName('');
+  }, [transaction, isOpen, categories, programs, fundingSources, accounts, units, initialValues, groupCurrency]);
 
   const handleQuickCreateCategory = async () => {
     const trimmed = newCategoryName.trim();
@@ -174,6 +207,44 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setError(err.message || 'Gagal menambahkan kategori baru');
     } finally {
       setIsCreatingCategory(false);
+    }
+  };
+
+  const handleQuickCreateProgram = async () => {
+    const trimmed = newProgramName.trim();
+    if (!trimmed || !onCreateProgram) return;
+    setIsCreatingProgram(true);
+    setError(null);
+    try {
+      const created = await onCreateProgram(trimmed);
+      if (created) {
+        setProgramId(created.id);
+        setIsAddingProgram(false);
+        setNewProgramName('');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Gagal menambahkan program baru');
+    } finally {
+      setIsCreatingProgram(false);
+    }
+  };
+
+  const handleQuickCreateFunding = async () => {
+    const trimmed = newFundingName.trim();
+    if (!trimmed || !onCreateFundingSource) return;
+    setIsCreatingFunding(true);
+    setError(null);
+    try {
+      const created = await onCreateFundingSource(trimmed);
+      if (created) {
+        setFundingSourceId(created.id);
+        setIsAddingFunding(false);
+        setNewFundingName('');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Gagal menambahkan sumber dana baru');
+    } finally {
+      setIsCreatingFunding(false);
     }
   };
 
@@ -343,6 +414,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           type,
           description: description.trim(),
           categoryId: categoryId || null,
+          programId: programId || null,
+          fundingSourceId: fundingSourceId || null,
           accountId: accountId || null,
           quantity: 1,
           unit: 'Nominal',
@@ -387,6 +460,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         type,
         description: description.trim(),
         categoryId: categoryId || null,
+        programId: programId || null,
+        fundingSourceId: fundingSourceId || null,
         accountId: accountId || null,
         quantity,
         unit: finalUnit,
@@ -443,7 +518,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 type="button"
                 onClick={() => {
                   setType('EXPENSE');
-                  if (!isEditing) setEntryMode('ITEMIZED');
+                  if (!isEditing) {
+                    setEntryMode('ITEMIZED');
+                    if (!programId && programs.length > 0) {
+                      setProgramId(programs.find((p) => p.isActive !== 0)?.id || programs[0].id);
+                    }
+                  }
                 }}
                 className={clsx(
                   'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
@@ -462,6 +542,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                   if (!isEditing) {
                     setEntryMode('LUMP_SUM');
                     setCategoryId(categories.find((c) => c.type === 'INCOME')?.id || '');
+                    setProgramId('');
                   }
                 }}
                 className={clsx(
@@ -573,73 +654,376 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           </div>
         ) : (
           <>
-            <div className={clsx('grid gap-3', accounts.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
-              {!isAddingCategory ? (
-                <Select
-                  label={t('modal.txCategory')}
-                  value={categoryId}
-                  onChange={(e) => {
-                    if (e.target.value === '__CREATE_NEW__') {
-                      setIsAddingCategory(true);
-                      setNewCategoryName('');
-                    } else {
-                      setCategoryId(e.target.value);
-                    }
-                  }}
-                  required={type === 'EXPENSE' && categories.length > 0}
-                >
-                  <option value="">{t('modal.txCategorySelect')}</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                  {onCreateCategory && (
-                    <option value="__CREATE_NEW__">{t('modal.txCategoryCustomOption')}</option>
-                  )}
-                </Select>
-              ) : (
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-                    {t('modal.txCategory')}
-                  </label>
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="text"
-                      placeholder={t('modal.txCategoryCustomPlaceholder')}
-                      className="w-full input-base"
-                      value={newCategoryName}
-                      onChange={(e) => setNewCategoryName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleQuickCreateCategory();
+            {/* Row 3a: Program & Kategori Transaksi (EXPENSE) or Sumber Dana & Program (INCOME) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {type === 'EXPENSE' ? (
+                <>
+                  {/* Program (EXPENSE) */}
+                  {!isAddingProgram ? (
+                    <Select
+                      label={t('programs.selectLabel')}
+                      value={programId}
+                      onChange={(e) => {
+                        if (e.target.value === '__CREATE_NEW__') {
+                          setIsAddingProgram(true);
+                          setNewProgramName('');
+                        } else {
+                          setProgramId(e.target.value);
                         }
                       }}
-                      autoFocus
-                    />
-                    <button
-                      type="button"
-                      disabled={isCreatingCategory || !newCategoryName.trim()}
-                      onClick={handleQuickCreateCategory}
-                      className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
-                      title={t('common.add')}
+                      required={programs.some((p) => p.isActive !== 0)}
                     >
-                      <i className={clsx(isCreatingCategory ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsAddingCategory(false);
-                        setNewCategoryName('');
+                      <option value="">{t('programs.selectPlaceholder')}</option>
+                      {programs.map((p) => {
+                        const rem = p.remainingBudget ?? p.budgetAllocation;
+                        const statusNote =
+                          p.budgetAllocation > 0 || rem < 0
+                            ? ` (${rem < 0 ? `${t('programs.piutangLabel')} ` : ''}${formatCurrency(rem, groupCurrency, lang)})`
+                            : '';
+                        return (
+                          <option key={p.id} value={p.id}>
+                            {p.name}{statusNote}
+                          </option>
+                        );
+                      })}
+                      {onCreateProgram && (
+                        <option value="__CREATE_NEW__">{t('programs.customOption')}</option>
+                      )}
+                    </Select>
+                  ) : (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                        {t('programs.selectLabel')}
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          placeholder={t('programs.customPlaceholder')}
+                          className="w-full input-base"
+                          value={newProgramName}
+                          onChange={(e) => setNewProgramName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleQuickCreateProgram();
+                            }
+                          }}
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          disabled={isCreatingProgram || !newProgramName.trim()}
+                          onClick={handleQuickCreateProgram}
+                          className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
+                        >
+                          <i className={clsx(isCreatingProgram ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAddingProgram(false);
+                            setNewProgramName('');
+                          }}
+                          className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
+                        >
+                          <i className="fa-solid fa-xmark" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Kategori Transaksi */}
+                  {!isAddingCategory ? (
+                    <Select
+                      label={t('modal.txCategory')}
+                      value={categoryId}
+                      onChange={(e) => {
+                        if (e.target.value === '__CREATE_NEW__') {
+                          setIsAddingCategory(true);
+                          setNewCategoryName('');
+                        } else {
+                          setCategoryId(e.target.value);
+                        }
                       }}
-                      className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
-                      title={t('common.cancel')}
+                      required={categories.length > 0}
                     >
-                      <i className="fa-solid fa-xmark" />
-                    </button>
+                      <option value="">{t('modal.txCategorySelect')}</option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                      {onCreateCategory && (
+                        <option value="__CREATE_NEW__">{t('modal.txCategoryCustomOption')}</option>
+                      )}
+                    </Select>
+                  ) : (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                        {t('modal.txCategory')}
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          placeholder={t('modal.txCategoryCustomPlaceholder')}
+                          className="w-full input-base"
+                          value={newCategoryName}
+                          onChange={(e) => setNewCategoryName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleQuickCreateCategory();
+                            }
+                          }}
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          disabled={isCreatingCategory || !newCategoryName.trim()}
+                          onClick={handleQuickCreateCategory}
+                          className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
+                          title={t('common.add')}
+                        >
+                          <i className={clsx(isCreatingCategory ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAddingCategory(false);
+                            setNewCategoryName('');
+                          }}
+                          className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
+                          title={t('common.cancel')}
+                        >
+                          <i className="fa-solid fa-xmark" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {/* Sumber Dana (INCOME primary) */}
+                  {!isAddingFunding ? (
+                    <Select
+                      label={t('funding.selectLabel')}
+                      value={fundingSourceId}
+                      onChange={(e) => {
+                        if (e.target.value === '__CREATE_NEW__') {
+                          setIsAddingFunding(true);
+                          setNewFundingName('');
+                        } else {
+                          setFundingSourceId(e.target.value);
+                        }
+                      }}
+                    >
+                      <option value="">{t('funding.selectPlaceholder')}</option>
+                      {fundingSources.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                      {onCreateFundingSource && (
+                        <option value="__CREATE_NEW__">{t('funding.customOption')}</option>
+                      )}
+                    </Select>
+                  ) : (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                        {t('funding.selectLabel')}
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          placeholder={t('funding.customPlaceholder')}
+                          className="w-full input-base"
+                          value={newFundingName}
+                          onChange={(e) => setNewFundingName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleQuickCreateFunding();
+                            }
+                          }}
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          disabled={isCreatingFunding || !newFundingName.trim()}
+                          onClick={handleQuickCreateFunding}
+                          className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
+                        >
+                          <i className={clsx(isCreatingFunding ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAddingFunding(false);
+                            setNewFundingName('');
+                          }}
+                          className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
+                        >
+                          <i className="fa-solid fa-xmark" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Program Opsional (INCOME — mis. Pelunasan Piutang Pagu) */}
+                  <Select
+                    label={t('programs.selectOptional')}
+                    value={programId}
+                    onChange={(e) => setProgramId(e.target.value)}
+                  >
+                    <option value="">{t('programs.selectNone')}</option>
+                    {programs.map((p) => {
+                      const rem = p.remainingBudget ?? p.budgetAllocation;
+                      const note = rem < 0 ? ` (${t('programs.piutangLabel')} ${formatCurrency(rem, groupCurrency, lang)})` : '';
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.name}{note}
+                        </option>
+                      );
+                    })}
+                  </Select>
+                </>
+              )}
+            </div>
+
+            {/* Row 3b: Sumber Dana (EXPENSE) / Kategori (INCOME) + Rekening Kas */}
+            <div className={clsx('grid gap-3', accounts.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
+              {type === 'EXPENSE' ? (
+                !isAddingFunding ? (
+                  <Select
+                    label={t('funding.selectLabel')}
+                    value={fundingSourceId}
+                    onChange={(e) => {
+                      if (e.target.value === '__CREATE_NEW__') {
+                        setIsAddingFunding(true);
+                        setNewFundingName('');
+                      } else {
+                        setFundingSourceId(e.target.value);
+                      }
+                    }}
+                  >
+                    <option value="">{t('funding.selectPlaceholder')}</option>
+                    {fundingSources.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                    {onCreateFundingSource && (
+                      <option value="__CREATE_NEW__">{t('funding.customOption')}</option>
+                    )}
+                  </Select>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                      {t('funding.selectLabel')}
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        placeholder={t('funding.customPlaceholder')}
+                        className="w-full input-base"
+                        value={newFundingName}
+                        onChange={(e) => setNewFundingName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickCreateFunding();
+                          }
+                        }}
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        disabled={isCreatingFunding || !newFundingName.trim()}
+                        onClick={handleQuickCreateFunding}
+                        className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
+                      >
+                        <i className={clsx(isCreatingFunding ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingFunding(false);
+                          setNewFundingName('');
+                        }}
+                        className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
+                      >
+                        <i className="fa-solid fa-xmark" />
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )
+              ) : (
+                !isAddingCategory ? (
+                  <Select
+                    label={t('modal.txCategory')}
+                    value={categoryId}
+                    onChange={(e) => {
+                      if (e.target.value === '__CREATE_NEW__') {
+                        setIsAddingCategory(true);
+                        setNewCategoryName('');
+                      } else {
+                        setCategoryId(e.target.value);
+                      }
+                    }}
+                  >
+                    <option value="">{t('modal.txCategorySelect')}</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                    {onCreateCategory && (
+                      <option value="__CREATE_NEW__">{t('modal.txCategoryCustomOption')}</option>
+                    )}
+                  </Select>
+                ) : (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                      {t('modal.txCategory')}
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        placeholder={t('modal.txCategoryCustomPlaceholder')}
+                        className="w-full input-base"
+                        value={newCategoryName}
+                        onChange={(e) => setNewCategoryName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickCreateCategory();
+                          }
+                        }}
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        disabled={isCreatingCategory || !newCategoryName.trim()}
+                        onClick={handleQuickCreateCategory}
+                        className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
+                        title={t('common.add')}
+                      >
+                        <i className={clsx(isCreatingCategory ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingCategory(false);
+                          setNewCategoryName('');
+                        }}
+                        className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
+                        title={t('common.cancel')}
+                      >
+                        <i className="fa-solid fa-xmark" />
+                      </button>
+                    </div>
+                  </div>
+                )
               )}
 
               {accounts.length > 0 && (

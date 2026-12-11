@@ -10,6 +10,7 @@ import { authMiddleware } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
 import { requireSuperAdmin } from '../middleware/rbac.js';
 import { recordAuditLog } from '../services/audit.js';
+import { zodErrorHook } from '../utils/validation.js';
 import type { AppEnv } from '../types/env.js';
 
 export const usersRouter = new Hono<AppEnv>();
@@ -91,7 +92,7 @@ usersRouter.get('/', async (c) => {
 });
 
 // POST /api/users - Create user
-usersRouter.post('/', zValidator('json', createUserSchema), async (c) => {
+usersRouter.post('/', zValidator('json', createUserSchema, zodErrorHook), async (c) => {
   const actor = c.get('user');
   const { name, email, password, systemRole } = c.req.valid('json');
 
@@ -129,7 +130,7 @@ usersRouter.post('/', zValidator('json', createUserSchema), async (c) => {
 });
 
 // PATCH /api/users/:userId - Update user
-usersRouter.patch('/:userId', zValidator('json', updateUserSchema), async (c) => {
+usersRouter.patch('/:userId', zValidator('json', updateUserSchema, zodErrorHook), async (c) => {
   const actor = c.get('user');
   const userId = c.req.param('userId');
   const updates = c.req.valid('json');

@@ -32,12 +32,14 @@ export const AdminManagementView: React.FC = () => {
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [userPassword, setUserPassword] = useState('');
+  const [showCreatePwd, setShowCreatePwd] = useState(false);
   const [userSystemRole, setUserSystemRole] = useState<'SUPER_ADMIN' | 'USER'>('USER');
   const [userFormError, setUserFormError] = useState<string | null>(null);
 
   // Edit / Password Reset Modal State
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [resetPassword, setResetPassword] = useState('');
+  const [showResetPwd, setShowResetPwd] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
   // Delete User Confirmation State
@@ -148,6 +150,15 @@ export const AdminManagementView: React.FC = () => {
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserFormError(null);
+    if (
+      userPassword.length < 8 ||
+      !/[a-z]/.test(userPassword) ||
+      !/[A-Z]/.test(userPassword) ||
+      !/\d/.test(userPassword)
+    ) {
+      setUserFormError(t('admin.passwordHint'));
+      return;
+    }
     try {
       await api.post('/api/users', {
         name: userName.trim(),
@@ -159,6 +170,7 @@ export const AdminManagementView: React.FC = () => {
       setUserName('');
       setUserEmail('');
       setUserPassword('');
+      setShowCreatePwd(false);
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
     } catch (err: any) {
       setUserFormError(err.message || 'Gagal membuat pengguna');
@@ -170,6 +182,17 @@ export const AdminManagementView: React.FC = () => {
     e.preventDefault();
     if (!editingUser) return;
     setEditError(null);
+    if (resetPassword.trim()) {
+      if (
+        resetPassword.length < 8 ||
+        !/[a-z]/.test(resetPassword) ||
+        !/[A-Z]/.test(resetPassword) ||
+        !/\d/.test(resetPassword)
+      ) {
+        setEditError(t('admin.passwordHint'));
+        return;
+      }
+    }
     try {
       const payload: Record<string, any> = {
         name: editingUser.name,
@@ -397,7 +420,11 @@ export const AdminManagementView: React.FC = () => {
             <Button
               variant="primary"
               size="sm"
-              onClick={() => setIsCreateUserOpen(true)}
+              onClick={() => {
+                setUserFormError(null);
+                setShowCreatePwd(false);
+                setIsCreateUserOpen(true);
+              }}
               icon="fa-solid fa-user-plus"
             >
               {t('admin.addUser')}
@@ -569,7 +596,12 @@ export const AdminManagementView: React.FC = () => {
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
-                            onClick={() => setEditingUser(u)}
+                            onClick={() => {
+                              setEditError(null);
+                              setResetPassword('');
+                              setShowResetPwd(false);
+                              setEditingUser(u);
+                            }}
                             className="px-2 py-1 text-[11px] text-[#1F2937] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium"
                           >
                             {t('admin.editReset')}
@@ -788,14 +820,34 @@ export const AdminManagementView: React.FC = () => {
             required
           />
 
-          <Input
-            label="Kata Sandi Awal"
-            type="password"
-            placeholder="Minimal 8 karakter"
-            value={userPassword}
-            onChange={(e) => setUserPassword(e.target.value)}
-            required
-          />
+          <div>
+            <label
+              htmlFor="create-user-password"
+              className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1"
+            >
+              Kata Sandi Awal <span className="text-[#C92A2A]">*</span>
+            </label>
+            <div className="relative">
+              <input
+                id="create-user-password"
+                type={showCreatePwd ? 'text' : 'password'}
+                placeholder="Minimal 8 karakter"
+                value={userPassword}
+                onChange={(e) => setUserPassword(e.target.value)}
+                required
+                className="w-full input-base pr-9"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCreatePwd((v) => !v)}
+                aria-label={showCreatePwd ? t('auth.hidePassword') : t('auth.showPassword')}
+                className="absolute inset-y-0 right-0 px-2.5 flex items-center text-[#6B7280] hover:text-[#111827]"
+              >
+                <i className={clsx('fa-regular text-xs', showCreatePwd ? 'fa-eye-slash' : 'fa-eye')} />
+              </button>
+            </div>
+            <p className="mt-1 text-[11px] text-[#6B7280]">{t('admin.passwordHint')}</p>
+          </div>
 
           <Select
             label="Peran Sistem"
@@ -860,13 +912,33 @@ export const AdminManagementView: React.FC = () => {
               <option value="SUPER_ADMIN">Admin Utama (SUPER_ADMIN)</option>
             </Select>
 
-            <Input
-              label="Reset Kata Sandi (Opsional)"
-              type="password"
-              placeholder="Kosongkan jika tidak diubah"
-              value={resetPassword}
-              onChange={(e) => setResetPassword(e.target.value)}
-            />
+            <div>
+              <label
+                htmlFor="edit-user-password"
+                className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1"
+              >
+                Reset Kata Sandi (Opsional)
+              </label>
+              <div className="relative">
+                <input
+                  id="edit-user-password"
+                  type={showResetPwd ? 'text' : 'password'}
+                  placeholder="Kosongkan jika tidak diubah"
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  className="w-full input-base pr-9"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowResetPwd((v) => !v)}
+                  aria-label={showResetPwd ? t('auth.hidePassword') : t('auth.showPassword')}
+                  className="absolute inset-y-0 right-0 px-2.5 flex items-center text-[#6B7280] hover:text-[#111827]"
+                >
+                  <i className={clsx('fa-regular text-xs', showResetPwd ? 'fa-eye-slash' : 'fa-eye')} />
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] text-[#6B7280]">{t('admin.passwordHint')}</p>
+            </div>
 
             <div className="pt-2 border-t border-[#DFE3E8] flex justify-end gap-2">
               <Button type="button" variant="secondary" size="sm" onClick={() => setEditingUser(null)}>

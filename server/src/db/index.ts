@@ -85,6 +85,31 @@ export function initDb() {
       UNIQUE(group_id, name)
     );
 
+    CREATE TABLE IF NOT EXISTS group_programs (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL REFERENCES financial_groups(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      description TEXT,
+      budget_allocation INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(group_id, name)
+    );
+
+    CREATE INDEX IF NOT EXISTS group_programs_group_idx ON group_programs(group_id);
+
+    CREATE TABLE IF NOT EXISTS funding_sources (
+      id TEXT PRIMARY KEY,
+      group_id TEXT NOT NULL REFERENCES financial_groups(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      source_type TEXT NOT NULL DEFAULT 'DONOR' CHECK(source_type IN ('DONOR', 'FOUNDATION', 'GRANT', 'INTERNAL', 'OTHER')),
+      description TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(group_id, name)
+    );
+
+    CREATE INDEX IF NOT EXISTS funding_sources_group_idx ON funding_sources(group_id);
+
     CREATE TABLE IF NOT EXISTS group_units (
       id TEXT PRIMARY KEY,
       group_id TEXT NOT NULL REFERENCES financial_groups(id) ON DELETE CASCADE,
@@ -130,6 +155,8 @@ export function initDb() {
       type TEXT NOT NULL DEFAULT 'EXPENSE' CHECK(type IN ('EXPENSE', 'INCOME', 'TRANSFER')),
       description TEXT NOT NULL,
       category_id TEXT REFERENCES group_categories(id) ON DELETE SET NULL,
+      program_id TEXT REFERENCES group_programs(id) ON DELETE SET NULL,
+      funding_source_id TEXT REFERENCES funding_sources(id) ON DELETE SET NULL,
       account_id TEXT REFERENCES cash_accounts(id) ON DELETE SET NULL,
       transfer_account_id TEXT REFERENCES cash_accounts(id) ON DELETE SET NULL,
       quantity REAL NOT NULL,
@@ -345,6 +372,17 @@ export function initDb() {
   if (!txColNames.has('conversion_note')) {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN conversion_note TEXT`);
   }
+  if (!txColNames.has('program_id')) {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN program_id TEXT REFERENCES group_programs(id) ON DELETE SET NULL`);
+  }
+  if (!txColNames.has('funding_source_id')) {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN funding_source_id TEXT REFERENCES funding_sources(id) ON DELETE SET NULL`);
+  }
+
+  sqlite.exec(`
+    CREATE INDEX IF NOT EXISTS transactions_group_program_idx ON transactions(group_id, program_id);
+    CREATE INDEX IF NOT EXISTS transactions_group_funding_idx ON transactions(group_id, funding_source_id);
+  `);
 
   // Ensure every existing financial group has at least one default cash account & backfill unlinked txs
   const runBackfill = sqlite.transaction(() => {

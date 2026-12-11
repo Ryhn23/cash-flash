@@ -9,7 +9,7 @@ import {
   buildConversionNote,
 } from '../utils/currency.js';
 import { db } from '../db/index.js';
-import { transactions, groupCategories, cashAccounts, users } from '../db/schema.js';
+import { transactions, groupCategories, groupPrograms, fundingSources, cashAccounts, users } from '../db/schema.js';
 import { eq, and } from 'drizzle-orm';
 import { recalculateGroupAnomalies } from './anomaly.js';
 import { getDefaultAccountId } from './accounts.js';
@@ -21,6 +21,8 @@ export interface ExportTransactionData {
   type: string;
   description: string;
   categoryName: string;
+  programName?: string | null;
+  fundingSourceName?: string | null;
   accountName?: string | null;
   quantity: number;
   unit: string;
@@ -42,6 +44,8 @@ export interface ImportTemplateParams {
   currency?: string;
   organizationName?: string;
   categories: Array<{ name: string; budgetAllocation?: number }>;
+  programs?: Array<{ name: string; budgetAllocation?: number }>;
+  fundingSources?: Array<{ name: string; sourceType?: string }>;
   accounts: Array<{ name: string; accountType: string; isDefault: number }>;
   units: string[];
 }
@@ -60,6 +64,8 @@ export async function generateImportTemplateWorkbook(
   workbook.modified = new Date();
 
   const catNames = params.categories.map((c) => c.name);
+  const progNames = (params.programs || []).map((p) => p.name);
+  const fundNames = (params.fundingSources || []).map((f) => f.name);
   const accNames = params.accounts.length > 0 ? params.accounts.map((a) => a.name) : ['Kas Utama'];
   const unitNames = params.units.length > 0 ? params.units : ['Unit', 'Paket', 'Pcs'];
   const currMeta = getCurrencyMeta(params.currency);
@@ -69,13 +75,13 @@ export async function generateImportTemplateWorkbook(
     views: [{ state: 'frozen', ySplit: 4 }],
   });
 
-  sheet.mergeCells('A1:M1');
+  sheet.mergeCells('A1:O1');
   const titleCell = sheet.getCell('A1');
   titleCell.value = `TEMPLATE IMPOR TRANSAKSI - ${params.groupName.toUpperCase()} (${currMeta.code})`;
   titleCell.font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF111827' } };
   sheet.getRow(1).height = 26;
 
-  sheet.mergeCells('A2:M2');
+  sheet.mergeCells('A2:O2');
   const subCell = sheet.getCell('A2');
   const brandLabel = params.organizationName
     ? `NextCash untuk ${params.organizationName}`
@@ -98,12 +104,16 @@ export async function generateImportTemplateWorkbook(
     'Catatan',
     'Mata Uang',
     'Kurs',
+    'Program',
+    'Sumber Dana',
   ];
   const headerRow = sheet.getRow(4);
   headerRow.values = headers;
   styleTableHeaderRow(headerRow);
 
   const defaultCat = catNames[0] || 'Operasional';
+  const defaultProg = progNames[0] || '';
+  const defaultFund = fundNames[0] || '';
   const defaultAcc = params.accounts.find((a) => a.isDefault === 1)?.name || accNames[0];
   const defaultUnit = unitNames[0];
   const todayStr = new Date().toISOString().split('T')[0];
@@ -127,6 +137,8 @@ export async function generateImportTemplateWorkbook(
       'Contoh baris pengeluaran (boleh dihapus)',
       currMeta.code,
       1,
+      defaultProg,
+      defaultFund,
     ],
     [
       2,
@@ -142,6 +154,8 @@ export async function generateImportTemplateWorkbook(
       'Contoh baris pemasukan (boleh dihapus)',
       currMeta.code,
       1,
+      '',
+      defaultFund,
     ],
   ];
 
@@ -166,10 +180,10 @@ export async function generateImportTemplateWorkbook(
   // Sheet 2: Referensi (Dynamic dropdown sources & concise instructions)
   const refSheet = workbook.addWorksheet('Referensi');
   const refHeader = refSheet.getRow(1);
-  refHeader.values = ['Kategori Grup', 'Rekening Kas', 'Satuan', '', 'Panduan Pengisian', 'Keterangan'];
+  refHeader.values = ['Kategori Grup', 'Rekening Kas', 'Satuan', 'Program Grup', 'Sumber Dana', '', 'Panduan Pengisian', 'Keterangan'];
   styleTableHeaderRow(refHeader);
 
-  const maxRefLen = Math.max(catNames.length, accNames.length, unitNames.length, 6);
+  const maxRefLen = Math.max(catNames.length, accNames.length, unitNames.length, progNames.length, fundNames.length, 6);
   const guideItems: Array<[string, string]> = [
     ['Tanggal', 'Gunakan format YYYY-MM-DD (contoh: 2026-12-10)'],
     ['Tipe', 'Pilih Pengeluaran atau Pemasukan'],
@@ -185,22 +199,26 @@ export async function generateImportTemplateWorkbook(
       catNames[i] ? sanitizeFormula(catNames[i]) : '',
       accNames[i] ? sanitizeFormula(accNames[i]) : '',
       unitNames[i] ? sanitizeFormula(unitNames[i]) : '',
+      progNames[i] ? sanitizeFormula(progNames[i]) : '',
+      fundNames[i] ? sanitizeFormula(fundNames[i]) : '',
       '',
       guideItems[i]?.[0] || '',
       guideItems[i]?.[1] || '',
     ];
     row.eachCell((cell, col) => {
-      if (col !== 4) styleDataCell(cell);
+      if (col !== 6) styleDataCell(cell);
     });
   }
 
   refSheet.columns = [
-    { width: 26 },
     { width: 24 },
-    { width: 16 },
+    { width: 22 },
+    { width: 14 },
+    { width: 24 },
+    { width: 22 },
     { width: 4 },
     { width: 18 },
-    { width: 48 },
+    { width: 46 },
   ];
 
   // Apply Excel Data Validation dropdowns on Transaksi rows 5..500
@@ -236,6 +254,22 @@ export async function generateImportTemplateWorkbook(
       showErrorMessage: false,
       formulae: [`"${SUPPORTED_CURRENCIES.join(',')}"`],
     };
+    if (progNames.length > 0) {
+      sheet.getCell(`N${r}`).dataValidation = {
+        type: 'list',
+        allowBlank: true,
+        showErrorMessage: false,
+        formulae: [`Referensi!$D$2:$D$${progNames.length + 1}`],
+      };
+    }
+    if (fundNames.length > 0) {
+      sheet.getCell(`O${r}`).dataValidation = {
+        type: 'list',
+        allowBlank: true,
+        showErrorMessage: false,
+        formulae: [`Referensi!$E$2:$E$${fundNames.length + 1}`],
+      };
+    }
   }
 
   sheet.columns = [
@@ -252,6 +286,8 @@ export async function generateImportTemplateWorkbook(
     { width: 28 },
     { width: 12 },
     { width: 12 },
+    { width: 22 },
+    { width: 22 },
   ];
 
   return workbook.xlsx.writeBuffer();
@@ -267,6 +303,13 @@ export async function generateSafirExcelWorkbook(
   options?: {
     currency?: string;
     organizationName?: string;
+    programs?: Array<{
+      name: string;
+      budgetAllocation: number;
+      expenseTotal: number;
+      incomeTotal: number;
+      remainingBudget: number;
+    }>;
     accounts?: Array<{
       name: string;
       accountType: string;
@@ -295,14 +338,14 @@ export async function generateSafirExcelWorkbook(
   });
 
   // Title block
-  belanjaSheet.mergeCells('A1:R1');
+  belanjaSheet.mergeCells('A1:T1');
   const titleCell = belanjaSheet.getCell('A1');
   titleCell.value = `BUKU KAS / LEDGER TRANSAKSI - ${groupName.toUpperCase()} (${currMeta.code})`;
   titleCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF1E1B4B' } };
   titleCell.alignment = { horizontal: 'left', vertical: 'middle' };
   belanjaSheet.getRow(1).height = 28;
 
-  belanjaSheet.mergeCells('A2:R2');
+  belanjaSheet.mergeCells('A2:T2');
   const subtitleCell = belanjaSheet.getCell('A2');
   const orgPrefix = options?.organizationName ? `NextCash untuk ${options.organizationName}` : 'NextCash';
   subtitleCell.value = `${orgPrefix} | Mata Uang Grup: ${currMeta.code} (${currMeta.symbol}) | Diekspor pada: ${new Date().toLocaleString('id-ID')}`;
@@ -329,6 +372,8 @@ export async function generateSafirExcelWorkbook(
     'Mata Uang',
     'Nominal Asal',
     'Kurs',
+    'Program',
+    'Sumber Dana',
   ];
 
   const headerRow = belanjaSheet.getRow(4);
@@ -391,6 +436,8 @@ export async function generateSafirExcelWorkbook(
       txCurr,
       tx.originalTotalPrice ?? tx.totalPrice,
       tx.exchangeRate ?? 1,
+      sanitizeFormula(tx.programName || '-'),
+      sanitizeFormula(tx.fundingSourceName || '-'),
     ];
 
     row.height = 22;
@@ -464,6 +511,8 @@ export async function generateSafirExcelWorkbook(
     { width: 12 }, // Mata Uang
     { width: 16 }, // Nominal Asal
     { width: 12 }, // Kurs
+    { width: 22 }, // Program
+    { width: 22 }, // Sumber Dana
   ];
 
   // ----------------------------------------------------
@@ -593,7 +642,42 @@ export async function generateSafirExcelWorkbook(
   ];
 
   // ----------------------------------------------------
-  // SHEET 3: Saldo Rekening (Multi-Account Cash Position)
+  // SHEET 3: Ringkasan Program (Pagu Anggaran)
+  // ----------------------------------------------------
+  if (options?.programs && options.programs.length > 0) {
+    const progSheet = workbook.addWorksheet('Ringkasan Program');
+    const progHeader = progSheet.getRow(1);
+    progHeader.values = [
+      'Program',
+      `Pagu Anggaran (${currMeta.symbol})`,
+      `Total Keluar (${currMeta.symbol})`,
+      `Masuk / Pelunasan (${currMeta.symbol})`,
+      `Sisa Pagu (${currMeta.symbol})`,
+    ];
+    styleTableHeaderRow(progHeader);
+    options.programs.forEach((p, idx) => {
+      const r = progSheet.getRow(idx + 2);
+      r.values = [
+        sanitizeFormula(p.name),
+        p.budgetAllocation,
+        p.expenseTotal,
+        p.incomeTotal,
+        p.remainingBudget,
+      ];
+      r.height = 20;
+      r.eachCell((cell, col) => {
+        styleDataCell(cell);
+        if (col >= 2) {
+          cell.numFmt = currMeta.excelNumFmt;
+          cell.alignment = { horizontal: 'right' };
+        }
+      });
+    });
+    progSheet.columns = [{ width: 28 }, { width: 20 }, { width: 20 }, { width: 20 }, { width: 20 }];
+  }
+
+  // ----------------------------------------------------
+  // SHEET 4: Saldo Rekening (Multi-Account Cash Position)
   // ----------------------------------------------------
   if (options?.accounts && options.accounts.length > 0) {
     const accSheet = workbook.addWorksheet('Saldo Rekening');
@@ -745,6 +829,8 @@ export async function parseAndValidateExcel(
           if (str.includes('jumlah') || str.includes('qty') || str.includes('kuantitas')) colMap.quantity = colIdx;
           if (str.includes('total')) colMap.totalPrice = colIdx;
           if (str.includes('kategori')) colMap.category = colIdx;
+          if (str.includes('program')) colMap.program = colIdx;
+          if (str.includes('sumber dana') || str.includes('funding')) colMap.fundingSource = colIdx;
           if (str.includes('rekening') || str.includes('account') || str === 'kas') colMap.account = colIdx;
           if (str.includes('tipe')) colMap.type = colIdx;
           if (str.includes('catatan') || str.includes('keterangan')) colMap.note = colIdx;
@@ -781,6 +867,20 @@ export async function parseAndValidateExcel(
   const defaultAccount = accList.find((a) => a.isDefault === 1) || accList[0] || null;
   const newCategorySet = new Set<string>();
 
+  const progList = db
+    .select({ id: groupPrograms.id, name: groupPrograms.name })
+    .from(groupPrograms)
+    .where(eq(groupPrograms.groupId, groupId))
+    .all();
+  const programByName = new Map(progList.map((p) => [p.name.toLowerCase().trim(), p]));
+
+  const fundList = db
+    .select({ id: fundingSources.id, name: fundingSources.name })
+    .from(fundingSources)
+    .where(eq(fundingSources.groupId, groupId))
+    .all();
+  const fundingByName = new Map(fundList.map((f) => [f.name.toLowerCase().trim(), f]));
+
   const parsedRows: Array<{
     rowNum: number;
     txDate: string;
@@ -788,6 +888,10 @@ export async function parseAndValidateExcel(
     categoryId: string | null;
     categoryName: string;
     isNewCategory: boolean;
+    programId: string | null;
+    programName: string;
+    fundingSourceId: string | null;
+    fundingSourceName: string;
     accountId: string | null;
     accountName: string;
     quantity: number;
@@ -839,6 +943,8 @@ export async function parseAndValidateExcel(
     const rawPrice = getVal(colMap.unitPrice);
     const rawTotal = getVal(colMap.totalPrice);
     const rawCat = getVal(colMap.category);
+    const rawProg = getVal(colMap.program);
+    const rawFund = getVal(colMap.fundingSource);
     const rawAcc = getVal(colMap.account);
     const rawType = getVal(colMap.type);
     const rawNote = getVal(colMap.note);
@@ -919,6 +1025,16 @@ export async function parseAndValidateExcel(
     const accountId = resolvedAcc?.id || null;
     const accountName = resolvedAcc?.name || rawAccName || '-';
 
+    const rawProgName = String(rawProg || '').trim();
+    const matchedProg = rawProgName && rawProgName !== '-' ? programByName.get(rawProgName.toLowerCase()) : undefined;
+    const programId = matchedProg?.id || null;
+    const programName = matchedProg?.name || '';
+
+    const rawFundName = String(rawFund || '').trim();
+    const matchedFund = rawFundName && rawFundName !== '-' ? fundingByName.get(rawFundName.toLowerCase()) : undefined;
+    const fundingSourceId = matchedFund?.id || null;
+    const fundingSourceName = matchedFund?.name || '';
+
     const typeStr = String(rawType || '').toLowerCase();
     const type: 'EXPENSE' | 'INCOME' = typeStr.includes('pemasukan') || typeStr.includes('income') ? 'INCOME' : 'EXPENSE';
     const note = unescapeFormula(String(rawNote || '').trim());
@@ -954,6 +1070,10 @@ export async function parseAndValidateExcel(
       categoryId,
       categoryName,
       isNewCategory,
+      programId,
+      programName,
+      fundingSourceId,
+      fundingSourceName,
       accountId,
       accountName,
       quantity,
@@ -996,6 +1116,8 @@ export async function commitImportedRows(
     description: string;
     categoryId: string | null;
     categoryName?: string | null;
+    programId?: string | null;
+    fundingSourceId?: string | null;
     accountId?: string | null;
     quantity: number;
     unit: string;
@@ -1079,6 +1201,8 @@ export async function commitImportedRows(
           type: r.type,
           description: r.description,
           categoryId: resolvedCategoryId,
+          programId: r.programId || null,
+          fundingSourceId: r.fundingSourceId || null,
           accountId: r.accountId || defaultAccountId,
           quantity: r.quantity,
           unit: r.unit || 'Unit',
@@ -1267,6 +1391,7 @@ export async function generateMonthlyReportExcelWorkbook(
       name: string;
       budgetAllocation: number;
       actual: number;
+      incomeOffset?: number;
       prevActual: number;
       variance: number;
       utilizationPct: number;
@@ -1289,6 +1414,8 @@ export async function generateMonthlyReportExcelWorkbook(
     type: string;
     description: string;
     categoryName: string;
+    programName?: string;
+    fundingSourceName?: string;
     accountName: string;
     quantity: number;
     unit: string;
@@ -1385,7 +1512,15 @@ export async function generateMonthlyReportExcelWorkbook(
   // Sheet 3: Realisasi vs Anggaran
   const s3 = workbook.addWorksheet('Realisasi vs Anggaran');
   const s3Header = s3.getRow(1);
-  s3Header.values = ['Kategori', `Anggaran (${currMeta.symbol})`, `Realisasi (${currMeta.symbol})`, `Bulan Lalu (${currMeta.symbol})`, `Selisih (${currMeta.symbol})`, 'Serapan (%)'];
+  s3Header.values = [
+    'Program',
+    `Pagu Anggaran (${currMeta.symbol})`,
+    `Realisasi Keluar (${currMeta.symbol})`,
+    `Masuk / Pelunasan (${currMeta.symbol})`,
+    `Bulan Lalu (${currMeta.symbol})`,
+    `Sisa Pagu (${currMeta.symbol})`,
+    'Serapan (%)',
+  ];
   styleTableHeaderRow(s3Header);
   report.budgetVsActual.forEach((b, idx) => {
     const row = s3.getRow(idx + 2);
@@ -1393,6 +1528,7 @@ export async function generateMonthlyReportExcelWorkbook(
       sanitizeFormula(b.name),
       b.budgetAllocation,
       b.actual,
+      b.incomeOffset || 0,
       b.prevActual,
       b.variance,
       b.utilizationPct,
@@ -1400,17 +1536,17 @@ export async function generateMonthlyReportExcelWorkbook(
     row.height = 20;
     row.eachCell((cell, col) => {
       styleDataCell(cell);
-      if (col >= 2 && col <= 5) {
+      if (col >= 2 && col <= 6) {
         cell.numFmt = currMeta.excelNumFmt;
         cell.alignment = { horizontal: 'right' };
       }
-      if (col === 6) {
+      if (col === 7) {
         cell.numFmt = '0.0';
         cell.alignment = { horizontal: 'right' };
       }
     });
   });
-  s3.columns = [{ width: 26 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 14 }];
+  s3.columns = [{ width: 26 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 14 }];
 
   // Sheet 4: Transaksi
   const s4 = workbook.addWorksheet('Transaksi', {
@@ -1422,7 +1558,9 @@ export async function generateMonthlyReportExcelWorkbook(
     'Tanggal',
     'Tipe',
     'Uraian',
+    'Program',
     'Kategori',
+    'Sumber Dana',
     'Rekening',
     'Jumlah',
     'Satuan',
@@ -1444,7 +1582,9 @@ export async function generateMonthlyReportExcelWorkbook(
       t.txDate,
       t.type,
       sanitizeFormula(t.description),
+      sanitizeFormula(t.programName || '-'),
       sanitizeFormula(t.categoryName),
+      sanitizeFormula(t.fundingSourceName || '-'),
       sanitizeFormula(t.accountName),
       t.quantity,
       sanitizeFormula(t.unit),
@@ -1459,16 +1599,16 @@ export async function generateMonthlyReportExcelWorkbook(
     row.height = 20;
     row.eachCell((cell, col) => {
       styleDataCell(cell);
-      if (col === 1 || col === 2 || col === 11) cell.alignment = { horizontal: 'center' };
-      if (col === 7 || col === 13) {
+      if (col === 1 || col === 2 || col === 13) cell.alignment = { horizontal: 'center' };
+      if (col === 9 || col === 15) {
         cell.numFmt = '#,##0.##';
         cell.alignment = { horizontal: 'right' };
       }
-      if (col === 9 || col === 10) {
+      if (col === 11 || col === 12) {
         cell.numFmt = currMeta.excelNumFmt;
         cell.alignment = { horizontal: 'right' };
       }
-      if (col === 12) {
+      if (col === 14) {
         cell.numFmt = txCurrMeta.excelNumFmt;
         cell.alignment = { horizontal: 'right' };
       }
@@ -1479,6 +1619,8 @@ export async function generateMonthlyReportExcelWorkbook(
     { width: 13 },
     { width: 12 },
     { width: 32 },
+    { width: 22 },
+    { width: 20 },
     { width: 20 },
     { width: 22 },
     { width: 10 },

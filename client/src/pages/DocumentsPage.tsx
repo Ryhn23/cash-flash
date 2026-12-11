@@ -7,6 +7,8 @@ import type {
   GroupDocument,
   Transaction,
   GroupCategory,
+  GroupProgram,
+  FundingSource,
   CashAccount,
 } from '../types/index.js';
 import { Button } from '../components/ui/Button.js';
@@ -100,6 +102,24 @@ export const DocumentsPage: React.FC = () => {
       activeGroup
         ? api.get(`/api/groups/${activeGroup.id}/categories`)
         : Promise.resolve({ success: true, categories: [] }),
+    enabled: !!activeGroup && !!createTxDoc,
+  });
+
+  const { data: progData } = useQuery<{ success: boolean; programs: GroupProgram[] }>({
+    queryKey: ['group-programs', activeGroup?.id],
+    queryFn: () =>
+      activeGroup
+        ? api.get(`/api/groups/${activeGroup.id}/programs`)
+        : Promise.resolve({ success: true, programs: [] }),
+    enabled: !!activeGroup && !!createTxDoc,
+  });
+
+  const { data: fundData } = useQuery<{ success: boolean; fundingSources: FundingSource[] }>({
+    queryKey: ['group-funding-sources', activeGroup?.id],
+    queryFn: () =>
+      activeGroup
+        ? api.get(`/api/groups/${activeGroup.id}/funding-sources`)
+        : Promise.resolve({ success: true, fundingSources: [] }),
     enabled: !!activeGroup && !!createTxDoc,
   });
 
@@ -846,6 +866,8 @@ export const DocumentsPage: React.FC = () => {
         onClose={() => setCreateTxDoc(null)}
         onSubmit={handleCreateTxSubmit}
         categories={catData?.categories || []}
+        programs={progData?.programs || []}
+        fundingSources={fundData?.fundingSources || []}
         accounts={accountsData?.accounts || []}
         units={unitData?.units || ['Unit', 'Paket', 'Pcs']}
         currency={activeGroup.currency || 'IDR'}

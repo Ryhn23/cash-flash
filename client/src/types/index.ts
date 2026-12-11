@@ -5,6 +5,7 @@ export type TransactionType = 'EXPENSE' | 'INCOME' | 'TRANSFER';
 export type DataStatus = 'OK' | 'INCOMPLETE' | 'POTENTIAL_DUPLICATE' | 'VERIFIED_DUPLICATE_OK';
 export type ApprovalStatus = 'APPROVED' | 'PENDING' | 'REJECTED';
 export type AccountType = 'CASH' | 'BANK' | 'EWALLET' | 'PETTY_CASH';
+export type FundingSourceType = 'DONOR' | 'FOUNDATION' | 'GRANT' | 'INTERNAL' | 'OTHER';
 
 export interface User {
   id: string;
@@ -52,6 +53,35 @@ export interface GroupCategory {
   name: string;
   type: TransactionType;
   budgetAllocation: number;
+}
+
+export interface GroupProgram {
+  id: string;
+  groupId: string;
+  name: string;
+  description: string | null;
+  budgetAllocation: number;
+  isActive: number;
+  createdAt?: string;
+  expenseTotal?: number;
+  incomeTotal?: number;
+  netSpent?: number;
+  remainingBudget?: number;
+  utilizationPct?: number;
+  txCount?: number;
+}
+
+export interface FundingSource {
+  id: string;
+  groupId: string;
+  name: string;
+  sourceType: FundingSourceType;
+  description: string | null;
+  createdAt?: string;
+  incomeTotal?: number;
+  expenseTotal?: number;
+  netFlow?: number;
+  txCount?: number;
 }
 
 export interface GroupDocument {
@@ -167,10 +197,20 @@ export interface FinancialReport {
     name: string;
     budgetAllocation: number;
     actual: number;
+    incomeOffset?: number;
     prevActual: number;
     variance: number;
     utilizationPct: number;
     momPct: number | null;
+  }>;
+  fundingSourceSummary?: Array<{
+    id: string;
+    name: string;
+    sourceType: FundingSourceType;
+    inflow: number;
+    outflow: number;
+    netFlow: number;
+    txCount: number;
   }>;
   accountCashflow: Array<{
     id: string;
@@ -203,6 +243,10 @@ export interface Transaction {
   description: string;
   categoryId: string | null;
   categoryName?: string | null;
+  programId?: string | null;
+  programName?: string | null;
+  fundingSourceId?: string | null;
+  fundingSourceName?: string | null;
   accountId?: string | null;
   accountName?: string | null;
   transferAccountId?: string | null;
@@ -279,6 +323,8 @@ export interface TopExpenseItem {
   txDate: string;
   description: string;
   categoryName: string;
+  programName?: string | null;
+  fundingSourceName?: string | null;
   totalPrice: number;
   currency?: CurrencyCode;
   exchangeRate?: number;
@@ -287,11 +333,38 @@ export interface TopExpenseItem {
   dataStatus: DataStatus;
 }
 
+export interface ProgramBreakdownItem {
+  id: string | null;
+  name: string;
+  description?: string | null;
+  budgetAllocation: number;
+  isActive: number;
+  count: number;
+  expenseTotal: number;
+  incomeTotal: number;
+  netSpent: number;
+  remainingBudget: number;
+  utilizationPct: number;
+  percentage: number;
+}
+
+export interface FundingSourceBreakdownItem {
+  id: string | null;
+  name: string;
+  sourceType: FundingSourceType;
+  count: number;
+  incomeTotal: number;
+  expenseTotal: number;
+  netFlow: number;
+}
+
 export interface AnalyticsReport {
   currency?: CurrencyCode;
   kpis: AnalyticsKpis;
   accountBalances?: CashAccount[];
   categoryBreakdown: CategoryBreakdownItem[];
+  programBreakdown?: ProgramBreakdownItem[];
+  fundingSourceBreakdown?: FundingSourceBreakdownItem[];
   timeline: TimelineItem[];
   topExpenses: TopExpenseItem[];
 }

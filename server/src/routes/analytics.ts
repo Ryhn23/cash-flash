@@ -3,6 +3,8 @@ import { eq, and, ne, desc, gte, lte, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
   groupCategories,
+  groupPrograms,
+  fundingSources,
   transactions,
   type FinancialGroup,
 } from '../db/schema.js';
@@ -90,6 +92,31 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
 
   const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
 
+  // 2b. Fetch group programs & funding sources
+  const programs = db
+    .select({
+      id: groupPrograms.id,
+      name: groupPrograms.name,
+      description: groupPrograms.description,
+      budgetAllocation: groupPrograms.budgetAllocation,
+      isActive: groupPrograms.isActive,
+    })
+    .from(groupPrograms)
+    .where(eq(groupPrograms.groupId, groupId))
+    .all();
+  const programMap = new Map(programs.map((p) => [p.id, p.name]));
+
+  const sources = db
+    .select({
+      id: fundingSources.id,
+      name: fundingSources.name,
+      sourceType: fundingSources.sourceType,
+    })
+    .from(fundingSources)
+    .where(eq(fundingSources.groupId, groupId))
+    .all();
+  const sourceMap = new Map(sources.map((s) => [s.id, s.name]));
+
   // If group has a budget limit defined, use it or fallback to totalIncome
   const budgetEffective = group.budgetLimit > 0 ? group.budgetLimit : totalIncome;
   const remainingBalance = budgetEffective - totalExpense;
@@ -167,6 +194,117 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       ? 'OK - Sama'
       : 'Selisih';
 
+  // 4b. Program Breakdown aggregated via SQL GROUP BY
+  const progAggRows = db
+    .select({
+      programId: transactions.programId,
+      count: sql<number>`COUNT(*)`,
+      expenseTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+      incomeTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'INCOME' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+    })
+    .from(transactions)
+    .where(and(...baseFilters, ne(transactions.type, 'TRANSFER')))
+    .groupBy(transactions.programId)
+    .all();
+
+  const progAggMap = new Map<string | null, { count: number; expenseTotal: number; incomeTotal: number }>();
+  for (const row of progAggRows) {
+    progAggMap.set(row.programId, {
+      count: Number(row.count),
+      expenseTotal: Number(row.expenseTotal),
+      incomeTotal: Number(row.incomeTotal),
+    });
+  }
+
+  const programBreakdown: Array<{
+    id: string | null;
+    name: string;
+    description: string | null;
+    budgetAllocation: number;
+    isActive: number;
+    count: number;
+    expenseTotal: number;
+    incomeTotal: number;
+    netSpent: number;
+    remainingBudget: number;
+    utilizationPct: number;
+    percentage: number;
+  }> = programs.map((p) => {
+    const agg = progAggMap.get(p.id) || { count: 0, expenseTotal: 0, incomeTotal: 0 };
+    const netSpent = agg.expenseTotal - agg.incomeTotal;
+    const remainingBudget = p.budgetAllocation + agg.incomeTotal - agg.expenseTotal;
+    return {
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      budgetAllocation: p.budgetAllocation,
+      isActive: p.isActive,
+      count: agg.count,
+      expenseTotal: agg.expenseTotal,
+      incomeTotal: agg.incomeTotal,
+      netSpent,
+      remainingBudget,
+      utilizationPct:
+        p.budgetAllocation > 0
+          ? Number(((Math.max(0, netSpent) / p.budgetAllocation) * 100).toFixed(1))
+          : 0,
+      percentage: totalExpense > 0 ? Number(((agg.expenseTotal / totalExpense) * 100).toFixed(1)) : 0,
+    };
+  });
+
+  const unassignedProg = progAggMap.get(null);
+  if (unassignedProg && (unassignedProg.expenseTotal > 0 || unassignedProg.incomeTotal > 0)) {
+    programBreakdown.push({
+      id: null,
+      name: 'Tanpa Program',
+      description: null,
+      budgetAllocation: 0,
+      isActive: 1,
+      count: unassignedProg.count,
+      expenseTotal: unassignedProg.expenseTotal,
+      incomeTotal: unassignedProg.incomeTotal,
+      netSpent: unassignedProg.expenseTotal - unassignedProg.incomeTotal,
+      remainingBudget: unassignedProg.incomeTotal - unassignedProg.expenseTotal,
+      utilizationPct: 0,
+      percentage: totalExpense > 0 ? Number(((unassignedProg.expenseTotal / totalExpense) * 100).toFixed(1)) : 0,
+    });
+  }
+
+  // 4c. Funding Source Breakdown
+  const fundAggRows = db
+    .select({
+      fundingSourceId: transactions.fundingSourceId,
+      count: sql<number>`COUNT(*)`,
+      incomeTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'INCOME' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+      expenseTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+    })
+    .from(transactions)
+    .where(and(...baseFilters, ne(transactions.type, 'TRANSFER')))
+    .groupBy(transactions.fundingSourceId)
+    .all();
+
+  const fundAggMap = new Map<string | null, { count: number; incomeTotal: number; expenseTotal: number }>();
+  for (const row of fundAggRows) {
+    fundAggMap.set(row.fundingSourceId, {
+      count: Number(row.count),
+      incomeTotal: Number(row.incomeTotal),
+      expenseTotal: Number(row.expenseTotal),
+    });
+  }
+
+  const fundingSourceBreakdown = sources.map((s) => {
+    const agg = fundAggMap.get(s.id) || { count: 0, incomeTotal: 0, expenseTotal: 0 };
+    return {
+      id: s.id as string | null,
+      name: s.name,
+      sourceType: s.sourceType,
+      count: agg.count,
+      incomeTotal: agg.incomeTotal,
+      expenseTotal: agg.expenseTotal,
+      netFlow: agg.incomeTotal - agg.expenseTotal,
+    };
+  });
+
   // 5. Trend Timeline aggregated via SQL GROUP BY tx_date
   const timelineRows = db
     .select({
@@ -203,6 +341,8 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       txDate: transactions.txDate,
       description: transactions.description,
       categoryId: transactions.categoryId,
+      programId: transactions.programId,
+      fundingSourceId: transactions.fundingSourceId,
       totalPrice: transactions.totalPrice,
       currency: transactions.currency,
       exchangeRate: transactions.exchangeRate,
@@ -221,6 +361,8 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
     txDate: t.txDate,
     description: t.description,
     categoryName: t.categoryId ? categoryMap.get(t.categoryId) || 'Lainnya' : 'Belum dikategorikan',
+    programName: t.programId ? programMap.get(t.programId) || null : null,
+    fundingSourceName: t.fundingSourceId ? sourceMap.get(t.fundingSourceId) || null : null,
     totalPrice: t.totalPrice,
     currency: t.currency,
     exchangeRate: t.exchangeRate,
@@ -258,6 +400,8 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
     },
     accountBalances,
     categoryBreakdown,
+    programBreakdown,
+    fundingSourceBreakdown,
     timeline,
     topExpenses,
   });

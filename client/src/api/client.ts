@@ -37,7 +37,13 @@ class ApiClient {
     if (contentType && contentType.includes('application/json')) {
       const data = await response.json();
       if (!response.ok) {
-        throw new Error(data.error || 'Terjadi kesalahan pada permintaan');
+        const errMsg =
+          typeof data.error === 'string'
+            ? data.error
+            : data.error?.issues?.[0]?.message ||
+              data.issues?.[0]?.message ||
+              'Terjadi kesalahan pada permintaan';
+        throw new Error(errMsg);
       }
       return data as T;
     }

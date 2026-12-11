@@ -19,6 +19,8 @@ const IGNORED_FIELDS = new Set([
   'id',
   'userId',
   'categoryId',
+  'programId',
+  'fundingSourceId',
   'verifiedBy',
   'updatedAt',
   'createdAt',
@@ -32,7 +34,10 @@ const FIELD_LABELS: Record<LocaleLang, Record<string, string>> = {
     name: 'Nama',
     description: 'Deskripsi',
     budgetLimit: 'Batas Anggaran',
-    budgetAllocation: 'Anggaran Kategori',
+    budgetAllocation: 'Pagu Anggaran',
+    programName: 'Program',
+    fundingSourceName: 'Sumber Dana',
+    sourceType: 'Tipe Sumber Dana',
     totalPrice: 'Total Harga',
     unitPrice: 'Harga Satuan',
     currency: 'Mata Uang',
@@ -69,7 +74,10 @@ const FIELD_LABELS: Record<LocaleLang, Record<string, string>> = {
     name: 'Name',
     description: 'Description',
     budgetLimit: 'Budget Limit',
-    budgetAllocation: 'Category Budget',
+    budgetAllocation: 'Budget Cap',
+    programName: 'Program',
+    fundingSourceName: 'Funding Source',
+    sourceType: 'Source Type',
     totalPrice: 'Total Price',
     unitPrice: 'Unit Price',
     currency: 'Currency',
@@ -218,6 +226,18 @@ function getActionMeta(action: string, lang: LocaleLang): { label: string; dot: 
       return { label: isEn ? 'Deleted group' : 'Menghapus grup', dot: 'bg-[#C92A2A]' };
     case 'CREATE_CATEGORY':
       return { label: isEn ? 'Added category' : 'Menambah kategori', dot: 'bg-[#15803D]' };
+    case 'CREATE_PROGRAM':
+      return { label: isEn ? 'Added program' : 'Menambah program', dot: 'bg-[#15803D]' };
+    case 'UPDATE_PROGRAM':
+      return { label: isEn ? 'Updated program' : 'Mengubah program', dot: 'bg-[#1F2937]' };
+    case 'DELETE_PROGRAM':
+      return { label: isEn ? 'Deleted program' : 'Menghapus program', dot: 'bg-[#C92A2A]' };
+    case 'CREATE_FUNDING_SOURCE':
+      return { label: isEn ? 'Added funding source' : 'Menambah sumber dana', dot: 'bg-[#15803D]' };
+    case 'UPDATE_FUNDING_SOURCE':
+      return { label: isEn ? 'Updated funding source' : 'Mengubah sumber dana', dot: 'bg-[#1F2937]' };
+    case 'DELETE_FUNDING_SOURCE':
+      return { label: isEn ? 'Deleted funding source' : 'Menghapus sumber dana', dot: 'bg-[#C92A2A]' };
     case 'ADD_GROUP_MEMBER':
       return { label: isEn ? 'Added group member' : 'Menambah anggota grup', dot: 'bg-[#15803D]' };
     case 'UPDATE_MEMBER_ROLE':
@@ -335,6 +355,30 @@ function buildSummary(
     case 'CREATE_CATEGORY': {
       const name = newObj?.name ? `"${newObj.name}"` : isEn ? 'new category' : 'baru';
       return isEn ? `Added category ${name}` : `Menambah kategori ${name}`;
+    }
+    case 'CREATE_PROGRAM': {
+      const name = newObj?.name ? `"${newObj.name}"` : isEn ? 'new program' : 'baru';
+      return isEn ? `Added program ${name}` : `Menambah program ${name}`;
+    }
+    case 'UPDATE_PROGRAM': {
+      const name = newObj?.name || oldObj?.name || '-';
+      return isEn ? `Updated program "${name}"` : `Memperbarui program "${name}"`;
+    }
+    case 'DELETE_PROGRAM': {
+      const name = oldObj?.name || '-';
+      return isEn ? `Deleted program "${name}"` : `Menghapus program "${name}"`;
+    }
+    case 'CREATE_FUNDING_SOURCE': {
+      const name = newObj?.name ? `"${newObj.name}"` : isEn ? 'new funding source' : 'baru';
+      return isEn ? `Added funding source ${name}` : `Menambah sumber dana ${name}`;
+    }
+    case 'UPDATE_FUNDING_SOURCE': {
+      const name = newObj?.name || oldObj?.name || '-';
+      return isEn ? `Updated funding source "${name}"` : `Memperbarui sumber dana "${name}"`;
+    }
+    case 'DELETE_FUNDING_SOURCE': {
+      const name = oldObj?.name || '-';
+      return isEn ? `Deleted funding source "${name}"` : `Menghapus sumber dana "${name}"`;
     }
     case 'ADD_GROUP_MEMBER': {
       const email = newObj?.userEmail || (isEn ? 'user' : 'pengguna');

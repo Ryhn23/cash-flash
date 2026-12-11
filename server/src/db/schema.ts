@@ -65,6 +65,33 @@ export const groupCategories = sqliteTable('group_categories', {
   groupCatNameIdx: uniqueIndex('group_categories_group_name_idx').on(table.groupId, table.name),
 }));
 
+// 5b. Group Programs table (Pagu Anggaran per Program)
+export const groupPrograms = sqliteTable('group_programs', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').notNull().references(() => financialGroups.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  budgetAllocation: integer('budget_allocation').notNull().default(0),
+  isActive: integer('is_active').notNull().default(1),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => ({
+  groupProgramNameIdx: uniqueIndex('group_programs_group_name_idx').on(table.groupId, table.name),
+  groupProgramIdx: index('group_programs_group_idx').on(table.groupId),
+}));
+
+// 5c. Funding Sources table (Sumber Dana per group)
+export const fundingSources = sqliteTable('funding_sources', {
+  id: text('id').primaryKey(),
+  groupId: text('group_id').notNull().references(() => financialGroups.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  sourceType: text('source_type', { enum: ['DONOR', 'FOUNDATION', 'GRANT', 'INTERNAL', 'OTHER'] }).notNull().default('DONOR'),
+  description: text('description'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => ({
+  groupFundingNameIdx: uniqueIndex('funding_sources_group_name_idx').on(table.groupId, table.name),
+  groupFundingIdx: index('funding_sources_group_idx').on(table.groupId),
+}));
+
 // Group Units table (Customizable units per group)
 export const groupUnits = sqliteTable('group_units', {
   id: text('id').primaryKey(),
@@ -116,6 +143,8 @@ export const transactions = sqliteTable('transactions', {
   type: text('type', { enum: ['EXPENSE', 'INCOME', 'TRANSFER'] }).notNull().default('EXPENSE'),
   description: text('description').notNull(),
   categoryId: text('category_id').references(() => groupCategories.id, { onDelete: 'set null' }),
+  programId: text('program_id').references(() => groupPrograms.id, { onDelete: 'set null' }),
+  fundingSourceId: text('funding_source_id').references(() => fundingSources.id, { onDelete: 'set null' }),
   accountId: text('account_id').references(() => cashAccounts.id, { onDelete: 'set null' }),
   transferAccountId: text('transfer_account_id').references(() => cashAccounts.id, { onDelete: 'set null' }),
   quantity: real('quantity').notNull(),
@@ -148,6 +177,8 @@ export const transactions = sqliteTable('transactions', {
   groupIdx: index('transactions_group_idx').on(table.groupId),
   groupStatusIdx: index('transactions_group_status_idx').on(table.groupId, table.dataStatus),
   groupCategoryIdx: index('transactions_group_cat_idx').on(table.groupId, table.categoryId),
+  groupProgramIdx: index('transactions_group_program_idx').on(table.groupId, table.programId),
+  groupFundingIdx: index('transactions_group_funding_idx').on(table.groupId, table.fundingSourceId),
   groupAccountIdx: index('transactions_group_account_idx').on(table.groupId, table.accountId),
   groupApprovalIdx: index('transactions_group_approval_idx').on(table.groupId, table.approvalStatus),
 }));
@@ -206,6 +237,8 @@ export type Session = typeof sessions.$inferSelect;
 export type FinancialGroup = typeof financialGroups.$inferSelect;
 export type GroupMember = typeof groupMembers.$inferSelect;
 export type GroupCategory = typeof groupCategories.$inferSelect;
+export type GroupProgram = typeof groupPrograms.$inferSelect;
+export type FundingSource = typeof fundingSources.$inferSelect;
 export type GroupUnit = typeof groupUnits.$inferSelect;
 export type Bank = typeof banks.$inferSelect;
 export type NewBank = typeof banks.$inferInsert;

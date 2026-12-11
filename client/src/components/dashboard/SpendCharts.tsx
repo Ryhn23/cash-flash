@@ -12,7 +12,7 @@ import {
   Pie,
   Cell,
 } from 'recharts';
-import type { CategoryBreakdownItem, TimelineItem, TopExpenseItem } from '../../types/index.js';
+import type { CategoryBreakdownItem, ProgramBreakdownItem, TimelineItem, TopExpenseItem } from '../../types/index.js';
 import { formatCurrency, formatCompactCurrency, formatDateIndo } from '../../utils/format.js';
 import { Badge } from '../ui/Badge.js';
 import { useTranslation } from '../../i18n/index.js';
@@ -31,6 +31,7 @@ const CHART_PALETTE = [
 
 export interface SpendChartsProps {
   categories: CategoryBreakdownItem[];
+  programs?: ProgramBreakdownItem[];
   timeline: TimelineItem[];
   totalExpense: number;
   currency?: string;
@@ -38,11 +39,15 @@ export interface SpendChartsProps {
 
 export const SpendCharts: React.FC<SpendChartsProps> = ({
   categories,
+  programs = [],
   timeline,
   totalExpense,
   currency = 'IDR',
 }) => {
-  const [barMode, setBarMode] = useState<'CATEGORY' | 'CASHFLOW'>('CATEGORY');
+  const hasPrograms = programs.some((p) => p.budgetAllocation > 0 || p.expenseTotal > 0);
+  const [barMode, setBarMode] = useState<'PROGRAM' | 'CATEGORY' | 'CASHFLOW'>(
+    hasPrograms ? 'PROGRAM' : 'CATEGORY'
+  );
   const { t, lang } = useTranslation();
 
   const activeCategories = [...categories]
@@ -50,7 +55,11 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
     .sort((a, b) => b.total - a.total);
 
   const topBarCategories = activeCategories.slice(0, 7);
-  const hasAllocations = topBarCategories.some((c) => c.allocation > 0);
+  const topBarPrograms = [...programs]
+    .filter((p) => p.budgetAllocation > 0 || p.expenseTotal > 0)
+    .sort((a, b) => b.expenseTotal - a.expenseTotal)
+    .slice(0, 7);
+  const hasProgramBudgets = topBarPrograms.some((p) => p.budgetAllocation > 0);
 
   const DonutTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
@@ -179,10 +188,28 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
       <div className="lg:col-span-7 bg-white border border-[#DFE3E8] rounded-[4px] p-4 flex flex-col">
         <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-[#ECEFF2]">
           <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
-            {barMode === 'CATEGORY' ? t('charts.catSummaryTitle') : t('charts.cashflowDailyTitle')}
+            {barMode === 'PROGRAM'
+              ? t('programs.chartTitle')
+              : barMode === 'CATEGORY'
+                ? t('charts.catSummaryTitle')
+                : t('charts.cashflowDailyTitle')}
           </h3>
 
           <div className="inline-flex items-center bg-[#F7F8FA] p-0.5 rounded-[3px] border border-[#DFE3E8] text-[11px]">
+            {hasPrograms && (
+              <button
+                type="button"
+                onClick={() => setBarMode('PROGRAM')}
+                className={clsx(
+                  'px-2 py-0.5 rounded-[2px] font-medium transition-colors',
+                  barMode === 'PROGRAM'
+                    ? 'bg-white text-[#111827] font-semibold shadow-2xs'
+                    : 'text-[#6B7280] hover:text-[#111827]'
+                )}
+              >
+                {t('programs.chartTab')}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setBarMode('CATEGORY')}
@@ -211,7 +238,54 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
         </div>
 
         <div className="h-52 w-full">
-          {barMode === 'CATEGORY' ? (
+          {barMode === 'PROGRAM' ? (
+            topBarPrograms.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={topBarPrograms} margin={{ top: 6, right: 12, left: 6, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#ECEFF2" />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fontSize: 10, fill: '#4B5563', fontFamily: 'IBM Plex Sans' }}
+                    axisLine={{ stroke: '#DFE3E8' }}
+                    tickLine={false}
+                    interval={0}
+                    tickFormatter={(v: string) => (v.length > 12 ? `${v.slice(0, 11)}…` : v)}
+                  />
+                  <YAxis
+                    tickFormatter={(val) => formatCompactCurrency(val, currency, lang)}
+                    tick={{ fontSize: 10, fill: '#6B7280', fontFamily: 'IBM Plex Sans' }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={64}
+                  />
+                  <Tooltip content={<BarTooltip />} />
+                  <Legend wrapperStyle={{ fontSize: 11, fontFamily: 'IBM Plex Sans' }} />
+                  <Bar
+                    dataKey="expenseTotal"
+                    name={t('charts.expense')}
+                    fill="#2C5282"
+                    radius={[2, 2, 0, 0]}
+                    barSize={24}
+                    isAnimationActive={false}
+                  />
+                  {hasProgramBudgets && (
+                    <Bar
+                      dataKey="budgetAllocation"
+                      name={t('programs.colBudget')}
+                      fill="#CBD5E1"
+                      radius={[2, 2, 0, 0]}
+                      barSize={24}
+                      isAnimationActive={false}
+                    />
+                  )}
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-xs text-[#6B7280]">
+                {t('charts.noExpense')}
+              </div>
+            )
+          ) : barMode === 'CATEGORY' ? (
             topBarCategories.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={topBarCategories} margin={{ top: 6, right: 12, left: 6, bottom: 4 }}>
@@ -241,16 +315,6 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                     barSize={26}
                     isAnimationActive={false}
                   />
-                  {hasAllocations && (
-                    <Bar
-                      dataKey="allocation"
-                      name={t('charts.budget')}
-                      fill="#CBD5E1"
-                      radius={[2, 2, 0, 0]}
-                      barSize={26}
-                      isAnimationActive={false}
-                    />
-                  )}
                 </BarChart>
               </ResponsiveContainer>
             ) : (

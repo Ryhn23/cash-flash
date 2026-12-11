@@ -4,7 +4,7 @@ import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { Select } from '../ui/Select.js';
 import { api } from '../../api/client.js';
-import type { GroupCategory, CashAccount, CurrencyCode } from '../../types/index.js';
+import type { GroupCategory, GroupProgram, FundingSource, CashAccount, CurrencyCode } from '../../types/index.js';
 import {
   SUPPORTED_CURRENCIES,
   formatCurrency,
@@ -20,6 +20,8 @@ export interface SmartImportModalProps {
   onClose: () => void;
   groupId: string;
   categories: GroupCategory[];
+  programs?: GroupProgram[];
+  fundingSources?: FundingSource[];
   accounts?: CashAccount[];
   units: string[];
   currency?: CurrencyCode;
@@ -32,6 +34,8 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
   onClose,
   groupId,
   categories,
+  programs = [],
+  fundingSources = [],
   accounts = [],
   units,
   currency: groupCurrency = 'IDR',
@@ -52,6 +56,8 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState<string>('');
+  const [programId, setProgramId] = useState<string>('');
+  const [fundingSourceId, setFundingSourceId] = useState<string>('');
   const [accountId, setAccountId] = useState<string>('');
   const [isAddingCategory, setIsAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -95,6 +101,8 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
     setType('EXPENSE');
     setDescription('');
     setCategoryId(categories[0]?.id || '');
+    setProgramId(programs[0]?.id || '');
+    setFundingSourceId(fundingSources[0]?.id || '');
     setAccountId(accounts.find((a) => a.isDefault === 1)?.id || accounts[0]?.id || '');
     setIsAddingCategory(false);
     setNewCategoryName('');
@@ -160,6 +168,12 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
       setAccountId(accounts.find((a) => a.isDefault === 1)?.id || accounts[0]?.id || '');
       if (!categoryId && categories[0]?.id) {
         setCategoryId(categories[0].id);
+      }
+      if (!programId && programs[0]?.id) {
+        setProgramId(programs[0].id);
+      }
+      if (!fundingSourceId && fundingSources[0]?.id) {
+        setFundingSourceId(fundingSources[0].id);
       }
 
       setTxDate(scanned.txDate || new Date().toISOString().split('T')[0]);
@@ -273,6 +287,8 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
         type,
         description: description.trim(),
         categoryId: categoryId || null,
+        programId: programId || null,
+        fundingSourceId: fundingSourceId || null,
         accountId: accountId || null,
         quantity,
         unit: finalUnit,
@@ -530,6 +546,39 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                   </Select>
                 )}
               </div>
+
+              {(programs.length > 0 || fundingSources.length > 0) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {programs.length > 0 && (
+                    <Select
+                      label={t('programs.selectLabel')}
+                      value={programId}
+                      onChange={(e) => setProgramId(e.target.value)}
+                    >
+                      <option value="">{t('programs.selectNone')}</option>
+                      {programs.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                  {fundingSources.length > 0 && (
+                    <Select
+                      label={t('funding.selectLabel')}
+                      value={fundingSourceId}
+                      onChange={(e) => setFundingSourceId(e.target.value)}
+                    >
+                      <option value="">{t('funding.selectPlaceholder')}</option>
+                      {fundingSources.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </div>
+              )}
 
               <Input
                 label={t('modal.txDesc')}

@@ -9,7 +9,14 @@ import {
   type SortingState,
   type PaginationState,
 } from '@tanstack/react-table';
-import type { Transaction, GroupCategory, CashAccount, GroupRole } from '../../types/index.js';
+import type {
+  Transaction,
+  GroupCategory,
+  GroupProgram,
+  FundingSource,
+  CashAccount,
+  GroupRole,
+} from '../../types/index.js';
 import { formatCurrency, formatExchangeRate, formatQuantity } from '../../utils/format.js';
 import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
@@ -19,6 +26,8 @@ import clsx from 'clsx';
 export interface TransactionTableProps {
   transactions: Transaction[];
   categories: GroupCategory[];
+  programs?: GroupProgram[];
+  fundingSources?: FundingSource[];
   accounts?: CashAccount[];
   currency?: string;
   closedPeriodsSet?: Set<string>;
@@ -38,11 +47,13 @@ export interface TransactionTableProps {
   initialFilterStatus?: string;
 }
 
-type GroupByMode = 'NONE' | 'CATEGORY' | 'MONTH';
+type GroupByMode = 'NONE' | 'PROGRAM' | 'CATEGORY' | 'MONTH';
 
 export const TransactionTable: React.FC<TransactionTableProps> = ({
   transactions,
   categories,
+  programs = [],
+  fundingSources = [],
   accounts = [],
   currency = 'IDR',
   closedPeriodsSet,
@@ -67,6 +78,8 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [selectedProgram, setSelectedProgram] = useState<string>('ALL');
+  const [selectedFundingSource, setSelectedFundingSource] = useState<string>('ALL');
   const [selectedAccount, setSelectedAccount] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>(initialFilterStatus || 'ALL');
   const [selectedApproval, setSelectedApproval] = useState<string>('ALL');
@@ -84,7 +97,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
 
   useEffect(() => {
     setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-  }, [search, selectedCategory, selectedAccount, selectedStatus, selectedApproval, selectedType, startDate, endDate]);
+  }, [search, selectedCategory, selectedProgram, selectedFundingSource, selectedAccount, selectedStatus, selectedApproval, selectedType, startDate, endDate]);
 
   const filteredData = useMemo(() => {
     return transactions.filter((tx) => {
@@ -92,9 +105,11 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         const kw = search.toLowerCase();
         const descMatch = tx.description.toLowerCase().includes(kw);
         const catMatch = tx.categoryName?.toLowerCase().includes(kw) || false;
+        const progMatch = tx.programName?.toLowerCase().includes(kw) || false;
+        const fundMatch = tx.fundingSourceName?.toLowerCase().includes(kw) || false;
         const noteMatch = tx.verificationNote?.toLowerCase().includes(kw) || false;
         const creatorMatch = tx.creatorName?.toLowerCase().includes(kw) || false;
-        if (!descMatch && !catMatch && !noteMatch && !creatorMatch) return false;
+        if (!descMatch && !catMatch && !progMatch && !fundMatch && !noteMatch && !creatorMatch) return false;
       }
 
       if (selectedCategory !== 'ALL') {
@@ -102,6 +117,22 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           if (tx.categoryId) return false;
         } else {
           if (tx.categoryId !== selectedCategory) return false;
+        }
+      }
+
+      if (selectedProgram !== 'ALL') {
+        if (selectedProgram === 'UNASSIGNED') {
+          if (tx.programId) return false;
+        } else {
+          if (tx.programId !== selectedProgram) return false;
+        }
+      }
+
+      if (selectedFundingSource !== 'ALL') {
+        if (selectedFundingSource === 'UNASSIGNED') {
+          if (tx.fundingSourceId) return false;
+        } else {
+          if (tx.fundingSourceId !== selectedFundingSource) return false;
         }
       }
 
@@ -134,7 +165,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
 
       return true;
     });
-  }, [transactions, search, selectedCategory, selectedAccount, selectedStatus, selectedApproval, selectedType, startDate, endDate]);
+  }, [transactions, search, selectedCategory, selectedProgram, selectedFundingSource, selectedAccount, selectedStatus, selectedApproval, selectedType, startDate, endDate]);
 
   const telemetry = useMemo(() => {
     let expenseTotal = 0;
@@ -171,6 +202,8 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
   const hasActiveFilter =
     Boolean(search) ||
     selectedCategory !== 'ALL' ||
+    selectedProgram !== 'ALL' ||
+    selectedFundingSource !== 'ALL' ||
     selectedAccount !== 'ALL' ||
     selectedStatus !== 'ALL' ||
     selectedApproval !== 'ALL' ||
@@ -181,6 +214,8 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
   const resetFilters = () => {
     setSearch('');
     setSelectedCategory('ALL');
+    setSelectedProgram('ALL');
+    setSelectedFundingSource('ALL');
     setSelectedAccount('ALL');
     setSelectedStatus('ALL');
     setSelectedApproval('ALL');
@@ -263,6 +298,34 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             <span className="text-xs text-[#6B7280] whitespace-nowrap">
               {t('ledger.uncategorizedLabel')}
             </span>
+          );
+        },
+      }),
+      columnHelper.accessor('programName', {
+        header: t('programs.colProgram'),
+        cell: (info) => {
+          const val = info.getValue();
+          if (info.row.original.type === 'TRANSFER') {
+            return <span className="text-xs text-[#6B7280] whitespace-nowrap">-</span>;
+          }
+          return val ? (
+            <span className="text-xs text-[#374151] whitespace-nowrap">{val}</span>
+          ) : (
+            <span className="text-xs text-[#9CA3AF] whitespace-nowrap">-</span>
+          );
+        },
+      }),
+      columnHelper.accessor('fundingSourceName', {
+        header: t('funding.colSource'),
+        cell: (info) => {
+          const val = info.getValue();
+          if (info.row.original.type === 'TRANSFER') {
+            return <span className="text-xs text-[#6B7280] whitespace-nowrap">-</span>;
+          }
+          return val ? (
+            <span className="text-xs text-[#374151] whitespace-nowrap">{val}</span>
+          ) : (
+            <span className="text-xs text-[#9CA3AF] whitespace-nowrap">-</span>
           );
         },
       }),
@@ -543,7 +606,9 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
     for (const row of allSortedRows) {
       const tx = row.original;
       const key =
-        groupBy === 'CATEGORY'
+        groupBy === 'PROGRAM'
+          ? tx.programName || t('programs.unassigned')
+          : groupBy === 'CATEGORY'
           ? tx.categoryName || 'Belum Dikategorikan'
           : tx.txDate.slice(0, 7);
       if (!map.has(key)) {
@@ -563,6 +628,8 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
 
   const activeFilterCount = [
     selectedCategory !== 'ALL',
+    selectedProgram !== 'ALL',
+    selectedFundingSource !== 'ALL',
     selectedAccount !== 'ALL',
     selectedStatus !== 'ALL',
     selectedApproval !== 'ALL',
@@ -644,6 +711,18 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
 
         <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-[11px] text-[#6B7280] tabular-data">
           <span>{tx.categoryName || t('ledger.uncategorizedLabel')}</span>
+          {tx.programName && (
+            <>
+              <span>&bull;</span>
+              <span className="text-[#374151]">{tx.programName}</span>
+            </>
+          )}
+          {tx.fundingSourceName && (
+            <>
+              <span>&bull;</span>
+              <span className="text-[#374151]">{tx.fundingSourceName}</span>
+            </>
+          )}
           <span>&bull;</span>
           <span>{tx.accountName || '-'}</span>
           {tx.unit !== 'Nominal' && tx.type !== 'TRANSFER' && (
@@ -832,6 +911,46 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             </div>
           )}
 
+          {programs.length > 0 && (
+            <div className="inline-flex items-center h-7 px-2 rounded-[3px] bg-white border border-[#C4CBD4] text-xs gap-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">{t('programs.colProgram')}</span>
+              <select
+                value={selectedProgram}
+                onChange={(e) => setSelectedProgram(e.target.value)}
+                className="bg-transparent text-xs font-medium text-[#111827] focus:outline-none cursor-pointer max-w-[130px]"
+                aria-label="Filter Program"
+              >
+                <option value="ALL">{t('common.all')}</option>
+                <option value="UNASSIGNED">{t('programs.unassigned')}</option>
+                {programs.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {fundingSources.length > 0 && (
+            <div className="inline-flex items-center h-7 px-2 rounded-[3px] bg-white border border-[#C4CBD4] text-xs gap-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">{t('funding.colSource')}</span>
+              <select
+                value={selectedFundingSource}
+                onChange={(e) => setSelectedFundingSource(e.target.value)}
+                className="bg-transparent text-xs font-medium text-[#111827] focus:outline-none cursor-pointer max-w-[130px]"
+                aria-label="Filter Sumber Dana"
+              >
+                <option value="ALL">{t('common.all')}</option>
+                <option value="UNASSIGNED">{t('funding.unassigned')}</option>
+                {fundingSources.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="inline-flex items-center h-7 px-2 rounded-[3px] bg-white border border-[#C4CBD4] text-xs gap-1">
             <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">{t('ledger.filterCategory')}</span>
             <select
@@ -925,6 +1044,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               aria-label="Kelompokkan Baris"
             >
               <option value="NONE">{t('ledger.groupNone')}</option>
+              <option value="PROGRAM">{t('programs.chartTab')}</option>
               <option value="CATEGORY">{t('ledger.groupCategory')}</option>
               <option value="MONTH">{t('ledger.groupMonth')}</option>
             </select>

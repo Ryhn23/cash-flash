@@ -132,13 +132,16 @@ export const ReportsPage: React.FC = () => {
     ? data.topExpenses
     : data.topExpenses.slice(topExpPage * topExpPageSize, (topExpPage + 1) * topExpPageSize);
 
-  // Totals across all categories for Budget vs Actual tfoot
+  // Totals across all programs for Budget vs Actual tfoot
   const totalCatBudget = data.budgetVsActual.reduce((s, r) => s + r.budgetAllocation, 0);
   const totalCatActual = data.budgetVsActual.reduce((s, r) => s + r.actual, 0);
+  const totalCatIncomeOffset = data.budgetVsActual.reduce((s, r) => s + (r.incomeOffset || 0), 0);
   const totalCatPrev = data.budgetVsActual.reduce((s, r) => s + r.prevActual, 0);
-  const totalCatVariance = totalCatBudget - totalCatActual;
+  const totalCatVariance = totalCatBudget + totalCatIncomeOffset - totalCatActual;
   const totalCatUtil =
-    totalCatBudget > 0 ? Number(((totalCatActual / totalCatBudget) * 100).toFixed(1)) : 0;
+    totalCatBudget > 0
+      ? Number(((Math.max(0, totalCatActual - totalCatIncomeOffset) / totalCatBudget) * 100).toFixed(1))
+      : 0;
 
   return (
     <div className="flex flex-col">
@@ -409,7 +412,7 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Row 3: Full-Width Budget vs Actual Table (Paginated) */}
+        {/* Row 3: Full-Width Program Budget vs Actual Table (Paginated) */}
         <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
           <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
             <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
@@ -421,35 +424,42 @@ export const ReportsPage: React.FC = () => {
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
-                  <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colCategory')}</th>
-                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colBudget')}</th>
-                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colActual')}</th>
+                  <th className="px-3 label-sm whitespace-nowrap">{t('programs.colProgram')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colBudget')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colSpent')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colIncome')}</th>
                   <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colPrev')}</th>
-                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colVariance')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colRemaining')}</th>
                   <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colUtil')}</th>
                 </tr>
               </thead>
               <tbody>
-                {visibleBudgetRows.map((row) => (
-                  <tr key={row.id || 'uncat'} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
-                    <td className="px-3 font-medium text-[#111827]">{row.name}</td>
-                    <td className="px-3 text-right tabular-data text-[#4B5563]">
-                      {formatCurrency(row.budgetAllocation, currency, lang)}
-                    </td>
-                    <td className="px-3 text-right tabular-data font-medium text-[#111827]">
-                      {formatCurrency(row.actual, currency, lang)}
-                    </td>
-                    <td className="px-3 text-right tabular-data text-[#6B7280]">
-                      {formatCurrency(row.prevActual, currency, lang)}
-                    </td>
-                    <td className="px-3 text-right tabular-data font-medium text-[#111827]">
-                      {formatCurrency(row.variance, currency, lang)}
-                    </td>
-                    <td className="px-3 text-right tabular-data text-[#374151]">
-                      {row.budgetAllocation > 0 ? `${row.utilizationPct}%` : '-'}
-                    </td>
-                  </tr>
-                ))}
+                {visibleBudgetRows.map((row) => {
+                  const isNegative = row.variance < 0;
+                  return (
+                    <tr key={row.id || 'unassigned'} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                      <td className="px-3 font-medium text-[#111827]">{row.name}</td>
+                      <td className="px-3 text-right tabular-data text-[#4B5563]">
+                        {formatCurrency(row.budgetAllocation, currency, lang)}
+                      </td>
+                      <td className="px-3 text-right tabular-data font-medium text-[#111827]">
+                        {formatCurrency(row.actual, currency, lang)}
+                      </td>
+                      <td className="px-3 text-right tabular-data text-[#15803D]">
+                        {(row.incomeOffset || 0) > 0 ? `+${formatCurrency(row.incomeOffset || 0, currency, lang)}` : '-'}
+                      </td>
+                      <td className="px-3 text-right tabular-data text-[#6B7280]">
+                        {formatCurrency(row.prevActual, currency, lang)}
+                      </td>
+                      <td className={clsx('px-3 text-right tabular-data font-medium', isNegative ? 'text-[#B91C1C]' : 'text-[#111827]')}>
+                        {formatCurrency(row.variance, currency, lang)}
+                      </td>
+                      <td className="px-3 text-right tabular-data text-[#374151]">
+                        {row.budgetAllocation > 0 ? `${row.utilizationPct}%` : '-'}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
               <tfoot>
                 <tr className="h-9 bg-[#F7F8FA] border-t border-[#DFE3E8] font-semibold text-[#111827]">
@@ -458,10 +468,15 @@ export const ReportsPage: React.FC = () => {
                     {formatCurrency(totalCatBudget, currency, lang)}
                   </td>
                   <td className="px-3 text-right tabular-data text-xs">{formatCurrency(totalCatActual, currency, lang)}</td>
+                  <td className="px-3 text-right tabular-data text-xs text-[#15803D]">
+                    {totalCatIncomeOffset > 0 ? `+${formatCurrency(totalCatIncomeOffset, currency, lang)}` : '-'}
+                  </td>
                   <td className="px-3 text-right tabular-data text-xs text-[#6B7280]">
                     {formatCurrency(totalCatPrev, currency, lang)}
                   </td>
-                  <td className="px-3 text-right tabular-data text-xs">{formatCurrency(totalCatVariance, currency, lang)}</td>
+                  <td className={clsx('px-3 text-right tabular-data text-xs', totalCatVariance < 0 ? 'text-[#B91C1C]' : 'text-[#111827]')}>
+                    {formatCurrency(totalCatVariance, currency, lang)}
+                  </td>
                   <td className="px-3 text-right tabular-data text-xs">
                     {totalCatBudget > 0 ? `${totalCatUtil}%` : '-'}
                   </td>
@@ -477,6 +492,46 @@ export const ReportsPage: React.FC = () => {
             onPageSizeChange={setBudgetPageSize}
           />
         </div>
+
+        {/* Row 3b: Funding Source Summary */}
+        {data.fundingSourceSummary && data.fundingSourceSummary.length > 0 && (
+          <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
+            <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
+                {t('funding.reportTitle')}
+              </h3>
+              <span className="text-xs text-[#6B7280] tabular-data">{data.period}</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                    <th className="px-3 label-sm whitespace-nowrap">{t('funding.colSource')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('funding.colType')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('accounts.colIn')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('accounts.colOut')}</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colTx')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.fundingSourceSummary.map((fs) => (
+                    <tr key={fs.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                      <td className="px-3 font-medium text-[#111827]">{fs.name}</td>
+                      <td className="px-3 text-[#4B5563] whitespace-nowrap">{t(`funding.type${fs.sourceType}` as any)}</td>
+                      <td className="px-3 text-right tabular-data text-[#15803D] font-medium">
+                        {formatCurrency(fs.inflow, currency, lang)}
+                      </td>
+                      <td className="px-3 text-right tabular-data text-[#111827]">
+                        {formatCurrency(fs.outflow, currency, lang)}
+                      </td>
+                      <td className="px-3 text-right tabular-data text-[#4B5563]">{fs.txCount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {/* Row 4: Full-Width Top Expenses Table (Paginated) */}
         <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
@@ -525,7 +580,12 @@ export const ReportsPage: React.FC = () => {
                           </div>
                         )}
                       </td>
-                      <td className="px-3 text-[#4B5563] whitespace-nowrap">{item.categoryName}</td>
+                      <td className="px-3 text-[#4B5563] whitespace-nowrap">
+                        {item.categoryName}
+                        {item.programName && (
+                          <span className="ml-1.5 text-[11px] text-[#6B7280]">&bull; {item.programName}</span>
+                        )}
+                      </td>
                       <td className="px-3 text-right tabular-data font-semibold text-[#111827] whitespace-nowrap">
                         {formatCurrency(item.totalPrice, currency, lang)}
                       </td>

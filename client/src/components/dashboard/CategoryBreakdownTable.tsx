@@ -17,7 +17,6 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
 }) => {
   const { t, lang } = useTranslation();
   const totalCount = categories.reduce((sum, c) => sum + c.count, 0);
-  const totalAllocation = categories.reduce((sum, c) => sum + c.allocation, 0);
 
   return (
     <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
@@ -37,7 +36,6 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
               <th className="px-3 w-10 text-center label-sm whitespace-nowrap">#</th>
               <th className="px-3 label-sm whitespace-nowrap">{t('breakdown.colCategory')}</th>
               <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colTx')}</th>
-              <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colBudget')}</th>
               <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colExpense')}</th>
               <th className="px-3 text-right label-sm whitespace-nowrap">%</th>
             </tr>
@@ -61,9 +59,6 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
                   <td className="px-3 text-right tabular-data text-[#4B5563]">
                     {cat.count}
                   </td>
-                  <td className="px-3 text-right tabular-data text-[#6B7280]">
-                    {cat.allocation > 0 ? formatCurrency(cat.allocation, currency, lang) : '-'}
-                  </td>
                   <td className="px-3 text-right tabular-data font-semibold text-[#111827]">
                     {formatCurrency(cat.total, currency, lang)}
                   </td>
@@ -80,9 +75,6 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
                 {t('breakdown.total')}
               </td>
               <td className="px-3 text-right tabular-data text-xs">{totalCount}</td>
-              <td className="px-3 text-right tabular-data text-xs text-[#6B7280]">
-                {totalAllocation > 0 ? formatCurrency(totalAllocation, currency, lang) : '-'}
-              </td>
               <td className="px-3 text-right tabular-data text-xs text-[#111827]">
                 {formatCurrency(totalExpense, currency, lang)}
               </td>

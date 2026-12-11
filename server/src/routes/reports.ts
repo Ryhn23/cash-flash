@@ -5,6 +5,8 @@ import {
   cashAccounts,
   closedPeriods,
   groupCategories,
+  groupPrograms,
+  fundingSources,
   groupDocuments,
   transactions,
   appSettings,
@@ -67,6 +69,8 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       type: transactions.type,
       description: transactions.description,
       categoryId: transactions.categoryId,
+      programId: transactions.programId,
+      fundingSourceId: transactions.fundingSourceId,
       accountId: transactions.accountId,
       transferAccountId: transactions.transferAccountId,
       quantity: transactions.quantity,
@@ -91,6 +95,20 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
     .where(eq(groupCategories.groupId, groupId))
     .all();
   const catMap = new Map(categories.map((cat) => [cat.id, cat.name]));
+
+  const programs = db
+    .select()
+    .from(groupPrograms)
+    .where(eq(groupPrograms.groupId, groupId))
+    .all();
+  const progMap = new Map(programs.map((p) => [p.id, p.name]));
+
+  const sources = db
+    .select()
+    .from(fundingSources)
+    .where(eq(fundingSources.groupId, groupId))
+    .all();
+  const srcMap = new Map(sources.map((s) => [s.id, s.name]));
 
   const accounts = db
     .select()
@@ -120,8 +138,10 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
     trendMap.set(m, { expense: 0, income: 0 });
   }
 
-  const currCatMap = new Map<string, number>();
-  const prevCatMap = new Map<string, number>();
+  const currProgExpenseMap = new Map<string, number>();
+  const currProgIncomeMap = new Map<string, number>();
+  const prevProgExpenseMap = new Map<string, number>();
+  const currFundMap = new Map<string, { inflow: number; outflow: number; txCount: number }>();
 
   const accStats = new Map<
     string,
@@ -163,19 +183,30 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       if (tx.type === 'EXPENSE') {
         current.totalExpense += tx.totalPrice;
         currPeriodExpenseTxs.push(tx);
-        const catKey = tx.categoryId || '__UNCATEGORIZED__';
-        currCatMap.set(catKey, (currCatMap.get(catKey) || 0) + tx.totalPrice);
+        const progKey = tx.programId || '__UNASSIGNED__';
+        currProgExpenseMap.set(progKey, (currProgExpenseMap.get(progKey) || 0) + tx.totalPrice);
       } else if (tx.type === 'INCOME') {
         current.totalIncome += tx.totalPrice;
+        if (tx.programId) {
+          currProgIncomeMap.set(tx.programId, (currProgIncomeMap.get(tx.programId) || 0) + tx.totalPrice);
+        }
       } else if (tx.type === 'TRANSFER') {
         current.totalTransfer += tx.totalPrice;
+      }
+
+      if (tx.type !== 'TRANSFER' && tx.fundingSourceId) {
+        const fb = currFundMap.get(tx.fundingSourceId) || { inflow: 0, outflow: 0, txCount: 0 };
+        fb.txCount += 1;
+        if (tx.type === 'INCOME') fb.inflow += tx.totalPrice;
+        else if (tx.type === 'EXPENSE') fb.outflow += tx.totalPrice;
+        currFundMap.set(tx.fundingSourceId, fb);
       }
     } else if (txMonth === prevPeriod) {
       previous.txCount += 1;
       if (tx.type === 'EXPENSE') {
         previous.totalExpense += tx.totalPrice;
-        const catKey = tx.categoryId || '__UNCATEGORIZED__';
-        prevCatMap.set(catKey, (prevCatMap.get(catKey) || 0) + tx.totalPrice);
+        const progKey = tx.programId || '__UNASSIGNED__';
+        prevProgExpenseMap.set(progKey, (prevProgExpenseMap.get(progKey) || 0) + tx.totalPrice);
       } else if (tx.type === 'INCOME') {
         previous.totalIncome += tx.totalPrice;
       }
@@ -221,17 +252,20 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
     netDiff: current.netCashflow - previous.netCashflow,
   };
 
-  const budgetVsActual = categories.map((cat) => {
-    const actual = currCatMap.get(cat.id) || 0;
-    const prevActual = prevCatMap.get(cat.id) || 0;
-    const variance = cat.budgetAllocation - actual;
+  const budgetVsActual = programs.map((prog) => {
+    const actual = currProgExpenseMap.get(prog.id) || 0;
+    const incomeOffset = currProgIncomeMap.get(prog.id) || 0;
+    const prevActual = prevProgExpenseMap.get(prog.id) || 0;
+    const variance = prog.budgetAllocation + incomeOffset - actual;
+    const netSpent = Math.max(0, actual - incomeOffset);
     const utilizationPct =
-      cat.budgetAllocation > 0 ? Number(((actual / cat.budgetAllocation) * 100).toFixed(1)) : 0;
+      prog.budgetAllocation > 0 ? Number(((netSpent / prog.budgetAllocation) * 100).toFixed(1)) : 0;
     return {
-      id: cat.id as string | null,
-      name: cat.name,
-      budgetAllocation: cat.budgetAllocation,
+      id: prog.id as string | null,
+      name: prog.name,
+      budgetAllocation: prog.budgetAllocation,
       actual,
+      incomeOffset,
       prevActual,
       variance,
       utilizationPct,
@@ -239,20 +273,34 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
     };
   });
 
-  const uncatActual = currCatMap.get('__UNCATEGORIZED__') || 0;
-  const uncatPrev = prevCatMap.get('__UNCATEGORIZED__') || 0;
-  if (uncatActual > 0 || uncatPrev > 0) {
+  const uncatActual = currProgExpenseMap.get('__UNASSIGNED__') || 0;
+  const uncatPrev = prevProgExpenseMap.get('__UNASSIGNED__') || 0;
+  if (uncatActual > 0 || uncatPrev > 0 || budgetVsActual.length === 0) {
     budgetVsActual.push({
       id: null,
-      name: 'Belum dikategorikan',
+      name: 'Tanpa Program',
       budgetAllocation: 0,
       actual: uncatActual,
+      incomeOffset: 0,
       prevActual: uncatPrev,
       variance: -uncatActual,
       utilizationPct: 0,
       momPct: pctChange(uncatActual, uncatPrev),
     });
   }
+
+  const fundingSourceSummary = sources.map((s) => {
+    const fb = currFundMap.get(s.id) || { inflow: 0, outflow: 0, txCount: 0 };
+    return {
+      id: s.id,
+      name: s.name,
+      sourceType: s.sourceType,
+      inflow: fb.inflow,
+      outflow: fb.outflow,
+      netFlow: fb.inflow - fb.outflow,
+      txCount: fb.txCount,
+    };
+  });
 
   const accountCashflow = accounts.map((acc) => {
     const s = accStats.get(acc.id)!;
@@ -291,6 +339,8 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       txDate: tx.txDate,
       description: tx.description,
       categoryName: tx.categoryId ? catMap.get(tx.categoryId) || 'Lainnya' : 'Belum dikategorikan',
+      programName: tx.programId ? progMap.get(tx.programId) || null : null,
+      fundingSourceName: tx.fundingSourceId ? srcMap.get(tx.fundingSourceId) || null : null,
       totalPrice: tx.totalPrice,
       currency: tx.currency,
       exchangeRate: tx.exchangeRate,
@@ -312,12 +362,15 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       previous,
       delta,
       budgetVsActual,
+      fundingSourceSummary,
       accountCashflow,
       monthlyTrend,
       topExpenses,
     },
     currPeriodAllTxs,
     catMap,
+    progMap,
+    srcMap,
     accMap,
   };
 }
@@ -337,7 +390,7 @@ reportsRouter.get('/:groupId/reports/export', requireGroupAccess('VIEWER'), asyn
   const group = c.get('group') as FinancialGroup;
   const rawMonth = c.req.query('month');
 
-  const { report, currPeriodAllTxs, catMap, accMap } = buildMonthlyReportData(groupId, group, rawMonth);
+  const { report, currPeriodAllTxs, catMap, progMap, srcMap, accMap } = buildMonthlyReportData(groupId, group, rawMonth);
 
   const docs = db
     .select({
@@ -363,6 +416,8 @@ reportsRouter.get('/:groupId/reports/export', requireGroupAccess('VIEWER'), asyn
       type: tx.type,
       description: tx.description,
       categoryName: tx.categoryId ? catMap.get(tx.categoryId) || 'Lainnya' : tx.type === 'TRANSFER' ? '-' : 'Belum dikategorikan',
+      programName: tx.programId ? progMap.get(tx.programId) || '-' : '-',
+      fundingSourceName: tx.fundingSourceId ? srcMap.get(tx.fundingSourceId) || '-' : '-',
       accountName:
         tx.type === 'TRANSFER'
           ? `${accMap.get(tx.accountId || '') || '-'} -> ${accMap.get(tx.transferAccountId || '') || '-'}`

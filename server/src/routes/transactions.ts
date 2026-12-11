@@ -8,6 +8,8 @@ import { db } from '../db/index.js';
 import {
   transactions,
   groupCategories,
+  groupPrograms,
+  fundingSources,
   cashAccounts,
   groupDocuments,
   users,
@@ -49,6 +51,24 @@ function validateGroupCategory(groupId: string, categoryId: string): boolean {
     .where(and(eq(groupCategories.id, categoryId), eq(groupCategories.groupId, groupId)))
     .get();
   return Boolean(cat);
+}
+
+function validateGroupProgram(groupId: string, programId: string): boolean {
+  const prog = db
+    .select({ id: groupPrograms.id })
+    .from(groupPrograms)
+    .where(and(eq(groupPrograms.id, programId), eq(groupPrograms.groupId, groupId)))
+    .get();
+  return Boolean(prog);
+}
+
+function validateGroupFundingSource(groupId: string, fundingSourceId: string): boolean {
+  const src = db
+    .select({ id: fundingSources.id })
+    .from(fundingSources)
+    .where(and(eq(fundingSources.id, fundingSourceId), eq(fundingSources.groupId, groupId)))
+    .get();
+  return Boolean(src);
 }
 
 function validateGroupReceiptPath(
@@ -95,6 +115,8 @@ const transactionBaseSchema = z.object({
   type: z.enum(['EXPENSE', 'INCOME', 'TRANSFER']).default('EXPENSE'),
   description: z.string().trim().min(1, 'Uraian wajib diisi').max(500, 'Uraian maksimal 500 karakter').transform(stripHtml),
   categoryId: z.string().uuid().nullable().optional(),
+  programId: z.string().uuid().nullable().optional(),
+  fundingSourceId: z.string().uuid().nullable().optional(),
   accountId: z.string().uuid().nullable().optional(),
   transferAccountId: z.string().uuid().nullable().optional(),
   quantity: z.number().finite().positive('Jumlah harus lebih dari 0').max(1_000_000_000, 'Jumlah maksimal 1 milyar').default(1),
@@ -276,7 +298,7 @@ function computeTransactionAmounts(input: ComputeAmountsInput): ComputeAmountsRe
 // GET /api/groups/:groupId/transactions - List transactions with push-down SQL filters
 transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), async (c) => {
   const groupId = c.req.param('groupId');
-  const { categoryId, status, type, accountId, approvalStatus, search, startDate, endDate } = c.req.query();
+  const { categoryId, programId, fundingSourceId, status, type, accountId, approvalStatus, search, startDate, endDate } = c.req.query();
 
   // Build push-down SQL conditions
   const conditions = [eq(transactions.groupId, groupId)];
@@ -286,6 +308,22 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
       conditions.push(isNull(transactions.categoryId));
     } else {
       conditions.push(eq(transactions.categoryId, categoryId));
+    }
+  }
+
+  if (programId) {
+    if (programId === 'unassigned') {
+      conditions.push(isNull(transactions.programId));
+    } else {
+      conditions.push(eq(transactions.programId, programId));
+    }
+  }
+
+  if (fundingSourceId) {
+    if (fundingSourceId === 'unassigned') {
+      conditions.push(isNull(transactions.fundingSourceId));
+    } else {
+      conditions.push(eq(transactions.fundingSourceId, fundingSourceId));
     }
   }
 
@@ -320,6 +358,8 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
       or(
         sql`${transactions.description} LIKE ${kw} ESCAPE '\\'`,
         sql`${groupCategories.name} LIKE ${kw} ESCAPE '\\'`,
+        sql`${groupPrograms.name} LIKE ${kw} ESCAPE '\\'`,
+        sql`${fundingSources.name} LIKE ${kw} ESCAPE '\\'`,
         sql`${transactions.verificationNote} LIKE ${kw} ESCAPE '\\'`,
         sql`${users.name} LIKE ${kw} ESCAPE '\\'`
       )!
@@ -343,6 +383,10 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
       description: transactions.description,
       categoryId: transactions.categoryId,
       categoryName: groupCategories.name,
+      programId: transactions.programId,
+      programName: groupPrograms.name,
+      fundingSourceId: transactions.fundingSourceId,
+      fundingSourceName: fundingSources.name,
       accountId: transactions.accountId,
       transferAccountId: transactions.transferAccountId,
       quantity: transactions.quantity,
@@ -369,6 +413,8 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
     })
     .from(transactions)
     .leftJoin(groupCategories, eq(transactions.categoryId, groupCategories.id))
+    .leftJoin(groupPrograms, eq(transactions.programId, groupPrograms.id))
+    .leftJoin(fundingSources, eq(transactions.fundingSourceId, fundingSources.id))
     .innerJoin(users, eq(transactions.createdBy, users.id))
     .where(and(...conditions))
     .orderBy(desc(transactions.txDate), desc(transactions.createdAt))
@@ -424,6 +470,14 @@ transactionsRouter.post(
 
     if (body.categoryId && !validateGroupCategory(groupId, body.categoryId)) {
       return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 400);
+    }
+
+    if (body.programId && !validateGroupProgram(groupId, body.programId)) {
+      return c.json({ success: false, error: 'Program tidak ditemukan pada grup ini' }, 400);
+    }
+
+    if (body.fundingSourceId && !validateGroupFundingSource(groupId, body.fundingSourceId)) {
+      return c.json({ success: false, error: 'Sumber dana tidak ditemukan pada grup ini' }, 400);
     }
 
     if (body.receiptPath) {
@@ -497,6 +551,8 @@ transactionsRouter.post(
       conversionNote,
     } = computed;
     const categoryId = body.type === 'TRANSFER' ? null : (body.categoryId || null);
+    const programId = body.type === 'TRANSFER' ? null : (body.programId || null);
+    const fundingSourceId = body.type === 'TRANSFER' ? null : (body.fundingSourceId || null);
 
     // Approval status assignment
     const requiresApproval =
@@ -516,6 +572,8 @@ transactionsRouter.post(
         type: body.type,
         description: body.description,
         categoryId,
+        programId,
+        fundingSourceId,
         accountId: resolvedAccountId,
         transferAccountId: resolvedTransferAccountId,
         quantity,
@@ -566,6 +624,8 @@ transactionsRouter.post(
           ? { exchangeRate, originalTotalPrice, conversionNote }
           : {}),
         categoryId: body.categoryId,
+        programId,
+        fundingSourceId,
       },
     });
 
@@ -626,6 +686,14 @@ transactionsRouter.patch(
 
     if (body.categoryId && !validateGroupCategory(groupId, body.categoryId)) {
       return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 400);
+    }
+
+    if (body.programId && !validateGroupProgram(groupId, body.programId)) {
+      return c.json({ success: false, error: 'Program tidak ditemukan pada grup ini' }, 400);
+    }
+
+    if (body.fundingSourceId && !validateGroupFundingSource(groupId, body.fundingSourceId)) {
+      return c.json({ success: false, error: 'Sumber dana tidak ditemukan pada grup ini' }, 400);
     }
 
     if (body.receiptPath) {
@@ -721,6 +789,8 @@ transactionsRouter.patch(
     if (body.type) setValues.type = body.type;
     if (body.description) setValues.description = body.description;
     if (body.categoryId !== undefined) setValues.categoryId = nextType === 'TRANSFER' ? null : body.categoryId;
+    if (body.programId !== undefined) setValues.programId = nextType === 'TRANSFER' ? null : body.programId;
+    if (body.fundingSourceId !== undefined) setValues.fundingSourceId = nextType === 'TRANSFER' ? null : body.fundingSourceId;
     if (body.accountId !== undefined) setValues.accountId = body.accountId;
     if (body.transferAccountId !== undefined) setValues.transferAccountId = nextType === 'TRANSFER' ? body.transferAccountId : null;
     if (body.unit || nextType === 'TRANSFER') setValues.unit = nextType === 'TRANSFER' ? 'Transfer' : computed.unit;

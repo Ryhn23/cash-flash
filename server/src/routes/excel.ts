@@ -6,6 +6,8 @@ import { db } from '../db/index.js';
 import {
   financialGroups,
   groupCategories,
+  groupPrograms,
+  fundingSources,
   groupUnits,
   cashAccounts,
   groupDocuments,
@@ -68,6 +70,18 @@ excelRouter.get('/:groupId/import/template', requireGroupAccess('EDITOR'), async
     .where(eq(groupCategories.groupId, groupId))
     .all();
 
+  const programs = db
+    .select({ name: groupPrograms.name, budgetAllocation: groupPrograms.budgetAllocation })
+    .from(groupPrograms)
+    .where(eq(groupPrograms.groupId, groupId))
+    .all();
+
+  const sources = db
+    .select({ name: fundingSources.name, sourceType: fundingSources.sourceType })
+    .from(fundingSources)
+    .where(eq(fundingSources.groupId, groupId))
+    .all();
+
   const accounts = db
     .select({
       name: cashAccounts.name,
@@ -90,6 +104,8 @@ excelRouter.get('/:groupId/import/template', requireGroupAccess('EDITOR'), async
     currency: group.currency || 'IDR',
     organizationName: getOrganizationName(),
     categories,
+    programs,
+    fundingSources: sources,
     accounts,
     units,
   });
@@ -114,6 +130,10 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
       description: transactions.description,
       categoryId: transactions.categoryId,
       categoryName: groupCategories.name,
+      programId: transactions.programId,
+      programName: groupPrograms.name,
+      fundingSourceId: transactions.fundingSourceId,
+      fundingSourceName: fundingSources.name,
       accountId: transactions.accountId,
       quantity: transactions.quantity,
       unit: transactions.unit,
@@ -130,6 +150,8 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     })
     .from(transactions)
     .leftJoin(groupCategories, eq(transactions.categoryId, groupCategories.id))
+    .leftJoin(groupPrograms, eq(transactions.programId, groupPrograms.id))
+    .leftJoin(fundingSources, eq(transactions.fundingSourceId, fundingSources.id))
     .innerJoin(users, eq(transactions.createdBy, users.id))
     .where(
       and(
@@ -141,7 +163,29 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     .orderBy(transactions.txDate, transactions.createdAt)
     .all();
 
-  // Fetch categories
+  const programList = db
+    .select({ id: groupPrograms.id, name: groupPrograms.name, budgetAllocation: groupPrograms.budgetAllocation })
+    .from(groupPrograms)
+    .where(eq(groupPrograms.groupId, groupId))
+    .all();
+
+  const programSummaries = programList.map((p) => {
+    let expenseTotal = 0;
+    let incomeTotal = 0;
+    for (const tx of txList) {
+      if (tx.programId === p.id) {
+        if (tx.type === 'EXPENSE') expenseTotal += tx.totalPrice;
+        else if (tx.type === 'INCOME') incomeTotal += tx.totalPrice;
+      }
+    }
+    return {
+      name: p.name,
+      budgetAllocation: p.budgetAllocation,
+      expenseTotal,
+      incomeTotal,
+      remainingBudget: p.budgetAllocation + incomeTotal - expenseTotal,
+    };
+  });
   const catList = db
     .select({
       name: groupCategories.name,
@@ -173,6 +217,8 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     type: t.type,
     description: t.description,
     categoryName: t.categoryName || 'Belum dikategorikan',
+    programName: t.programName || '-',
+    fundingSourceName: t.fundingSourceName || '-',
     accountName: t.accountId ? accountNameMap.get(t.accountId) || '-' : '-',
     quantity: t.quantity,
     unit: t.unit,
@@ -192,6 +238,7 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
   const excelBuffer = await generateSafirExcelWorkbook(group.name, exportData, catList, {
     currency: group.currency || 'IDR',
     organizationName: getOrganizationName(),
+    programs: programSummaries,
     accounts: accountBalances,
   });
 
@@ -257,6 +304,8 @@ excelRouter.post(
             description: z.string().trim().min(1).max(500).transform(stripHtml),
             categoryId: z.string().uuid().nullable().optional(),
             categoryName: z.string().trim().max(80).transform(stripHtml).nullable().optional(),
+            programId: z.string().uuid().nullable().optional(),
+            fundingSourceId: z.string().uuid().nullable().optional(),
             accountId: z.string().uuid().nullable().optional(),
             quantity: z.number().finite().positive().max(1_000_000_000),
             unit: z.string().trim().min(1).max(50).transform(stripHtml),
@@ -299,9 +348,33 @@ excelRouter.post(
         .map((acc) => acc.id)
     );
 
+    const validProgramIds = new Set(
+      db
+        .select({ id: groupPrograms.id })
+        .from(groupPrograms)
+        .where(eq(groupPrograms.groupId, groupId))
+        .all()
+        .map((p) => p.id)
+    );
+
+    const validFundingSourceIds = new Set(
+      db
+        .select({ id: fundingSources.id })
+        .from(fundingSources)
+        .where(eq(fundingSources.groupId, groupId))
+        .all()
+        .map((f) => f.id)
+    );
+
     for (const r of rows) {
       if (r.categoryId && !validCategoryIds.has(r.categoryId)) {
         return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 400);
+      }
+      if (r.programId && !validProgramIds.has(r.programId)) {
+        return c.json({ success: false, error: 'Program tidak ditemukan pada grup ini' }, 400);
+      }
+      if (r.fundingSourceId && !validFundingSourceIds.has(r.fundingSourceId)) {
+        return c.json({ success: false, error: 'Sumber dana tidak ditemukan pada grup ini' }, 400);
       }
       if (r.accountId && !validAccountIds.has(r.accountId)) {
         return c.json({ success: false, error: 'Rekening tidak ditemukan pada grup ini' }, 400);

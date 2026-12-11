@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { eq, and, or } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
-import { cashAccounts, transactions, type FinancialGroup } from '../db/schema.js';
+import { cashAccounts, fundingSources, transactions, type FinancialGroup } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
 import { SUPPORTED_CURRENCIES, normalizeCurrency, roundForCurrency, buildConversionNote } from '../utils/currency.js';
 import { authMiddleware } from '../middleware/auth.js';
@@ -43,6 +43,7 @@ const accountInputSchema = z.object({
   exchangeRate: z.number().finite().positive('Kurs konversi harus lebih dari 0').max(1_000_000_000).optional(),
   openingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal harus YYYY-MM-DD').optional(),
   recordAsIncome: z.boolean().optional(),
+  fundingSourceId: z.string().uuid().nullable().optional(),
   isDefault: z.number().int().min(0).max(1).optional(),
 });
 
@@ -100,6 +101,17 @@ accountsRouter.post(
       );
     }
 
+    if (body.fundingSourceId) {
+      const src = db
+        .select({ id: fundingSources.id })
+        .from(fundingSources)
+        .where(and(eq(fundingSources.id, body.fundingSourceId), eq(fundingSources.groupId, groupId)))
+        .get();
+      if (!src) {
+        return c.json({ success: false, error: 'Sumber dana tidak ditemukan pada grup ini' }, 400);
+      }
+    }
+
     const existing = db
       .select({ id: cashAccounts.id })
       .from(cashAccounts)
@@ -146,6 +158,7 @@ accountsRouter.post(
             type: 'INCOME',
             description: `Saldo Awal / Dana Masuk - ${body.name}`,
             categoryId: null,
+            fundingSourceId: body.fundingSourceId || null,
             accountId: id,
             transferAccountId: null,
             quantity: 1,

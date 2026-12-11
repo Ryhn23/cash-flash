@@ -5,6 +5,8 @@ import {
   financialGroups,
   groupMembers,
   groupCategories,
+  groupPrograms,
+  fundingSources,
   groupUnits,
   cashAccounts,
   transactions,
@@ -141,33 +143,76 @@ export async function runSeed() {
     })
     .run();
 
-  // Default Categories
+  // Default Categories (classification labels only; budget allocation now lives on Programs)
   const categoryNames = [
-    { name: 'Tempat Tinggal', budget: 25000000 },
-    { name: 'Kantor', budget: 5000000 },
-    { name: 'Perlengkapan', budget: 8000000 },
-    { name: 'Elektronik', budget: 7000000 },
-    { name: 'Listrik', budget: 3000000 },
-    { name: 'Transportasi', budget: 12000000 },
-    { name: 'Tiket', budget: 8000000 },
-    { name: 'Coffee Break', budget: 3000000 },
-    { name: 'Snack', budget: 2000000 },
-    { name: 'Lainnya', budget: 2000000 },
+    'Tempat Tinggal',
+    'Kantor',
+    'Perlengkapan',
+    'Elektronik',
+    'Listrik',
+    'Transportasi',
+    'Tiket',
+    'Coffee Break',
+    'Snack',
+    'Lainnya',
   ];
 
   const catMap = new Map<string, string>();
-  for (const c of categoryNames) {
+  for (const name of categoryNames) {
     const catId = uuidv4();
     db.insert(groupCategories)
       .values({
         id: catId,
         groupId: safirGroupId,
-        name: c.name,
+        name,
         type: 'EXPENSE',
-        budgetAllocation: c.budget,
+        budgetAllocation: 0,
       })
       .run();
-    catMap.set(c.name, catId);
+    catMap.set(name, catId);
+  }
+
+  // Default Programs & Pagu Anggaran
+  const programDefs = [
+    { name: 'Operasional & Penginapan', description: 'Penginapan kontingen, listrik, dan kebutuhan kantor', budget: 35000000 },
+    { name: 'Transportasi & Tiket', description: 'Armada lokal, BBM, dan tiket perjalanan tim', budget: 20000000 },
+    { name: 'Konsumsi & Perlengkapan', description: 'Snack rapat, coffee break, dan perlengkapan lapangan', budget: 20000000 },
+  ];
+  const progMap = new Map<string, string>();
+  for (const p of programDefs) {
+    const progId = uuidv4();
+    db.insert(groupPrograms)
+      .values({
+        id: progId,
+        groupId: safirGroupId,
+        name: p.name,
+        description: p.description,
+        budgetAllocation: p.budget,
+        isActive: 1,
+      })
+      .run();
+    progMap.set(p.name, progId);
+  }
+
+  // Default Funding Sources (Sumber Dana)
+  const fundingDefs = [
+    { name: 'Yayasan Pusat', sourceType: 'FOUNDATION' as const, description: 'Alokasi dana operasional dari yayasan pusat' },
+    { name: 'Donatur Individu', sourceType: 'DONOR' as const, description: 'Sumbangan langsung dari donatur perorangan' },
+    { name: 'Kas Internal', sourceType: 'INTERNAL' as const, description: 'Dana kas internal grup' },
+  ];
+  const fundMap = new Map<string, string>();
+  for (const f of fundingDefs) {
+    const fundId = uuidv4();
+    db.insert(fundingSources)
+      .values({
+        id: fundId,
+        groupId: safirGroupId,
+        name: f.name,
+        sourceType: f.sourceType,
+        description: f.description,
+      })
+      .run();
+    fundMap.set(f.name, fundId);
   }
 
   // Units
@@ -361,6 +406,13 @@ export async function runSeed() {
 
   for (const t of initialTransactions) {
     const accountId = t.totalPrice >= 1500000 ? bcaId : kasUtamaId;
+    const programName =
+      t.category === 'Transportasi' || t.category === 'Tiket'
+        ? 'Transportasi & Tiket'
+        : t.category === 'Snack' || t.category === 'Coffee Break' || t.category === null
+          ? 'Konsumsi & Perlengkapan'
+          : 'Operasional & Penginapan';
+    const fundingName = t.type === 'INCOME' ? 'Yayasan Pusat' : 'Yayasan Pusat';
     db.insert(transactions)
       .values({
         id: uuidv4(),
@@ -369,6 +421,8 @@ export async function runSeed() {
         type: t.type,
         description: t.description,
         categoryId: t.category ? catMap.get(t.category) || null : null,
+        programId: t.type === 'EXPENSE' ? progMap.get(programName) || null : null,
+        fundingSourceId: fundMap.get(fundingName) || null,
         accountId,
         quantity: t.quantity,
         unit: t.unit,
