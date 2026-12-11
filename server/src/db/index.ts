@@ -102,6 +102,10 @@ export function initDb() {
       account_number TEXT,
       currency TEXT,
       initial_balance INTEGER NOT NULL DEFAULT 0,
+      opening_original_amount REAL,
+      opening_exchange_rate REAL,
+      opening_date TEXT,
+      opening_conversion_note TEXT,
       is_default INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE(group_id, name)
@@ -136,6 +140,7 @@ export function initDb() {
       exchange_rate REAL NOT NULL DEFAULT 1,
       original_unit_price REAL,
       original_total_price REAL,
+      conversion_note TEXT,
       data_status TEXT NOT NULL DEFAULT 'OK' CHECK(data_status IN ('OK', 'INCOMPLETE', 'POTENTIAL_DUPLICATE', 'VERIFIED_DUPLICATE_OK')),
       approval_status TEXT NOT NULL DEFAULT 'APPROVED' CHECK(approval_status IN ('APPROVED', 'PENDING', 'REJECTED')),
       approved_by TEXT REFERENCES users(id),
@@ -237,6 +242,18 @@ export function initDb() {
   if (!accountColNames.has('bank_name')) {
     sqlite.exec(`ALTER TABLE cash_accounts ADD COLUMN bank_name TEXT`);
   }
+  if (!accountColNames.has('opening_original_amount')) {
+    sqlite.exec(`ALTER TABLE cash_accounts ADD COLUMN opening_original_amount REAL`);
+  }
+  if (!accountColNames.has('opening_exchange_rate')) {
+    sqlite.exec(`ALTER TABLE cash_accounts ADD COLUMN opening_exchange_rate REAL`);
+  }
+  if (!accountColNames.has('opening_date')) {
+    sqlite.exec(`ALTER TABLE cash_accounts ADD COLUMN opening_date TEXT`);
+  }
+  if (!accountColNames.has('opening_conversion_note')) {
+    sqlite.exec(`ALTER TABLE cash_accounts ADD COLUMN opening_conversion_note TEXT`);
+  }
 
   const txTableMeta = sqlite
     .prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='transactions'`)
@@ -324,6 +341,9 @@ export function initDb() {
   }
   if (!txColNames.has('original_total_price')) {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN original_total_price REAL`);
+  }
+  if (!txColNames.has('conversion_note')) {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN conversion_note TEXT`);
   }
 
   // Ensure every existing financial group has at least one default cash account & backfill unlinked txs

@@ -14,7 +14,7 @@ import {
   type FinancialGroup,
 } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
-import { SUPPORTED_CURRENCIES, normalizeCurrency, roundForCurrency } from '../utils/currency.js';
+import { SUPPORTED_CURRENCIES, normalizeCurrency, roundForCurrency, buildConversionNote } from '../utils/currency.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
@@ -154,6 +154,7 @@ type ComputeAmountsResult =
       exchangeRate: number;
       originalUnitPrice: number | null;
       originalTotalPrice: number | null;
+      conversionNote: string | null;
     }
   | { ok: false; error: string };
 
@@ -196,6 +197,7 @@ function computeTransactionAmounts(input: ComputeAmountsInput): ComputeAmountsRe
       exchangeRate: 1,
       originalUnitPrice: null,
       originalTotalPrice: null,
+      conversionNote: null,
     };
   }
 
@@ -229,6 +231,12 @@ function computeTransactionAmounts(input: ComputeAmountsInput): ComputeAmountsRe
       exchangeRate: rate,
       originalUnitPrice,
       originalTotalPrice,
+      conversionNote: buildConversionNote({
+        sourceCurrency: txCurrency,
+        targetCurrency: baseCurrency,
+        originalTotalPrice,
+        exchangeRate: rate,
+      }),
     };
   }
 
@@ -256,6 +264,12 @@ function computeTransactionAmounts(input: ComputeAmountsInput): ComputeAmountsRe
     exchangeRate: rate,
     originalUnitPrice,
     originalTotalPrice,
+    conversionNote: buildConversionNote({
+      sourceCurrency: txCurrency,
+      targetCurrency: baseCurrency,
+      originalTotalPrice,
+      exchangeRate: rate,
+    }),
   };
 }
 
@@ -339,6 +353,7 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
       exchangeRate: transactions.exchangeRate,
       originalUnitPrice: transactions.originalUnitPrice,
       originalTotalPrice: transactions.originalTotalPrice,
+      conversionNote: transactions.conversionNote,
       dataStatus: transactions.dataStatus,
       approvalStatus: transactions.approvalStatus,
       approvedBy: transactions.approvedBy,
@@ -470,7 +485,17 @@ transactionsRouter.post(
       return c.json({ success: false, error: computed.error }, 400);
     }
 
-    const { quantity, unit, unitPrice, totalPrice, currency, exchangeRate, originalUnitPrice, originalTotalPrice } = computed;
+    const {
+      quantity,
+      unit,
+      unitPrice,
+      totalPrice,
+      currency,
+      exchangeRate,
+      originalUnitPrice,
+      originalTotalPrice,
+      conversionNote,
+    } = computed;
     const categoryId = body.type === 'TRANSFER' ? null : (body.categoryId || null);
 
     // Approval status assignment
@@ -501,6 +526,7 @@ transactionsRouter.post(
         exchangeRate,
         originalUnitPrice,
         originalTotalPrice,
+        conversionNote,
         dataStatus: 'OK',
         approvalStatus,
         verificationNote: body.verificationNote || null,
@@ -537,7 +563,7 @@ transactionsRouter.post(
         totalPrice,
         currency,
         ...(currency !== normalizeCurrency(group.currency)
-          ? { exchangeRate, originalTotalPrice }
+          ? { exchangeRate, originalTotalPrice, conversionNote }
           : {}),
         categoryId: body.categoryId,
       },
@@ -667,7 +693,16 @@ transactionsRouter.patch(
       return c.json({ success: false, error: computed.error }, 400);
     }
 
-    const { quantity, unitPrice, totalPrice, currency, exchangeRate, originalUnitPrice, originalTotalPrice } = computed;
+    const {
+      quantity,
+      unitPrice,
+      totalPrice,
+      currency,
+      exchangeRate,
+      originalUnitPrice,
+      originalTotalPrice,
+      conversionNote,
+    } = computed;
 
     const setValues: Record<string, unknown> = {
       updatedBy: actor.id,
@@ -679,6 +714,7 @@ transactionsRouter.patch(
       exchangeRate,
       originalUnitPrice,
       originalTotalPrice,
+      conversionNote,
     };
 
     if (body.txDate) setValues.txDate = body.txDate;

@@ -228,17 +228,24 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         cell: (info) => {
           const tx = info.row.original;
           return (
-            <div className="max-w-xs md:max-w-sm truncate">
-              <span className="text-xs font-medium text-[#111827] truncate" title={info.getValue()}>
-                {info.getValue()}
-              </span>
-              {tx.verificationNote && (
-                <span
-                  className="text-[11px] text-[#6B7280] ml-2 truncate"
-                  title={tx.verificationNote}
-                >
-                  &mdash; {tx.verificationNote}
+            <div className="max-w-xs md:max-w-sm">
+              <div className="truncate">
+                <span className="text-xs font-medium text-[#111827] truncate" title={info.getValue()}>
+                  {info.getValue()}
                 </span>
+                {tx.verificationNote && (
+                  <span
+                    className="text-[11px] text-[#6B7280] ml-2 truncate"
+                    title={tx.verificationNote}
+                  >
+                    &mdash; {tx.verificationNote}
+                  </span>
+                )}
+              </div>
+              {tx.conversionNote && (
+                <div className="text-[10px] text-[#6B7280] truncate tabular-data" title={tx.conversionNote}>
+                  {tx.conversionNote}
+                </div>
               )}
             </div>
           );
@@ -342,9 +349,9 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
               {isForeign && (
                 <div
                   className="text-[10px] font-normal text-[#6B7280] whitespace-nowrap"
-                  title={`1 ${tx.currency} = ${formatExchangeRate(tx.exchangeRate || 1, lang)} ${currency}`}
+                  title={tx.conversionNote || `1 ${tx.currency} = ${formatExchangeRate(tx.exchangeRate || 1, lang)} ${currency}`}
                 >
-                  {formatCurrency(tx.originalTotalPrice!, tx.currency, lang)} @ {formatExchangeRate(tx.exchangeRate || 1, lang)}
+                  {tx.currency} {formatCurrency(tx.originalTotalPrice!, tx.currency, lang)} @ {formatExchangeRate(tx.exchangeRate || 1, lang)}
                 </div>
               )}
             </div>
@@ -613,7 +620,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             </div>
             {tx.currency && tx.currency !== currency && tx.originalTotalPrice != null && (
               <div className="text-[10px] text-[#6B7280]">
-                {formatCurrency(tx.originalTotalPrice, tx.currency, lang)} @ {formatExchangeRate(tx.exchangeRate || 1, lang)}
+                {tx.currency} {formatCurrency(tx.originalTotalPrice, tx.currency, lang)} @ {formatExchangeRate(tx.exchangeRate || 1, lang)}
               </div>
             )}
           </div>
@@ -623,6 +630,11 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           <div className="text-[13px] font-medium text-[#111827] leading-snug break-words">
             {tx.description}
           </div>
+          {tx.conversionNote && (
+            <div className="text-[11px] text-[#4B5563] mt-0.5 tabular-data break-words">
+              {tx.conversionNote}
+            </div>
+          )}
           {tx.verificationNote && (
             <div className="text-[11px] text-[#6B7280] mt-0.5 break-words">
               {tx.verificationNote}

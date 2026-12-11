@@ -1413,7 +1413,12 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                         <td className="py-2 px-3 text-[#4B5563]">{acc.accountType}</td>
                         <td className="py-2 px-3 text-[#6B7280] tabular-data">{acc.accountNumber || '-'}</td>
                         <td className="py-2 px-3 text-right tabular-data text-[#4B5563]">
-                          {formatCurrency(acc.initialBalance, activeCurrency, lang)}
+                          <div>{formatCurrency(acc.initialBalance, activeCurrency, lang)}</div>
+                          {acc.openingConversionNote && (
+                            <div className="text-[10px] text-[#6B7280] font-normal whitespace-nowrap">
+                              {acc.openingConversionNote}
+                            </div>
+                          )}
                         </td>
                         <td className="py-2 px-3 text-right tabular-data text-[#15803D]">
                           {formatCurrency(acc.totalIn || 0, activeCurrency, lang)}

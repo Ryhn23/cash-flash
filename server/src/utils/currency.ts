@@ -54,3 +54,33 @@ export function roundForCurrency(amount: number, currency?: string | null): numb
   const factor = Math.pow(10, decimals);
   return Math.round((amount + Number.EPSILON) * factor) / factor;
 }
+
+export function buildConversionNote(params: {
+  sourceCurrency?: string | null;
+  targetCurrency?: string | null;
+  originalTotalPrice?: number | null;
+  exchangeRate?: number | null;
+}): string | null {
+  const src = normalizeCurrency(params.sourceCurrency);
+  const dst = normalizeCurrency(params.targetCurrency);
+  if (src === dst) return null;
+
+  const rate = Number(params.exchangeRate);
+  if (!Number.isFinite(rate) || rate <= 0) return null;
+
+  const orig = Number(params.originalTotalPrice);
+  const srcMeta = getCurrencyMeta(src);
+  const origFormatted = Number.isFinite(orig)
+    ? new Intl.NumberFormat('id-ID', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: srcMeta.decimals,
+      }).format(roundForCurrency(orig, src))
+    : '0';
+
+  const rateFormatted = new Intl.NumberFormat('id-ID', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: rate >= 1 ? 4 : 8,
+  }).format(rate);
+
+  return `Konversi ${src} ${origFormatted} → ${dst} (Kurs 1 ${src} = ${rateFormatted} ${dst})`;
+}

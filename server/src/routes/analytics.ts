@@ -207,6 +207,7 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       currency: transactions.currency,
       exchangeRate: transactions.exchangeRate,
       originalTotalPrice: transactions.originalTotalPrice,
+      conversionNote: transactions.conversionNote,
       dataStatus: transactions.dataStatus,
     })
     .from(transactions)
@@ -224,6 +225,7 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
     currency: t.currency,
     exchangeRate: t.exchangeRate,
     originalTotalPrice: t.originalTotalPrice,
+    conversionNote: t.conversionNote,
     dataStatus: t.dataStatus,
   }));
 

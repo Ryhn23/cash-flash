@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
 import { cashAccounts, transactions, type FinancialGroup } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
-import { SUPPORTED_CURRENCIES, normalizeCurrency, roundForCurrency } from '../utils/currency.js';
+import { SUPPORTED_CURRENCIES, normalizeCurrency, roundForCurrency, buildConversionNote } from '../utils/currency.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
@@ -84,6 +84,14 @@ accountsRouter.post(
       : sourceAmount;
     const shouldRecordTx = Boolean(body.recordAsIncome && convertedInitial > 0);
     const txDate = body.openingDate || new Date().toISOString().split('T')[0];
+    const openingConversionNote = isForeignOpening
+      ? buildConversionNote({
+          sourceCurrency: accCurrency!,
+          targetCurrency: baseCurrency,
+          originalTotalPrice: sourceAmount,
+          exchangeRate: rate,
+        })
+      : null;
 
     if (shouldRecordTx && isPeriodClosed(groupId, txDate)) {
       return c.json(
@@ -120,6 +128,10 @@ accountsRouter.post(
           accountNumber: body.accountNumber || null,
           currency: body.currency ?? null,
           initialBalance: storedInitialBalance,
+          openingOriginalAmount: !shouldRecordTx && isForeignOpening ? sourceAmount : null,
+          openingExchangeRate: !shouldRecordTx && isForeignOpening ? rate : null,
+          openingDate: !shouldRecordTx && isForeignOpening ? txDate : null,
+          openingConversionNote: !shouldRecordTx && isForeignOpening ? openingConversionNote : null,
           isDefault,
         })
         .run();
@@ -144,6 +156,7 @@ accountsRouter.post(
             exchangeRate: rate,
             originalUnitPrice: isForeignOpening ? sourceAmount : null,
             originalTotalPrice: isForeignOpening ? sourceAmount : null,
+            conversionNote: openingConversionNote,
             dataStatus: 'OK',
             approvalStatus: 'APPROVED',
             createdBy: actor.id,
@@ -175,6 +188,7 @@ accountsRouter.post(
         bankName: body.bankName ?? null,
         currency: body.currency ?? null,
         initialBalance: storedInitialBalance,
+        ...(openingConversionNote ? { openingConversionNote } : {}),
         ...(shouldRecordTx ? { openingDate: txDate, recordedIncome: convertedInitial } : {}),
       },
     });

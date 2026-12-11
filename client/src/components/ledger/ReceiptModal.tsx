@@ -190,7 +190,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         )}
 
         <div className="text-xs pb-2 border-b border-[#ECEFF2] flex items-center justify-between gap-2">
-          <span className="truncate max-w-[320px] text-[#111827] font-medium">{transaction.description}</span>
+          <div className="min-w-0 max-w-[320px]">
+            <div className="truncate text-[#111827] font-medium">{transaction.description}</div>
+            {transaction.conversionNote && (
+              <div className="text-[10px] text-[#6B7280] tabular-data truncate">{transaction.conversionNote}</div>
+            )}
+          </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="text-[11px] text-[#6B7280] tabular-data">
               {t('docs.attachmentsCount', { count: attachedDocs.length })}

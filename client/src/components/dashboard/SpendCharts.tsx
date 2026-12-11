@@ -351,6 +351,7 @@ export const TopExpensesPanel: React.FC<TopExpensesPanelProps> = ({
                 </div>
                 <div className="text-[11px] text-[#6B7280] tabular-data truncate">
                   {formatDateIndo(tx.txDate, lang)} &bull; {tx.categoryName}
+                  {tx.conversionNote ? ` • ${tx.conversionNote}` : ''}
                 </div>
               </div>
             </div>

@@ -80,6 +80,11 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
             <div className="col-span-2">
               <span className="text-[#6B7280] block text-[10px] uppercase">{t('ledger.colDesc')}</span>
               <span className="font-medium text-[#111827]">{transaction.description}</span>
+              {transaction.conversionNote && (
+                <span className="block text-[10px] text-[#6B7280] tabular-data mt-0.5">
+                  {transaction.conversionNote}
+                </span>
+              )}
             </div>
           </div>
         </div>

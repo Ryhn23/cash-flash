@@ -122,6 +122,7 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
       currency: transactions.currency,
       exchangeRate: transactions.exchangeRate,
       originalTotalPrice: transactions.originalTotalPrice,
+      conversionNote: transactions.conversionNote,
       approvalStatus: transactions.approvalStatus,
       dataStatus: transactions.dataStatus,
       creatorName: users.name,
@@ -180,6 +181,7 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     currency: t.currency,
     exchangeRate: t.exchangeRate,
     originalTotalPrice: t.originalTotalPrice,
+    conversionNote: t.conversionNote,
     approvalStatus: t.approvalStatus,
     dataStatus: t.dataStatus,
     attachments: (docTitlesByTx.get(t.id) || []).join(', '),
@@ -323,6 +325,7 @@ excelRouter.post(
       approvalThreshold: group.approvalThreshold,
       isEditorRequiringApproval,
       autoCreateCategories: canAutoCreateCats,
+      groupCurrency: group.currency || 'IDR',
     });
 
     recordAuditLog({

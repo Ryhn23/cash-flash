@@ -202,6 +202,12 @@ test('Multi-Currency & Manual Conversion Integration Suite', async (t) => {
     assert.equal(incData.transaction.exchangeRate, 16000);
     assert.equal(incData.transaction.originalTotalPrice, 1000);
     assert.equal(incData.transaction.totalPrice, 16000000);
+    assert.ok(
+      incData.transaction.conversionNote?.includes('USD') &&
+        incData.transaction.conversionNote?.includes('IDR') &&
+        incData.transaction.conversionNote?.includes('16.000'),
+      `Unexpected conversionNote: ${incData.transaction.conversionNote}`
+    );
 
     // Local IDR Expense Rp 250.000
     const expIdrRes = await app.request(`/api/groups/${idrGroupId}/transactions`, {
@@ -226,6 +232,7 @@ test('Multi-Currency & Manual Conversion Integration Suite', async (t) => {
     assert.equal(expIdrData.transaction.currency, 'IDR');
     assert.equal(expIdrData.transaction.exchangeRate, 1);
     assert.equal(expIdrData.transaction.originalTotalPrice, null);
+    assert.equal(expIdrData.transaction.conversionNote, null);
 
     // Outgoing USD Expense 2 x $25 @ 16,200 -> Rp 810.000
     const expUsdRes = await app.request(`/api/groups/${idrGroupId}/transactions`, {
@@ -321,6 +328,10 @@ test('Multi-Currency & Manual Conversion Integration Suite', async (t) => {
     assert.equal(patchTxRes.status, 200);
     const patchTxData = (await patchTxRes.json()) as any;
     assert.equal(patchTxData.transaction.totalPrice, 825000);
+    assert.ok(
+      patchTxData.transaction.conversionNote?.includes('16.500'),
+      `Expected updated rate 16.500 in conversionNote: ${patchTxData.transaction.conversionNote}`
+    );
 
     const analyticsRes = await app.request(`/api/groups/${idrGroupId}/analytics`, {
       headers: { Cookie: auth.cookie },
@@ -460,6 +471,35 @@ test('Multi-Currency & Manual Conversion Integration Suite', async (t) => {
     assert.equal(openingTx.exchangeRate, 12000);
     assert.equal(openingTx.originalTotalPrice, 500);
     assert.equal(openingTx.totalPrice, 6000000);
+    assert.ok(
+      openingTx.conversionNote?.includes('SGD') && openingTx.conversionNote?.includes('12.000'),
+      `Expected SGD conversionNote on opening INCOME tx: ${openingTx.conversionNote}`
+    );
+
+    // Also test non-income foreign opening balance persists openingConversionNote on account
+    const createNonIncAccRes = await app.request(`/api/groups/${idrGroupId}/accounts`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'Rekening Saldo Awal EUR',
+        accountType: 'BANK',
+        currency: 'EUR',
+        initialBalance: 100,
+        exchangeRate: 17500,
+        openingDate: '2026-12-07',
+        recordAsIncome: false,
+      }),
+    });
+    assert.equal(createNonIncAccRes.status, 200);
+    const nonIncAccData = (await createNonIncAccRes.json()) as any;
+    assert.equal(nonIncAccData.account.initialBalance, 1750000);
+    assert.equal(nonIncAccData.account.openingOriginalAmount, 100);
+    assert.equal(nonIncAccData.account.openingExchangeRate, 17500);
+    assert.equal(nonIncAccData.account.openingDate, '2026-12-07');
+    assert.ok(
+      nonIncAccData.account.openingConversionNote?.includes('EUR') &&
+        nonIncAccData.account.openingConversionNote?.includes('17.500')
+    );
   });
 
   await t.test('8. LUMP_SUM monetary transactions (no qty/unit) in IDR and foreign currency', async () => {

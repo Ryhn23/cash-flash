@@ -85,6 +85,10 @@ export const cashAccounts = sqliteTable('cash_accounts', {
   accountNumber: text('account_number'),
   currency: text('currency'),
   initialBalance: integer('initial_balance').notNull().default(0),
+  openingOriginalAmount: real('opening_original_amount'),
+  openingExchangeRate: real('opening_exchange_rate'),
+  openingDate: text('opening_date'),
+  openingConversionNote: text('opening_conversion_note'),
   isDefault: integer('is_default').notNull().default(0),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (table) => ({
@@ -122,6 +126,7 @@ export const transactions = sqliteTable('transactions', {
   exchangeRate: real('exchange_rate').notNull().default(1),
   originalUnitPrice: real('original_unit_price'),
   originalTotalPrice: real('original_total_price'),
+  conversionNote: text('conversion_note'),
   dataStatus: text('data_status', { 
     enum: ['OK', 'INCOMPLETE', 'POTENTIAL_DUPLICATE', 'VERIFIED_DUPLICATE_OK'] 
   }).notNull().default('OK'),

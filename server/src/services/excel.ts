@@ -6,6 +6,7 @@ import {
   normalizeCurrency,
   roundForCurrency,
   isSupportedCurrency,
+  buildConversionNote,
 } from '../utils/currency.js';
 import { db } from '../db/index.js';
 import { transactions, groupCategories, cashAccounts, users } from '../db/schema.js';
@@ -28,6 +29,7 @@ export interface ExportTransactionData {
   currency?: string | null;
   exchangeRate?: number | null;
   originalTotalPrice?: number | null;
+  conversionNote?: string | null;
   approvalStatus?: string | null;
   dataStatus: string;
   attachments?: string | null;
@@ -383,7 +385,9 @@ export async function generateSafirExcelWorkbook(
             : 'OK',
       sanitizeFormula(tx.attachments || '-'),
       sanitizeFormula(tx.creatorName),
-      sanitizeFormula(tx.verificationNote || ''),
+      sanitizeFormula(
+        [tx.verificationNote, tx.conversionNote].filter(Boolean).join(' | ')
+      ),
       txCurr,
       tx.originalTotalPrice ?? tx.totalPrice,
       tx.exchangeRate ?? 1,
@@ -1009,6 +1013,7 @@ export async function commitImportedRows(
     approvalThreshold?: number;
     isEditorRequiringApproval?: boolean;
     autoCreateCategories?: boolean;
+    groupCurrency?: string;
   }
 ) {
   const insertedIds: string[] = [];
@@ -1057,6 +1062,15 @@ export async function commitImportedRows(
       const id = uuidv4();
       insertedIds.push(id);
       const approvalStatus = checkApproval && r.totalPrice >= approvalThreshold ? 'PENDING' : 'APPROVED';
+      const convNote =
+        r.currency && r.originalTotalPrice != null && r.exchangeRate && options?.groupCurrency
+          ? buildConversionNote({
+              sourceCurrency: r.currency,
+              targetCurrency: options.groupCurrency,
+              originalTotalPrice: r.originalTotalPrice,
+              exchangeRate: r.exchangeRate,
+            })
+          : null;
       tx.insert(transactions)
         .values({
           id,
@@ -1074,6 +1088,7 @@ export async function commitImportedRows(
           exchangeRate: r.exchangeRate || 1,
           originalUnitPrice: r.originalUnitPrice ?? null,
           originalTotalPrice: r.originalTotalPrice ?? null,
+          conversionNote: convNote,
           dataStatus: 'OK', // will be evaluated by recalculateGroupAnomalies
           approvalStatus,
           verificationNote: r.note || null,
@@ -1282,6 +1297,7 @@ export async function generateMonthlyReportExcelWorkbook(
     currency?: string | null;
     exchangeRate?: number | null;
     originalTotalPrice?: number | null;
+    conversionNote?: string | null;
     attachments: string;
     verificationNote: string | null;
   }>,
@@ -1438,7 +1454,7 @@ export async function generateMonthlyReportExcelWorkbook(
       t.originalTotalPrice ?? t.totalPrice,
       t.exchangeRate ?? 1,
       sanitizeFormula(t.attachments || '-'),
-      sanitizeFormula(t.verificationNote || ''),
+      sanitizeFormula([t.verificationNote, t.conversionNote].filter(Boolean).join(' | ')),
     ];
     row.height = 20;
     row.eachCell((cell, col) => {

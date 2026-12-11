@@ -58,6 +58,9 @@ export const ApprovalRejectModal: React.FC<ApprovalRejectModalProps> = ({
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px] text-xs space-y-1">
           <div className="font-semibold text-[#111827] truncate">{transaction.description}</div>
+          {transaction.conversionNote && (
+            <div className="text-[10px] text-[#6B7280] tabular-data">{transaction.conversionNote}</div>
+          )}
           <div className="text-[#6B7280] tabular-data flex items-center justify-between">
             <span>{transaction.txDate}</span>
             <span className="font-semibold text-[#111827]">{formatCurrency(transaction.totalPrice, currency, lang)}</span>

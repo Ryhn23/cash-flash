@@ -39,6 +39,8 @@ const FIELD_LABELS: Record<LocaleLang, Record<string, string>> = {
     exchangeRate: 'Kurs Konversi',
     originalUnitPrice: 'Harga Satuan Asal',
     originalTotalPrice: 'Total Nominal Asal',
+    conversionNote: 'Catatan Konversi',
+    openingConversionNote: 'Catatan Konversi Saldo Awal',
     quantity: 'Jumlah',
     unit: 'Satuan',
     txDate: 'Tanggal',
@@ -74,6 +76,8 @@ const FIELD_LABELS: Record<LocaleLang, Record<string, string>> = {
     exchangeRate: 'Exchange Rate',
     originalUnitPrice: 'Original Unit Price',
     originalTotalPrice: 'Original Total',
+    conversionNote: 'Conversion Note',
+    openingConversionNote: 'Opening Conversion Note',
     quantity: 'Quantity',
     unit: 'Unit',
     txDate: 'Date',
@@ -270,7 +274,8 @@ function buildSummary(
             ? ` (${formatCurrency(Number(newObj.totalPrice), groupCurrency, lang)})`
             : ` senilai ${formatCurrency(Number(newObj.totalPrice), groupCurrency, lang)}`
           : '';
-      return isEn ? `Added ${desc}${total}` : `Menambahkan ${desc}${total}`;
+      const conv = newObj?.conversionNote ? ` — ${newObj.conversionNote}` : '';
+      return isEn ? `Added ${desc}${total}${conv}` : `Menambahkan ${desc}${total}${conv}`;
     }
     case 'UPDATE_TRANSACTION': {
       const desc = newObj?.description || oldObj?.description;

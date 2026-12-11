@@ -76,6 +76,7 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       currency: transactions.currency,
       exchangeRate: transactions.exchangeRate,
       originalTotalPrice: transactions.originalTotalPrice,
+      conversionNote: transactions.conversionNote,
       approvalStatus: transactions.approvalStatus,
       dataStatus: transactions.dataStatus,
       verificationNote: transactions.verificationNote,
@@ -263,6 +264,7 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       bankName: acc.bankName,
       accountNumber: acc.accountNumber,
       openingBalance: s.openingBalance,
+      openingConversionNote: acc.openingConversionNote,
       inflow: s.inflow,
       outflow: s.outflow,
       transferIn: s.transferIn,
@@ -290,6 +292,10 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       description: tx.description,
       categoryName: tx.categoryId ? catMap.get(tx.categoryId) || 'Lainnya' : 'Belum dikategorikan',
       totalPrice: tx.totalPrice,
+      currency: tx.currency,
+      exchangeRate: tx.exchangeRate,
+      originalTotalPrice: tx.originalTotalPrice,
+      conversionNote: tx.conversionNote,
       dataStatus: tx.dataStatus,
     }));
 
@@ -368,6 +374,7 @@ reportsRouter.get('/:groupId/reports/export', requireGroupAccess('VIEWER'), asyn
       currency: tx.currency,
       exchangeRate: tx.exchangeRate,
       originalTotalPrice: tx.originalTotalPrice,
+      conversionNote: tx.conversionNote,
       attachments: (docTitlesByTx.get(tx.id) || []).join(', '),
       verificationNote: tx.verificationNote,
     }));

@@ -517,7 +517,14 @@ export const ReportsPage: React.FC = () => {
                         {(isPrinting ? 0 : topExpPage * topExpPageSize) + idx + 1}
                       </td>
                       <td className="px-3 tabular-data text-[#374151] whitespace-nowrap">{item.txDate}</td>
-                      <td className="px-3 font-medium text-[#111827]">{item.description}</td>
+                      <td className="px-3 font-medium text-[#111827]">
+                        <div>{item.description}</div>
+                        {item.conversionNote && (
+                          <div className="text-[10px] font-normal text-[#6B7280] tabular-data">
+                            {item.conversionNote}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-3 text-[#4B5563] whitespace-nowrap">{item.categoryName}</td>
                       <td className="px-3 text-right tabular-data font-semibold text-[#111827] whitespace-nowrap">
                         {formatCurrency(item.totalPrice, currency, lang)}

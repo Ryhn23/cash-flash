@@ -11,6 +11,10 @@ export interface AccountBalanceSummary {
   accountNumber: string | null;
   currency: string | null;
   initialBalance: number;
+  openingOriginalAmount: number | null;
+  openingExchangeRate: number | null;
+  openingDate: string | null;
+  openingConversionNote: string | null;
   isDefault: number;
   createdAt: string;
   totalIn: number;

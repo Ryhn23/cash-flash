@@ -99,6 +99,10 @@ export interface CashAccount {
   accountNumber: string | null;
   currency?: CurrencyCode | null;
   initialBalance: number;
+  openingOriginalAmount?: number | null;
+  openingExchangeRate?: number | null;
+  openingDate?: string | null;
+  openingConversionNote?: string | null;
   isDefault: number;
   createdAt: string;
   totalIn: number;
@@ -175,6 +179,7 @@ export interface FinancialReport {
     bankName?: string | null;
     accountNumber: string | null;
     openingBalance: number;
+    openingConversionNote?: string | null;
     inflow: number;
     outflow: number;
     transferIn: number;
@@ -210,6 +215,7 @@ export interface Transaction {
   exchangeRate?: number;
   originalUnitPrice?: number | null;
   originalTotalPrice?: number | null;
+  conversionNote?: string | null;
   dataStatus: DataStatus;
   approvalStatus?: ApprovalStatus;
   approvedBy?: string | null;
@@ -277,6 +283,7 @@ export interface TopExpenseItem {
   currency?: CurrencyCode;
   exchangeRate?: number;
   originalTotalPrice?: number | null;
+  conversionNote?: string | null;
   dataStatus: DataStatus;
 }
 
