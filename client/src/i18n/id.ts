@@ -497,6 +497,21 @@ export const idTranslations = {
   'settings.orgNameLabel': 'Nama Organisasi / Yayasan (Opsional)',
   'settings.orgNamePlaceholder': 'Contoh: Cinta Kasih Fatimah Foundation',
   'settings.orgNameSaved': 'Nama organisasi berhasil diperbarui.',
+  'currency.label': 'Mata Uang',
+  'currency.defaultGroupLabel': 'Mata Uang Default Grup',
+  'currency.defaultGroupHint': 'Digunakan sebagai mata uang utama pembukuan, saldo rekening, dan laporan grup ini.',
+  'currency.changeWarning': 'Mengubah mata uang default hanya mengubah satuan pelaporan grup; transaksi lama tidak dikonversi ulang.',
+  'currency.accountHintLabel': 'Mata Uang Rekening (Opsional)',
+  'currency.followGroup': 'Ikuti Mata Uang Grup ({code})',
+  'currency.txCurrency': 'Mata Uang Transaksi',
+  'currency.exchangeRate': 'Kurs Konversi Manual',
+  'currency.rateDirectionInvert': 'Balik arah kurs',
+  'currency.convertedPreview': 'Hasil Konversi ({code})',
+  'currency.errRatePositive': 'Kurs konversi wajib diisi dan lebih dari 0',
+  'currency.originalAmount': 'Nominal Asal',
+  'currency.rateShort': 'Kurs',
+  'currency.foreignBadge': 'Konversi {from} ke {to}',
+  'currency.mixedBudgets': 'Multi Mata Uang',
 } as const;
 
 export type TranslationKey = keyof typeof idTranslations;

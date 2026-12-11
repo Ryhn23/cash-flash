@@ -58,6 +58,7 @@ export function initDb() {
       name TEXT NOT NULL,
       slug TEXT NOT NULL UNIQUE,
       description TEXT,
+      currency TEXT NOT NULL DEFAULT 'IDR',
       budget_limit INTEGER NOT NULL DEFAULT 0,
       approval_enabled INTEGER NOT NULL DEFAULT 0,
       approval_threshold INTEGER NOT NULL DEFAULT 0,
@@ -98,6 +99,7 @@ export function initDb() {
       name TEXT NOT NULL,
       account_type TEXT NOT NULL DEFAULT 'CASH' CHECK(account_type IN ('CASH', 'BANK', 'EWALLET', 'PETTY_CASH')),
       account_number TEXT,
+      currency TEXT,
       initial_balance INTEGER NOT NULL DEFAULT 0,
       is_default INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -129,6 +131,10 @@ export function initDb() {
       unit TEXT NOT NULL,
       unit_price REAL NOT NULL,
       total_price INTEGER NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'IDR',
+      exchange_rate REAL NOT NULL DEFAULT 1,
+      original_unit_price REAL,
+      original_total_price REAL,
       data_status TEXT NOT NULL DEFAULT 'OK' CHECK(data_status IN ('OK', 'INCOMPLETE', 'POTENTIAL_DUPLICATE', 'VERIFIED_DUPLICATE_OK')),
       approval_status TEXT NOT NULL DEFAULT 'APPROVED' CHECK(approval_status IN ('APPROVED', 'PENDING', 'REJECTED')),
       approved_by TEXT REFERENCES users(id),
@@ -212,6 +218,15 @@ export function initDb() {
   if (!groupColNames.has('approval_threshold')) {
     sqlite.exec(`ALTER TABLE financial_groups ADD COLUMN approval_threshold INTEGER NOT NULL DEFAULT 0`);
   }
+  if (!groupColNames.has('currency')) {
+    sqlite.exec(`ALTER TABLE financial_groups ADD COLUMN currency TEXT NOT NULL DEFAULT 'IDR'`);
+  }
+
+  const accountCols = sqlite.prepare(`PRAGMA table_info(cash_accounts)`).all() as Array<{ name: string }>;
+  const accountColNames = new Set(accountCols.map((c) => c.name));
+  if (!accountColNames.has('currency')) {
+    sqlite.exec(`ALTER TABLE cash_accounts ADD COLUMN currency TEXT`);
+  }
 
   const txTableMeta = sqlite
     .prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='transactions'`)
@@ -285,6 +300,21 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS transactions_group_account_idx ON transactions(group_id, account_id);
     CREATE INDEX IF NOT EXISTS transactions_group_approval_idx ON transactions(group_id, approval_status);
   `);
+
+  const txCols = sqlite.prepare(`PRAGMA table_info(transactions)`).all() as Array<{ name: string }>;
+  const txColNames = new Set(txCols.map((c) => c.name));
+  if (!txColNames.has('currency')) {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN currency TEXT NOT NULL DEFAULT 'IDR'`);
+  }
+  if (!txColNames.has('exchange_rate')) {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN exchange_rate REAL NOT NULL DEFAULT 1`);
+  }
+  if (!txColNames.has('original_unit_price')) {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN original_unit_price REAL`);
+  }
+  if (!txColNames.has('original_total_price')) {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN original_total_price REAL`);
+  }
 
   // Ensure every existing financial group has at least one default cash account & backfill unlinked txs
   const runBackfill = sqlite.transaction(() => {

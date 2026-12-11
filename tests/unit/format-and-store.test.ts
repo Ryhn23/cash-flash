@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatRupiah, formatQuantity, formatDateIndo, parseRupiahInput } from '../../client/src/utils/format.js';
+import {
+  formatRupiah,
+  formatQuantity,
+  formatDateIndo,
+  parseRupiahInput,
+  formatCurrency,
+  formatCompactCurrency,
+  parseCurrencyInput,
+  roundForCurrency,
+  formatExchangeRate,
+} from '../../client/src/utils/format.js';
 import { useAppStore } from '../../client/src/store/useAppStore.js';
 
 test('Tahap 1B: Formatting Utilities & Zustand Store', async (t) => {
@@ -93,6 +103,22 @@ test('Tahap 1B: Formatting Utilities & Zustand Store', async (t) => {
     assert.strictEqual(useAppStore.getState().activeGroup, null);
     assert.strictEqual(useAppStore.getState().activeGroupRole, 'VIEWER');
     assert.strictEqual(useAppStore.getState().activeTab, 'dashboard');
+  });
+
+  await t.test('Multi-Currency Formatting & Parsing Helpers', () => {
+    assert.strictEqual(formatCurrency(1000, 'USD', 'en'), '$1,000');
+    assert.strictEqual(formatCurrency(1250.5, 'USD', 'en'), '$1,250.50');
+    assert.strictEqual(formatCurrency(-50.25, 'EUR', 'en'), '-€50.25');
+    assert.strictEqual(formatCurrency(15000, 'JPY', 'en'), '¥15,000');
+
+    assert.match(formatCompactCurrency(2_500_000, 'USD', 'en'), /\$2\.5 M/);
+    assert.match(formatCompactCurrency(12_000, 'USD', 'id'), /\$12 Rb/);
+
+    assert.strictEqual(parseCurrencyInput('$1,250.75', 'USD'), 1250.75);
+    assert.strictEqual(parseCurrencyInput('Rp 1.500.000', 'IDR'), 1500000);
+    assert.strictEqual(roundForCurrency(10.456, 'USD'), 10.46);
+    assert.strictEqual(roundForCurrency(10.456, 'IDR'), 10);
+    assert.strictEqual(formatExchangeRate(16000, 'en'), '16,000');
   });
 });
 

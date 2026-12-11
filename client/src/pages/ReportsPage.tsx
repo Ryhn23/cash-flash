@@ -14,7 +14,7 @@ import { useAppStore } from '../store/useAppStore.js';
 import type { FinancialReport } from '../types/index.js';
 import { Button } from '../components/ui/Button.js';
 import { TablePagination } from '../components/ui/TablePagination.js';
-import { formatRupiah, formatCompactRupiah } from '../utils/format.js';
+import { formatCurrency, formatCompactCurrency } from '../utils/format.js';
 import { useTranslation } from '../i18n/index.js';
 import clsx from 'clsx';
 
@@ -87,6 +87,7 @@ export const ReportsPage: React.FC = () => {
   }
 
   const activePeriod = selectedMonth || data.period;
+  const currency = data.currency || activeGroup.currency || 'IDR';
   const utilizationPct =
     data.budgetLimit > 0
       ? Number(((data.current.totalExpense / data.budgetLimit) * 100).toFixed(1))
@@ -213,7 +214,7 @@ export const ReportsPage: React.FC = () => {
             </div>
             <div className="text-right text-xs text-[#374151] tabular-data">
               <div className="font-semibold">
-                {t('periods.colPeriod')}: {data.period}
+                {t('periods.colPeriod')}: {data.period} &bull; {currency}
               </div>
               <div>
                 {t('reports.preparedBy')}: {user?.name || '-'}
@@ -233,10 +234,10 @@ export const ReportsPage: React.FC = () => {
               {renderDeltaBadge(data.delta.expensePct)}
             </div>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {formatRupiah(data.current.totalExpense)}
+              {formatCurrency(data.current.totalExpense, currency, lang)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {t('reports.prevMonth')}: {formatRupiah(data.previous.totalExpense)}
+              {t('reports.prevMonth')}: {formatCurrency(data.previous.totalExpense, currency, lang)}
             </div>
           </div>
 
@@ -246,20 +247,20 @@ export const ReportsPage: React.FC = () => {
               {renderDeltaBadge(data.delta.incomePct)}
             </div>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {formatRupiah(data.current.totalIncome)}
+              {formatCurrency(data.current.totalIncome, currency, lang)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {t('reports.prevMonth')}: {formatRupiah(data.previous.totalIncome)}
+              {t('reports.prevMonth')}: {formatCurrency(data.previous.totalIncome, currency, lang)}
             </div>
           </div>
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
             <span className="label-sm">{t('reports.netCashflow')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {formatRupiah(data.current.netCashflow)}
+              {formatCurrency(data.current.netCashflow, currency, lang)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {t('reports.prevMonth')}: {formatRupiah(data.previous.netCashflow)}
+              {t('reports.prevMonth')}: {formatCurrency(data.previous.netCashflow, currency, lang)}
             </div>
           </div>
 
@@ -269,7 +270,7 @@ export const ReportsPage: React.FC = () => {
               {data.budgetLimit > 0 ? `${utilizationPct}%` : '-'}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {t('kpi.budgetLimit')}: {formatRupiah(data.budgetLimit)}
+              {t('kpi.budgetLimit')}: {formatCurrency(data.budgetLimit, currency, lang)}
             </div>
           </div>
         </div>
@@ -311,19 +312,19 @@ export const ReportsPage: React.FC = () => {
                         </td>
                         <td className="px-3 text-[#4B5563] whitespace-nowrap">{accountTypeLabel(acc.accountType)}</td>
                         <td className="px-3 text-right tabular-data text-[#374151]">
-                          {formatRupiah(acc.openingBalance)}
+                          {formatCurrency(acc.openingBalance, currency, lang)}
                         </td>
                         <td className="px-3 text-right tabular-data text-[#374151]">
-                          {formatRupiah(acc.inflow)}
+                          {formatCurrency(acc.inflow, currency, lang)}
                         </td>
                         <td className="px-3 text-right tabular-data text-[#374151]">
-                          {formatRupiah(acc.outflow)}
+                          {formatCurrency(acc.outflow, currency, lang)}
                         </td>
                         <td className="px-3 text-right tabular-data text-[#4B5563]">
-                          {netTransfer >= 0 ? `+${formatRupiah(netTransfer)}` : formatRupiah(netTransfer)}
+                          {netTransfer >= 0 ? `+${formatCurrency(netTransfer, currency, lang)}` : formatCurrency(netTransfer, currency, lang)}
                         </td>
                         <td className="px-3 text-right tabular-data font-semibold text-[#111827]">
-                          {formatRupiah(acc.closingBalance)}
+                          {formatCurrency(acc.closingBalance, currency, lang)}
                         </td>
                       </tr>
                     );
@@ -367,10 +368,10 @@ export const ReportsPage: React.FC = () => {
                     <XAxis dataKey="period" tick={{ fontSize: 10, fill: '#6B7280' }} />
                     <YAxis
                       tick={{ fontSize: 10, fill: '#6B7280' }}
-                      tickFormatter={(v) => formatCompactRupiah(Number(v), lang)}
+                      tickFormatter={(v) => formatCompactCurrency(Number(v), currency, lang)}
                     />
                     <Tooltip
-                      formatter={(value: any) => formatRupiah(Number(value))}
+                      formatter={(value: any) => formatCurrency(Number(value), currency, lang)}
                       contentStyle={{ fontSize: 11, borderRadius: 3, borderColor: '#C4CBD4' }}
                     />
                     <Bar dataKey="income" name={t('ledger.typeIncome')} fill="#9CA3AF" radius={[2, 2, 0, 0]} />
@@ -392,8 +393,8 @@ export const ReportsPage: React.FC = () => {
                     {data.monthlyTrend.map((m) => (
                       <tr key={m.period} className="h-8 border-b border-[#ECEFF2] last:border-b-0">
                         <td className="px-3 font-medium text-[#111827]">{m.period}</td>
-                        <td className="px-3 text-right text-[#374151]">{formatRupiah(m.income)}</td>
-                        <td className="px-3 text-right text-[#111827]">{formatRupiah(m.expense)}</td>
+                        <td className="px-3 text-right text-[#374151]">{formatCurrency(m.income, currency, lang)}</td>
+                        <td className="px-3 text-right text-[#111827]">{formatCurrency(m.expense, currency, lang)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -428,16 +429,16 @@ export const ReportsPage: React.FC = () => {
                   <tr key={row.id || 'uncat'} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
                     <td className="px-3 font-medium text-[#111827]">{row.name}</td>
                     <td className="px-3 text-right tabular-data text-[#4B5563]">
-                      {formatRupiah(row.budgetAllocation)}
+                      {formatCurrency(row.budgetAllocation, currency, lang)}
                     </td>
                     <td className="px-3 text-right tabular-data font-medium text-[#111827]">
-                      {formatRupiah(row.actual)}
+                      {formatCurrency(row.actual, currency, lang)}
                     </td>
                     <td className="px-3 text-right tabular-data text-[#6B7280]">
-                      {formatRupiah(row.prevActual)}
+                      {formatCurrency(row.prevActual, currency, lang)}
                     </td>
                     <td className="px-3 text-right tabular-data font-medium text-[#111827]">
-                      {formatRupiah(row.variance)}
+                      {formatCurrency(row.variance, currency, lang)}
                     </td>
                     <td className="px-3 text-right tabular-data text-[#374151]">
                       {row.budgetAllocation > 0 ? `${row.utilizationPct}%` : '-'}
@@ -449,13 +450,13 @@ export const ReportsPage: React.FC = () => {
                 <tr className="h-9 bg-[#F7F8FA] border-t border-[#DFE3E8] font-semibold text-[#111827]">
                   <td className="px-3 uppercase tracking-wider text-[11px]">{t('breakdown.total')}</td>
                   <td className="px-3 text-right tabular-data text-xs text-[#4B5563]">
-                    {formatRupiah(totalCatBudget)}
+                    {formatCurrency(totalCatBudget, currency, lang)}
                   </td>
-                  <td className="px-3 text-right tabular-data text-xs">{formatRupiah(totalCatActual)}</td>
+                  <td className="px-3 text-right tabular-data text-xs">{formatCurrency(totalCatActual, currency, lang)}</td>
                   <td className="px-3 text-right tabular-data text-xs text-[#6B7280]">
-                    {formatRupiah(totalCatPrev)}
+                    {formatCurrency(totalCatPrev, currency, lang)}
                   </td>
-                  <td className="px-3 text-right tabular-data text-xs">{formatRupiah(totalCatVariance)}</td>
+                  <td className="px-3 text-right tabular-data text-xs">{formatCurrency(totalCatVariance, currency, lang)}</td>
                   <td className="px-3 text-right tabular-data text-xs">
                     {totalCatBudget > 0 ? `${totalCatUtil}%` : '-'}
                   </td>
@@ -514,7 +515,7 @@ export const ReportsPage: React.FC = () => {
                       <td className="px-3 font-medium text-[#111827]">{item.description}</td>
                       <td className="px-3 text-[#4B5563] whitespace-nowrap">{item.categoryName}</td>
                       <td className="px-3 text-right tabular-data font-semibold text-[#111827] whitespace-nowrap">
-                        {formatRupiah(item.totalPrice)}
+                        {formatCurrency(item.totalPrice, currency, lang)}
                       </td>
                     </tr>
                   ))

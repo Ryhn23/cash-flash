@@ -4,8 +4,9 @@ import { z } from 'zod';
 import { eq, and, or } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
-import { cashAccounts, transactions } from '../db/schema.js';
+import { cashAccounts, transactions, type FinancialGroup } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
+import { SUPPORTED_CURRENCIES, roundForCurrency } from '../utils/currency.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
@@ -27,7 +28,8 @@ const accountInputSchema = z.object({
     .transform((v) => (v ? stripHtml(v) : null))
     .nullable()
     .optional(),
-  initialBalance: z.number().int().finite().min(0, 'Saldo awal tidak boleh negatif').default(0),
+  currency: z.enum(SUPPORTED_CURRENCIES).nullable().optional(),
+  initialBalance: z.number().finite().min(0, 'Saldo awal tidak boleh negatif').default(0),
   isDefault: z.number().int().min(0).max(1).optional(),
 });
 
@@ -47,7 +49,9 @@ accountsRouter.post(
   async (c) => {
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
+    const group = c.get('group') as FinancialGroup;
     const body = c.req.valid('json');
+    const initialBalance = roundForCurrency(body.initialBalance, group.currency);
 
     const existing = db
       .select({ id: cashAccounts.id })
@@ -73,7 +77,8 @@ accountsRouter.post(
           name: body.name,
           accountType: body.accountType,
           accountNumber: body.accountNumber || null,
-          initialBalance: body.initialBalance,
+          currency: body.currency ?? null,
+          initialBalance,
           isDefault,
         })
         .run();
@@ -90,7 +95,8 @@ accountsRouter.post(
       newValues: {
         name: body.name,
         accountType: body.accountType,
-        initialBalance: body.initialBalance,
+        currency: body.currency ?? null,
+        initialBalance,
       },
     });
 
@@ -107,6 +113,7 @@ accountsRouter.patch(
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
     const accountId = c.req.param('accountId');
+    const group = c.get('group') as FinancialGroup;
     const body = c.req.valid('json');
 
     const current = db
@@ -134,7 +141,8 @@ accountsRouter.patch(
     if (body.name !== undefined) updates.name = body.name;
     if (body.accountType !== undefined) updates.accountType = body.accountType;
     if (body.accountNumber !== undefined) updates.accountNumber = body.accountNumber;
-    if (body.initialBalance !== undefined) updates.initialBalance = body.initialBalance;
+    if (body.currency !== undefined) updates.currency = body.currency;
+    if (body.initialBalance !== undefined) updates.initialBalance = roundForCurrency(body.initialBalance, group.currency);
     if (body.isDefault !== undefined) updates.isDefault = body.isDefault;
 
     db.transaction((tx) => {
@@ -160,6 +168,7 @@ accountsRouter.patch(
       oldValues: {
         name: current.name,
         accountType: current.accountType,
+        currency: current.currency,
         initialBalance: current.initialBalance,
         isDefault: current.isDefault,
       },

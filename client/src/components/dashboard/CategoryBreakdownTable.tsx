@@ -1,19 +1,21 @@
 import React from 'react';
 import type { CategoryBreakdownItem } from '../../types/index.js';
-import { formatRupiah } from '../../utils/format.js';
+import { formatCurrency } from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
 export interface CategoryBreakdownTableProps {
   categories: CategoryBreakdownItem[];
   totalExpense: number;
+  currency?: string;
 }
 
 export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
   categories,
   totalExpense,
+  currency = 'IDR',
 }) => {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const totalCount = categories.reduce((sum, c) => sum + c.count, 0);
   const totalAllocation = categories.reduce((sum, c) => sum + c.allocation, 0);
 
@@ -60,10 +62,10 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
                     {cat.count}
                   </td>
                   <td className="px-3 text-right tabular-data text-[#6B7280]">
-                    {cat.allocation > 0 ? formatRupiah(cat.allocation) : '-'}
+                    {cat.allocation > 0 ? formatCurrency(cat.allocation, currency, lang) : '-'}
                   </td>
                   <td className="px-3 text-right tabular-data font-semibold text-[#111827]">
-                    {formatRupiah(cat.total)}
+                    {formatCurrency(cat.total, currency, lang)}
                   </td>
                   <td className="px-3 text-right tabular-data text-[#4B5563]">
                     {cat.percentage}%
@@ -79,10 +81,10 @@ export const CategoryBreakdownTable: React.FC<CategoryBreakdownTableProps> = ({
               </td>
               <td className="px-3 text-right tabular-data text-xs">{totalCount}</td>
               <td className="px-3 text-right tabular-data text-xs text-[#6B7280]">
-                {totalAllocation > 0 ? formatRupiah(totalAllocation) : '-'}
+                {totalAllocation > 0 ? formatCurrency(totalAllocation, currency, lang) : '-'}
               </td>
               <td className="px-3 text-right tabular-data text-xs text-[#111827]">
-                {formatRupiah(totalExpense)}
+                {formatCurrency(totalExpense, currency, lang)}
               </td>
               <td className="px-3 text-right tabular-data text-xs">
                 {totalExpense > 0 ? '100%' : '0%'}

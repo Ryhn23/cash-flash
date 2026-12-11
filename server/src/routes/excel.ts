@@ -19,6 +19,7 @@ import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { stripHtml } from '../utils/security.js';
+import { SUPPORTED_CURRENCIES } from '../utils/currency.js';
 import { recordAuditLog } from '../services/audit.js';
 import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
 import { getGroupAccountBalances } from '../services/accounts.js';
@@ -86,6 +87,7 @@ excelRouter.get('/:groupId/import/template', requireGroupAccess('EDITOR'), async
 
   const templateBuffer = await generateImportTemplateWorkbook({
     groupName: group.name,
+    currency: group.currency || 'IDR',
     organizationName: getOrganizationName(),
     categories,
     accounts,
@@ -117,6 +119,9 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
       unit: transactions.unit,
       unitPrice: transactions.unitPrice,
       totalPrice: transactions.totalPrice,
+      currency: transactions.currency,
+      exchangeRate: transactions.exchangeRate,
+      originalTotalPrice: transactions.originalTotalPrice,
       approvalStatus: transactions.approvalStatus,
       dataStatus: transactions.dataStatus,
       creatorName: users.name,
@@ -172,6 +177,9 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     unit: t.unit,
     unitPrice: t.unitPrice,
     totalPrice: t.totalPrice,
+    currency: t.currency,
+    exchangeRate: t.exchangeRate,
+    originalTotalPrice: t.originalTotalPrice,
     approvalStatus: t.approvalStatus,
     dataStatus: t.dataStatus,
     attachments: (docTitlesByTx.get(t.id) || []).join(', '),
@@ -180,6 +188,7 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
   }));
 
   const excelBuffer = await generateSafirExcelWorkbook(group.name, exportData, catList, {
+    currency: group.currency || 'IDR',
     organizationName: getOrganizationName(),
     accounts: accountBalances,
   });
@@ -199,6 +208,7 @@ excelRouter.post(
   importRateLimiter,
   async (c) => {
     const groupId = c.req.param('groupId');
+    const group = c.get('group') as FinancialGroup;
     const body = await c.req.parseBody();
     const file = body['file'];
 
@@ -221,7 +231,7 @@ excelRouter.post(
       .all();
 
     try {
-      const report = await parseAndValidateExcel(fileBuffer, groupId, categories, accounts);
+      const report = await parseAndValidateExcel(fileBuffer, groupId, categories, accounts, group.currency || 'IDR');
       return c.json({ success: true, report });
     } catch (err: any) {
       return c.json({ success: false, error: err.message || 'Gagal memproses berkas Excel' }, 400);
@@ -249,7 +259,11 @@ excelRouter.post(
             quantity: z.number().finite().positive().max(1_000_000_000),
             unit: z.string().trim().min(1).max(50).transform(stripHtml),
             unitPrice: z.number().finite().min(0).max(100_000_000_000_000),
-            totalPrice: z.number().int().finite().min(0).max(100_000_000_000_000),
+            totalPrice: z.number().finite().min(0).max(100_000_000_000_000),
+            currency: z.enum(SUPPORTED_CURRENCIES).optional(),
+            exchangeRate: z.number().finite().positive().optional(),
+            originalUnitPrice: z.number().finite().min(0).nullable().optional(),
+            originalTotalPrice: z.number().finite().min(0).nullable().optional(),
             type: z.enum(['EXPENSE', 'INCOME']).default('EXPENSE'),
             note: z.string().trim().max(500).transform(stripHtml).optional(),
           })

@@ -14,6 +14,7 @@ import {
   type FinancialGroup,
 } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
+import { SUPPORTED_CURRENCIES, normalizeCurrency, roundForCurrency } from '../utils/currency.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
@@ -99,7 +100,11 @@ const transactionBaseSchema = z.object({
   quantity: z.number().finite().positive('Jumlah harus lebih dari 0').max(1_000_000_000, 'Jumlah maksimal 1 milyar').default(1),
   unit: z.string().trim().min(1, 'Satuan wajib diisi').max(50, 'Satuan maksimal 50 karakter').transform(stripHtml).default('Unit'),
   unitPrice: z.number().finite().min(0, 'Harga satuan tidak boleh negatif').max(100_000_000_000_000, 'Harga satuan melebihi batas sistem').optional(),
-  totalPrice: z.number().int().finite().min(0, 'Total harga tidak boleh negatif').max(100_000_000_000_000, 'Total harga melebihi batas sistem').optional(),
+  totalPrice: z.number().finite().min(0, 'Total harga tidak boleh negatif').max(100_000_000_000_000, 'Total harga melebihi batas sistem').optional(),
+  currency: z.enum(SUPPORTED_CURRENCIES).optional(),
+  exchangeRate: z.number().finite().positive('Kurs konversi harus lebih dari 0').max(1_000_000_000, 'Kurs konversi terlalu besar').optional(),
+  originalUnitPrice: z.number().finite().min(0, 'Harga satuan asal tidak boleh negatif').max(100_000_000_000_000).nullable().optional(),
+  originalTotalPrice: z.number().finite().min(0, 'Total harga asal tidak boleh negatif').max(100_000_000_000_000).nullable().optional(),
   calcMode: z.enum(['FORWARD', 'REVERSE']).default('FORWARD'),
   verificationNote: z.string().trim().max(500, 'Catatan maksimal 500 karakter').transform(stripHtml).optional(),
   receiptPath: z.string().trim().max(255).nullable().optional(),
@@ -116,11 +121,133 @@ const transactionInputSchema = transactionBaseSchema.superRefine((data, ctx) => 
     if (data.accountId && data.transferAccountId && data.accountId === data.transferAccountId) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Rekening asal dan tujuan harus berbeda', path: ['transferAccountId'] });
     }
-    if (!data.totalPrice || data.totalPrice <= 0) {
+    if ((!data.totalPrice || data.totalPrice <= 0) && (!data.originalTotalPrice || data.originalTotalPrice <= 0)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Nominal transfer harus lebih dari 0', path: ['totalPrice'] });
     }
   }
 });
+
+interface ComputeAmountsInput {
+  type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
+  calcMode: 'FORWARD' | 'REVERSE';
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+  totalPrice: number;
+  currency?: string | null;
+  exchangeRate?: number | null;
+  originalUnitPrice?: number | null;
+  originalTotalPrice?: number | null;
+  groupCurrency: string;
+}
+
+type ComputeAmountsResult =
+  | {
+      ok: true;
+      quantity: number;
+      unit: string;
+      unitPrice: number;
+      totalPrice: number;
+      currency: string;
+      exchangeRate: number;
+      originalUnitPrice: number | null;
+      originalTotalPrice: number | null;
+    }
+  | { ok: false; error: string };
+
+function computeTransactionAmounts(input: ComputeAmountsInput): ComputeAmountsResult {
+  const baseCurrency = normalizeCurrency(input.groupCurrency);
+  const txCurrency = normalizeCurrency(input.currency, baseCurrency);
+  const isForeign = txCurrency !== baseCurrency;
+
+  let quantity = input.quantity;
+  let unit = input.unit;
+
+  if (!isForeign) {
+    let unitPrice = input.unitPrice || 0;
+    let totalPrice = input.totalPrice || 0;
+    if (input.type === 'TRANSFER') {
+      quantity = 1;
+      unit = 'Transfer';
+      totalPrice = roundForCurrency(totalPrice, baseCurrency);
+      unitPrice = totalPrice;
+      if (totalPrice <= 0) {
+        return { ok: false, error: 'Nominal transfer harus lebih dari 0' };
+      }
+    } else if (input.calcMode === 'REVERSE' && totalPrice > 0) {
+      totalPrice = roundForCurrency(totalPrice, baseCurrency);
+      unitPrice = totalPrice / quantity;
+    } else {
+      totalPrice = roundForCurrency(quantity * unitPrice, baseCurrency);
+    }
+    return {
+      ok: true,
+      quantity,
+      unit,
+      unitPrice,
+      totalPrice,
+      currency: baseCurrency,
+      exchangeRate: 1,
+      originalUnitPrice: null,
+      originalTotalPrice: null,
+    };
+  }
+
+  const rate = Number(input.exchangeRate);
+  if (!Number.isFinite(rate) || rate <= 0) {
+    return {
+      ok: false,
+      error: 'Kurs konversi wajib diisi dan lebih dari 0 untuk transaksi mata uang asing',
+    };
+  }
+
+  let originalUnitPrice = input.originalUnitPrice ?? input.unitPrice ?? 0;
+  let originalTotalPrice = input.originalTotalPrice ?? input.totalPrice ?? 0;
+
+  if (input.type === 'TRANSFER') {
+    quantity = 1;
+    unit = 'Transfer';
+    originalTotalPrice = roundForCurrency(originalTotalPrice, txCurrency);
+    if (originalTotalPrice <= 0) {
+      return { ok: false, error: 'Nominal transfer harus lebih dari 0' };
+    }
+    originalUnitPrice = originalTotalPrice;
+    const totalPrice = roundForCurrency(originalTotalPrice * rate, baseCurrency);
+    return {
+      ok: true,
+      quantity,
+      unit,
+      unitPrice: totalPrice,
+      totalPrice,
+      currency: txCurrency,
+      exchangeRate: rate,
+      originalUnitPrice,
+      originalTotalPrice,
+    };
+  }
+
+  if (input.calcMode === 'REVERSE' && originalTotalPrice > 0) {
+    originalTotalPrice = roundForCurrency(originalTotalPrice, txCurrency);
+    originalUnitPrice = originalTotalPrice / quantity;
+  } else {
+    originalTotalPrice = roundForCurrency(quantity * originalUnitPrice, txCurrency);
+  }
+
+  const totalPrice = roundForCurrency(originalTotalPrice * rate, baseCurrency);
+  const unitPrice = quantity > 0 ? totalPrice / quantity : totalPrice;
+
+  return {
+    ok: true,
+    quantity,
+    unit,
+    unitPrice,
+    totalPrice,
+    currency: txCurrency,
+    exchangeRate: rate,
+    originalUnitPrice,
+    originalTotalPrice,
+  };
+}
 
 // GET /api/groups/:groupId/transactions - List transactions with push-down SQL filters
 transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), async (c) => {
@@ -198,6 +325,10 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
       unit: transactions.unit,
       unitPrice: transactions.unitPrice,
       totalPrice: transactions.totalPrice,
+      currency: transactions.currency,
+      exchangeRate: transactions.exchangeRate,
+      originalUnitPrice: transactions.originalUnitPrice,
+      originalTotalPrice: transactions.originalTotalPrice,
       dataStatus: transactions.dataStatus,
       approvalStatus: transactions.approvalStatus,
       approvedBy: transactions.approvedBy,
@@ -309,28 +440,27 @@ transactionsRouter.post(
       resolvedTransferAccountId = null;
     }
 
-    // Dual-Direction Auto-Calculation:
-    let quantity = body.quantity;
-    let unit = body.unit;
-    let unitPrice = body.unitPrice || 0;
-    let totalPrice = body.totalPrice || 0;
-    let categoryId = body.categoryId || null;
+    // Dual-Direction & Multi-Currency Auto-Calculation:
+    const computed = computeTransactionAmounts({
+      type: body.type,
+      calcMode: body.calcMode,
+      quantity: body.quantity,
+      unit: body.unit,
+      unitPrice: body.unitPrice || 0,
+      totalPrice: body.totalPrice || 0,
+      currency: body.currency,
+      exchangeRate: body.exchangeRate,
+      originalUnitPrice: body.originalUnitPrice,
+      originalTotalPrice: body.originalTotalPrice,
+      groupCurrency: group.currency || 'IDR',
+    });
 
-    if (body.type === 'TRANSFER') {
-      categoryId = null;
-      quantity = 1;
-      unit = 'Transfer';
-      totalPrice = Math.round(totalPrice);
-      unitPrice = totalPrice;
-    } else if (body.calcMode === 'REVERSE' && totalPrice > 0) {
-      // Mode B (Reverse Split from Receipt Total):
-      // Exact integer Total Harga preserved, Harga Satuan computed
-      unitPrice = totalPrice / quantity;
-    } else {
-      // Mode A (Default Forward):
-      // Input Qty & Unit Price -> compute rounded Total Harga
-      totalPrice = Math.round(quantity * unitPrice);
+    if (!computed.ok) {
+      return c.json({ success: false, error: computed.error }, 400);
     }
+
+    const { quantity, unit, unitPrice, totalPrice, currency, exchangeRate, originalUnitPrice, originalTotalPrice } = computed;
+    const categoryId = body.type === 'TRANSFER' ? null : (body.categoryId || null);
 
     // Approval status assignment
     const requiresApproval =
@@ -356,6 +486,10 @@ transactionsRouter.post(
         unit,
         unitPrice,
         totalPrice,
+        currency,
+        exchangeRate,
+        originalUnitPrice,
+        originalTotalPrice,
         dataStatus: 'OK',
         approvalStatus,
         verificationNote: body.verificationNote || null,
@@ -390,6 +524,10 @@ transactionsRouter.post(
         txDate: body.txDate,
         description: body.description,
         totalPrice,
+        currency,
+        ...(currency !== normalizeCurrency(group.currency)
+          ? { exchangeRate, originalTotalPrice }
+          : {}),
         categoryId: body.categoryId,
       },
     });
@@ -481,21 +619,43 @@ transactionsRouter.patch(
       }
     }
 
-    const nextType = body.type || currentTx.type;
-    let quantity = body.quantity !== undefined ? body.quantity : currentTx.quantity;
-    let unitPrice = body.unitPrice !== undefined ? body.unitPrice : currentTx.unitPrice;
-    let totalPrice = body.totalPrice !== undefined ? body.totalPrice : currentTx.totalPrice;
+    const nextType = (body.type || currentTx.type) as 'EXPENSE' | 'INCOME' | 'TRANSFER';
+    const nextGroupCurrency = normalizeCurrency(group.currency);
+    const nextCurrency = normalizeCurrency(body.currency || currentTx.currency, nextGroupCurrency);
+    const nextCalcMode = body.calcMode || 'FORWARD';
+    const nextQuantity = body.quantity !== undefined ? body.quantity : currentTx.quantity;
+    const nextUnit = body.unit || currentTx.unit;
+    const nextRate = body.exchangeRate !== undefined ? body.exchangeRate : currentTx.exchangeRate;
 
-    if (nextType === 'TRANSFER') {
-      quantity = 1;
-      totalPrice = Math.round(totalPrice);
-      unitPrice = totalPrice;
-    } else if (body.calcMode === 'REVERSE' && body.totalPrice !== undefined) {
-      totalPrice = Math.round(body.totalPrice);
-      unitPrice = totalPrice / quantity;
-    } else if (body.unitPrice !== undefined || body.quantity !== undefined) {
-      totalPrice = Math.round(quantity * unitPrice);
+    const computed = computeTransactionAmounts({
+      type: nextType,
+      calcMode: nextCalcMode,
+      quantity: nextQuantity,
+      unit: nextUnit,
+      unitPrice: body.unitPrice !== undefined ? body.unitPrice : currentTx.unitPrice,
+      totalPrice: body.totalPrice !== undefined ? body.totalPrice : currentTx.totalPrice,
+      currency: nextCurrency,
+      exchangeRate: nextRate,
+      originalUnitPrice:
+        body.originalUnitPrice !== undefined
+          ? body.originalUnitPrice
+          : nextCurrency === currentTx.currency
+            ? currentTx.originalUnitPrice
+            : body.unitPrice,
+      originalTotalPrice:
+        body.originalTotalPrice !== undefined
+          ? body.originalTotalPrice
+          : nextCurrency === currentTx.currency
+            ? currentTx.originalTotalPrice
+            : body.totalPrice,
+      groupCurrency: nextGroupCurrency,
+    });
+
+    if (!computed.ok) {
+      return c.json({ success: false, error: computed.error }, 400);
     }
+
+    const { quantity, unitPrice, totalPrice, currency, exchangeRate, originalUnitPrice, originalTotalPrice } = computed;
 
     const setValues: Record<string, unknown> = {
       updatedBy: actor.id,
@@ -503,6 +663,10 @@ transactionsRouter.patch(
       quantity,
       unitPrice,
       totalPrice,
+      currency,
+      exchangeRate,
+      originalUnitPrice,
+      originalTotalPrice,
     };
 
     if (body.txDate) setValues.txDate = body.txDate;
@@ -511,7 +675,7 @@ transactionsRouter.patch(
     if (body.categoryId !== undefined) setValues.categoryId = nextType === 'TRANSFER' ? null : body.categoryId;
     if (body.accountId !== undefined) setValues.accountId = body.accountId;
     if (body.transferAccountId !== undefined) setValues.transferAccountId = nextType === 'TRANSFER' ? body.transferAccountId : null;
-    if (body.unit) setValues.unit = nextType === 'TRANSFER' ? 'Transfer' : body.unit;
+    if (body.unit || nextType === 'TRANSFER') setValues.unit = nextType === 'TRANSFER' ? 'Transfer' : computed.unit;
     if (body.verificationNote !== undefined) setValues.verificationNote = body.verificationNote;
     if (body.receiptPath !== undefined) setValues.receiptPath = body.receiptPath;
 

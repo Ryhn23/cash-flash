@@ -122,7 +122,7 @@ documentsRouter.get('/:groupId/documents/export', requireGroupAccess('VIEWER'), 
   const orgName = (
     db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, 'organization_name')).get()?.value || ''
   ).trim();
-  const excelBuffer = await generateDocumentsExcelWorkbook(group.name, documents, orgName);
+  const excelBuffer = await generateDocumentsExcelWorkbook(group.name, documents, orgName, group.currency || 'IDR');
 
   const safeFilename = `DOKUMEN_${group.slug.toUpperCase()}_${new Date().toISOString().split('T')[0]}.xlsx`;
   c.header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

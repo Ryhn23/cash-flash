@@ -10,7 +10,7 @@ import {
   type PaginationState,
 } from '@tanstack/react-table';
 import type { Transaction, GroupCategory, CashAccount, GroupRole } from '../../types/index.js';
-import { formatRupiah, formatQuantity } from '../../utils/format.js';
+import { formatCurrency, formatExchangeRate, formatQuantity } from '../../utils/format.js';
 import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
 import { useTranslation } from '../../i18n/index.js';
@@ -20,6 +20,7 @@ export interface TransactionTableProps {
   transactions: Transaction[];
   categories: GroupCategory[];
   accounts?: CashAccount[];
+  currency?: string;
   closedPeriodsSet?: Set<string>;
   userRole: GroupRole;
   isSuperAdmin: boolean;
@@ -43,6 +44,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
   transactions,
   categories,
   accounts = [],
+  currency = 'IDR',
   closedPeriodsSet,
   userRole,
   isSuperAdmin,
@@ -296,7 +298,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         header: () => <span className="text-right block">{t('ledger.colUnitPrice')}</span>,
         cell: (info) => (
           <div className="text-right tabular-data text-xs text-[#4B5563]">
-            {formatRupiah(info.getValue())}
+            {formatCurrency(info.getValue(), currency, lang)}
           </div>
         ),
       }),
@@ -304,18 +306,29 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
         header: () => <span className="text-right block">{t('ledger.colTotal')}</span>,
         cell: (info) => {
           const tx = info.row.original;
+          const isForeign = Boolean(tx.currency && tx.currency !== currency && tx.originalTotalPrice != null);
           return (
-            <div
-              className={clsx(
-                'text-right tabular-data text-xs font-semibold',
-                tx.approvalStatus === 'REJECTED'
-                  ? 'line-through text-[#9CA3AF]'
-                  : tx.type === 'TRANSFER'
-                  ? 'text-[#4B5563]'
-                  : 'text-[#111827]'
+            <div className="text-right tabular-data">
+              <div
+                className={clsx(
+                  'text-xs font-semibold',
+                  tx.approvalStatus === 'REJECTED'
+                    ? 'line-through text-[#9CA3AF]'
+                    : tx.type === 'TRANSFER'
+                    ? 'text-[#4B5563]'
+                    : 'text-[#111827]'
+                )}
+              >
+                {formatCurrency(info.getValue(), currency, lang)}
+              </div>
+              {isForeign && (
+                <div
+                  className="text-[10px] font-normal text-[#6B7280] whitespace-nowrap"
+                  title={`1 ${tx.currency} = ${formatExchangeRate(tx.exchangeRate || 1, lang)} ${currency}`}
+                >
+                  {formatCurrency(tx.originalTotalPrice!, tx.currency, lang)} @ {formatExchangeRate(tx.exchangeRate || 1, lang)}
+                </div>
               )}
-            >
-              {formatRupiah(info.getValue())}
             </div>
           );
         },
@@ -466,6 +479,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
       closedPeriodsSet,
       pagination.pageIndex,
       pagination.pageSize,
+      currency,
       lang,
       t,
       onEditTransaction,
@@ -569,14 +583,21 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             </span>
           </div>
 
-          <div
-            className={clsx(
-              'text-sm font-semibold tabular-data shrink-0',
-              isIncome ? 'text-[#15803D]' : 'text-[#111827]'
+          <div className="text-right shrink-0 tabular-data">
+            <div
+              className={clsx(
+                'text-sm font-semibold',
+                isIncome ? 'text-[#15803D]' : 'text-[#111827]'
+              )}
+            >
+              {isIncome ? '+' : ''}
+              {formatCurrency(tx.totalPrice, currency, lang)}
+            </div>
+            {tx.currency && tx.currency !== currency && tx.originalTotalPrice != null && (
+              <div className="text-[10px] text-[#6B7280]">
+                {formatCurrency(tx.originalTotalPrice, tx.currency, lang)} @ {formatExchangeRate(tx.exchangeRate || 1, lang)}
+              </div>
             )}
-          >
-            {isIncome ? '+' : ''}
-            {formatRupiah(tx.totalPrice)}
           </div>
         </div>
 
@@ -597,7 +618,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           <span>{tx.accountName || '-'}</span>
           <span>&bull;</span>
           <span>
-            {formatQuantity(tx.quantity, lang)} {tx.unit} &times; {formatRupiah(tx.unitPrice)}
+            {formatQuantity(tx.quantity, lang)} {tx.unit} &times; {formatCurrency(tx.unitPrice, currency, lang)}
           </span>
         </div>
 
@@ -936,7 +957,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-3 sm:px-4 py-3">
             <span className="label-sm">{t('ledger.tileTotalExpense')}</span>
             <div className="text-base sm:text-xl font-semibold tabular-data text-[#111827] mt-1 break-words">
-              {formatRupiah(telemetry.expenseTotal)}
+              {formatCurrency(telemetry.expenseTotal, currency, lang)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
               {t('ledger.outTxCount', { count: telemetry.expenseCount })}
@@ -946,7 +967,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-3 sm:px-4 py-3">
             <span className="label-sm">{t('ledger.tileTotalIncome')}</span>
             <div className="text-base sm:text-xl font-semibold tabular-data text-[#111827] mt-1 break-words">
-              {formatRupiah(telemetry.incomeTotal)}
+              {formatCurrency(telemetry.incomeTotal, currency, lang)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
               {t('ledger.inTxCount', { count: telemetry.incomeCount })}
@@ -1050,7 +1071,7 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                           ({group.rows.length})
                         </span>
                       </span>
-                      <span className="tabular-data shrink-0">{formatRupiah(group.totalExpense)}</span>
+                      <span className="tabular-data shrink-0">{formatCurrency(group.totalExpense, currency, lang)}</span>
                     </button>
                     {!isCollapsed && group.rows.map((row) => renderMobileTxCard(row.original))}
                   </div>
@@ -1143,12 +1164,12 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                             </div>
                           </td>
                           <td className="px-2.5 text-right font-semibold text-[#111827] tabular-data text-xs whitespace-nowrap">
-                            {formatRupiah(group.totalExpense)}
+                            {formatCurrency(group.totalExpense, currency, lang)}
                           </td>
                           <td colSpan={columns.length - 9} className="px-2.5 text-xs text-[#6B7280]">
                             {group.totalIncome > 0 && (
                               <span className="text-[#374151] tabular-data">
-                                +{formatRupiah(group.totalIncome)}
+                                +{formatCurrency(group.totalIncome, currency, lang)}
                               </span>
                             )}
                           </td>

@@ -7,7 +7,7 @@ import { KpiCards } from '../components/dashboard/KpiCards.js';
 import { CategoryBreakdownTable } from '../components/dashboard/CategoryBreakdownTable.js';
 import { SpendCharts, TopExpensesPanel } from '../components/dashboard/SpendCharts.js';
 import { Button } from '../components/ui/Button.js';
-import { formatRupiah, formatDateIndo } from '../utils/format.js';
+import { formatCurrency, formatDateIndo } from '../utils/format.js';
 import { useTranslation } from '../i18n/index.js';
 import clsx from 'clsx';
 
@@ -86,6 +86,7 @@ export const DashboardPage: React.FC = () => {
     );
   }
 
+  const groupCurrency = data?.currency || activeGroup.currency || 'IDR';
   const kpis = data?.kpis;
   const accountBalances = data?.accountBalances || [];
   const categories = data?.categoryBreakdown || [];
@@ -170,12 +171,12 @@ export const DashboardPage: React.FC = () => {
             <span>
               <strong>{t('dashboard.balanceDiffLabel')}</strong>{' '}
               <span className="tabular-data">
-                {t('dashboard.totalCash')} ({formatRupiah(kpis.sumFromLedger)}) &ne; {t('dashboard.totalBreakdown')} ({formatRupiah(kpis.sumFromCategoryBreakdown)})
+                {t('dashboard.totalCash')} ({formatCurrency(kpis.sumFromLedger, groupCurrency, lang)}) &ne; {t('dashboard.totalBreakdown')} ({formatCurrency(kpis.sumFromCategoryBreakdown, groupCurrency, lang)})
               </span>
             </span>
           </div>
           <span className="tabular-data font-semibold px-2 py-0.5 rounded-[3px] bg-white border border-[#C4CBD4]">
-            {t('dashboard.diff')} {formatRupiah(Math.abs(kpis.sumFromLedger - kpis.sumFromCategoryBreakdown))}
+            {t('dashboard.diff')} {formatCurrency(Math.abs(kpis.sumFromLedger - kpis.sumFromCategoryBreakdown), groupCurrency, lang)}
           </span>
         </div>
       )}
@@ -187,6 +188,7 @@ export const DashboardPage: React.FC = () => {
           <KpiCards
             kpis={kpis}
             timeline={timeline}
+            currency={groupCurrency}
             onFilterAnomalies={() => setActiveTab('ledger')}
           />
 
@@ -197,7 +199,7 @@ export const DashboardPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <span className="label-sm">{t('accounts.title')}</span>
                   <span className="text-xs font-semibold tabular-data text-[#111827]">
-                    &bull; {t('accounts.totalBalance')}: {formatRupiah(kpis.totalCashBalance || 0)}
+                    &bull; {t('accounts.totalBalance')}: {formatCurrency(kpis.totalCashBalance || 0, groupCurrency, lang)}
                   </span>
                 </div>
                 {(kpis.pendingApprovalCount || 0) > 0 && (
@@ -231,11 +233,12 @@ export const DashboardPage: React.FC = () => {
                           <div className="text-xs font-medium text-[#111827] truncate">{acc.name}</div>
                           <div className="text-[10px] text-[#6B7280] tabular-data truncate">
                             {acc.accountNumber || acc.accountType}
+                            {acc.currency && acc.currency !== groupCurrency ? ` · ${acc.currency}` : ''}
                           </div>
                         </div>
                       </div>
                       <div className="text-xs font-semibold tabular-data text-[#111827] shrink-0">
-                        {formatRupiah(acc.currentBalance)}
+                        {formatCurrency(acc.currentBalance, groupCurrency, lang)}
                       </div>
                     </div>
                   );
@@ -249,16 +252,18 @@ export const DashboardPage: React.FC = () => {
             categories={categories}
             timeline={timeline}
             totalExpense={kpis.totalExpense}
+            currency={groupCurrency}
           />
 
           {/* Row 3: Category Breakdown Table (7 cols) + Top Expenses Panel (5 cols) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
             <div className="lg:col-span-7">
-              <CategoryBreakdownTable categories={categories} totalExpense={kpis.totalExpense} />
+              <CategoryBreakdownTable categories={categories} totalExpense={kpis.totalExpense} currency={groupCurrency} />
             </div>
             <div className="lg:col-span-5">
               <TopExpensesPanel
                 topExpenses={topExpenses}
+                currency={groupCurrency}
                 onOpenLedger={() => setActiveTab('ledger')}
               />
             </div>

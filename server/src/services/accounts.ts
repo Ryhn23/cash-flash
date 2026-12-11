@@ -8,6 +8,7 @@ export interface AccountBalanceSummary {
   name: string;
   accountType: 'CASH' | 'BANK' | 'EWALLET' | 'PETTY_CASH';
   accountNumber: string | null;
+  currency: string | null;
   initialBalance: number;
   isDefault: number;
   createdAt: string;

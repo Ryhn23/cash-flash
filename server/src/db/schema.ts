@@ -34,6 +34,7 @@ export const financialGroups = sqliteTable('financial_groups', {
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
   description: text('description'),
+  currency: text('currency').notNull().default('IDR'),
   budgetLimit: integer('budget_limit').notNull().default(0),
   approvalEnabled: integer('approval_enabled').notNull().default(0),
   approvalThreshold: integer('approval_threshold').notNull().default(0),
@@ -81,6 +82,7 @@ export const cashAccounts = sqliteTable('cash_accounts', {
   name: text('name').notNull(),
   accountType: text('account_type', { enum: ['CASH', 'BANK', 'EWALLET', 'PETTY_CASH'] }).notNull().default('CASH'),
   accountNumber: text('account_number'),
+  currency: text('currency'),
   initialBalance: integer('initial_balance').notNull().default(0),
   isDefault: integer('is_default').notNull().default(0),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -114,7 +116,11 @@ export const transactions = sqliteTable('transactions', {
   quantity: real('quantity').notNull(),
   unit: text('unit').notNull(),
   unitPrice: real('unit_price').notNull(),
-  totalPrice: integer('total_price').notNull(), // Exact integer Rupiah
+  totalPrice: integer('total_price').notNull(), // Base currency amount (integer for IDR/JPY, 2 decimals for USD/EUR/etc.)
+  currency: text('currency').notNull().default('IDR'),
+  exchangeRate: real('exchange_rate').notNull().default(1),
+  originalUnitPrice: real('original_unit_price'),
+  originalTotalPrice: real('original_total_price'),
   dataStatus: text('data_status', { 
     enum: ['OK', 'INCOMPLETE', 'POTENTIAL_DUPLICATE', 'VERIFIED_DUPLICATE_OK'] 
   }).notNull().default('OK'),

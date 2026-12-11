@@ -4,7 +4,7 @@ import { Modal } from '../ui/Modal.js';
 import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { api } from '../../api/client.js';
-import { formatRupiah } from '../../utils/format.js';
+import { formatCurrency } from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
 import type { Transaction, DocumentsResponse, GroupDocument } from '../../types/index.js';
 import clsx from 'clsx';
@@ -14,6 +14,7 @@ export interface ReceiptModalProps {
   onClose: () => void;
   groupId: string;
   transaction: Transaction | null;
+  currency?: string;
   onUploadSuccess: () => void;
 }
 
@@ -22,10 +23,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   onClose,
   groupId,
   transaction,
+  currency = 'IDR',
   onUploadSuccess,
 }) => {
   const queryClient = useQueryClient();
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const [file, setFile] = useState<File | null>(null);
   const [uploadTitle, setUploadTitle] = useState('');
   const [isUploading, setIsUploading] = useState(false);
@@ -193,7 +195,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             <span className="text-[11px] text-[#6B7280] tabular-data">
               {t('docs.attachmentsCount', { count: attachedDocs.length })}
             </span>
-            <span className="tabular-data font-semibold text-[#111827]">{formatRupiah(transaction.totalPrice)}</span>
+            <span className="tabular-data font-semibold text-[#111827]">{formatCurrency(transaction.totalPrice, currency, lang)}</span>
           </div>
         </div>
 

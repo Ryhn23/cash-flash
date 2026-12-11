@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '../ui/Modal.js';
 import { Button } from '../ui/Button.js';
 import type { Transaction } from '../../types/index.js';
-import { formatRupiah } from '../../utils/format.js';
+import { formatCurrency } from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
 
 export interface ApprovalRejectModalProps {
@@ -10,6 +10,7 @@ export interface ApprovalRejectModalProps {
   onClose: () => void;
   onConfirm: (note: string) => Promise<void>;
   transaction: Transaction | null;
+  currency?: string;
 }
 
 export const ApprovalRejectModal: React.FC<ApprovalRejectModalProps> = ({
@@ -17,8 +18,9 @@ export const ApprovalRejectModal: React.FC<ApprovalRejectModalProps> = ({
   onClose,
   onConfirm,
   transaction,
+  currency = 'IDR',
 }) => {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +60,7 @@ export const ApprovalRejectModal: React.FC<ApprovalRejectModalProps> = ({
           <div className="font-semibold text-[#111827] truncate">{transaction.description}</div>
           <div className="text-[#6B7280] tabular-data flex items-center justify-between">
             <span>{transaction.txDate}</span>
-            <span className="font-semibold text-[#111827]">{formatRupiah(transaction.totalPrice)}</span>
+            <span className="font-semibold text-[#111827]">{formatCurrency(transaction.totalPrice, currency, lang)}</span>
           </div>
         </div>
 

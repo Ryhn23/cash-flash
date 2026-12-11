@@ -92,7 +92,7 @@ export const ActivityFeedDrawer: React.FC = () => {
                   </div>
                 ) : (
                   logs.map((log) => {
-                    const entry = formatAuditEntry(log, lang);
+                    const entry = formatAuditEntry(log, lang, activeGroup?.currency || 'IDR');
                     const isExpanded = expandedLogId === log.id;
 
                     return (

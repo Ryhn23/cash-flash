@@ -14,7 +14,7 @@ import { Input } from '../components/ui/Input.js';
 import { Modal } from '../components/ui/Modal.js';
 import { TablePagination } from '../components/ui/TablePagination.js';
 import { TransactionModal } from '../components/ledger/TransactionModal.js';
-import { formatRupiah, formatDateIndo } from '../utils/format.js';
+import { formatCurrency, formatDateIndo } from '../utils/format.js';
 import { useTranslation } from '../i18n/index.js';
 import clsx from 'clsx';
 
@@ -601,7 +601,7 @@ export const DocumentsPage: React.FC = () => {
                         </div>
                         <div className="text-[11px] text-[#6B7280] truncate mt-0.5">
                           {doc.transactionId
-                            ? `${doc.txDate} • ${formatRupiah(doc.txTotalPrice || 0)}`
+                            ? `${doc.txDate} • ${formatCurrency(doc.txTotalPrice || 0, activeGroup.currency || 'IDR', lang)}`
                             : t('docs.unlinkedLabel')}
                         </div>
                       </div>
@@ -708,7 +708,7 @@ export const DocumentsPage: React.FC = () => {
               <option value="">{t('docs.linkTxNone')}</option>
               {transactions.map((tx) => (
                 <option key={tx.id} value={tx.id}>
-                  {tx.txDate} &bull; {tx.description} ({formatRupiah(tx.totalPrice)})
+                  {tx.txDate} &bull; {tx.description} ({formatCurrency(tx.totalPrice, activeGroup.currency || 'IDR', lang)})
                 </option>
               ))}
             </select>
@@ -793,7 +793,7 @@ export const DocumentsPage: React.FC = () => {
                 <option value="">{t('docs.linkTxNone')}</option>
                 {transactions.map((tx) => (
                   <option key={tx.id} value={tx.id}>
-                    {tx.txDate} &bull; {tx.description} ({formatRupiah(tx.totalPrice)})
+                    {tx.txDate} &bull; {tx.description} ({formatCurrency(tx.totalPrice, activeGroup.currency || 'IDR', lang)})
                   </option>
                 ))}
               </select>
@@ -848,6 +848,7 @@ export const DocumentsPage: React.FC = () => {
         categories={catData?.categories || []}
         accounts={accountsData?.accounts || []}
         units={unitData?.units || ['Unit', 'Paket', 'Pcs']}
+        currency={activeGroup.currency || 'IDR'}
         onCreateCategory={
           user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER'
             ? async (name: string) => {

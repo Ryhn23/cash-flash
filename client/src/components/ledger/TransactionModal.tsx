@@ -3,8 +3,15 @@ import { Modal } from '../ui/Modal.js';
 import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { Select } from '../ui/Select.js';
-import type { Transaction, GroupCategory, CashAccount } from '../../types/index.js';
-import { formatRupiah, parseRupiahInput } from '../../utils/format.js';
+import type { Transaction, GroupCategory, CashAccount, CurrencyCode } from '../../types/index.js';
+import {
+  SUPPORTED_CURRENCIES,
+  formatCurrency,
+  getCurrencyDecimals,
+  getCurrencyPlaceholder,
+  parseCurrencyInput,
+  roundForCurrency,
+} from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
@@ -16,6 +23,7 @@ export interface TransactionModalProps {
   categories: GroupCategory[];
   accounts?: CashAccount[];
   units: string[];
+  currency?: CurrencyCode;
   onCreateCategory?: (name: string) => Promise<GroupCategory | null>;
   initialValues?: {
     description?: string;
@@ -31,11 +39,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   categories,
   accounts = [],
   units,
+  currency: groupCurrency = 'IDR',
   onCreateCategory,
   initialValues,
 }) => {
   const isEditing = !!transaction;
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
 
   const [calcMode, setCalcMode] = useState<'FORWARD' | 'REVERSE'>('FORWARD');
 
@@ -54,15 +63,30 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [unitPrice, setUnitPrice] = useState<number>(0);
   const [totalPrice, setTotalPrice] = useState<number>(0);
+  const [unitPriceText, setUnitPriceText] = useState<string>('');
+  const [totalPriceText, setTotalPriceText] = useState<string>('');
+  const [txCurrency, setTxCurrency] = useState<CurrencyCode>(groupCurrency);
+  const [rateInput, setRateInput] = useState<string>('');
+  const [isRateInverted, setIsRateInverted] = useState<boolean>(false);
   const [verificationNote, setVerificationNote] = useState<string>('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const defaultAcc = accounts.find((a) => a.isDefault === 1)?.id || accounts[0]?.id || '';
+    const defaultAccObj = accounts.find((a) => a.isDefault === 1) || accounts[0];
+    const defaultAcc = defaultAccObj?.id || '';
     const secondAcc = accounts.find((a) => a.id !== defaultAcc)?.id || '';
     if (transaction) {
+      const existingCurrency = (transaction.currency as CurrencyCode) || groupCurrency;
+      const isForeignExisting = existingCurrency !== groupCurrency;
+      const displayUnit = isForeignExisting && transaction.originalUnitPrice != null
+        ? transaction.originalUnitPrice
+        : transaction.unitPrice;
+      const displayTotal = isForeignExisting && transaction.originalTotalPrice != null
+        ? transaction.originalTotalPrice
+        : transaction.totalPrice;
+
       setTxDate(transaction.txDate);
       setType(transaction.type);
       setDescription(transaction.description);
@@ -70,8 +94,17 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setAccountId(transaction.accountId || defaultAcc);
       setTransferAccountId(transaction.transferAccountId || secondAcc);
       setQuantity(transaction.quantity);
-      setUnitPrice(transaction.unitPrice);
-      setTotalPrice(transaction.totalPrice);
+      setTxCurrency(existingCurrency);
+      setIsRateInverted(false);
+      setRateInput(
+        isForeignExisting && transaction.exchangeRate && transaction.exchangeRate > 0
+          ? String(transaction.exchangeRate)
+          : ''
+      );
+      setUnitPrice(displayUnit);
+      setTotalPrice(displayTotal);
+      setUnitPriceText(displayUnit ? String(displayUnit) : '');
+      setTotalPriceText(displayTotal ? String(displayTotal) : '');
       setVerificationNote(transaction.verificationNote || '');
 
       if (units.includes(transaction.unit)) {
@@ -83,6 +116,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         setIsCustomUnit(true);
       }
     } else {
+      const initialCurr = (defaultAccObj?.currency as CurrencyCode) || groupCurrency;
       setTxDate(new Date().toISOString().split('T')[0]);
       setType('EXPENSE');
       setDescription(initialValues?.description || '');
@@ -93,15 +127,20 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       setUnit(units[0] || 'Unit');
       setCustomUnit('');
       setIsCustomUnit(false);
+      setTxCurrency(initialCurr);
+      setIsRateInverted(false);
+      setRateInput('');
       setUnitPrice(0);
       setTotalPrice(0);
+      setUnitPriceText('');
+      setTotalPriceText('');
       setVerificationNote('');
       setCalcMode('FORWARD');
     }
-      setError(null);
+    setError(null);
     setIsAddingCategory(false);
     setNewCategoryName('');
-  }, [transaction, isOpen, categories, accounts, units, initialValues]);
+  }, [transaction, isOpen, categories, accounts, units, initialValues, groupCurrency]);
 
   const handleQuickCreateCategory = async () => {
     const trimmed = newCategoryName.trim();
@@ -122,30 +161,88 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     }
   };
 
-  const handleQuantityChange = (val: number) => {
-    const qty = Math.max(0.001, val);
-    setQuantity(qty);
-    if (calcMode === 'FORWARD') {
-      setTotalPrice(Math.round(qty * unitPrice));
-    } else {
-      if (totalPrice > 0) {
-        setUnitPrice(totalPrice / qty);
+  const isForeignCurrency = txCurrency !== groupCurrency;
+  const parsedRate = parseFloat(rateInput);
+  const canonicalExchangeRate = isForeignCurrency
+    ? Number.isFinite(parsedRate) && parsedRate > 0
+      ? isRateInverted
+        ? 1 / parsedRate
+        : parsedRate
+      : 0
+    : 1;
+  const convertedBaseTotal = isForeignCurrency
+    ? roundForCurrency(totalPrice * canonicalExchangeRate, groupCurrency)
+    : roundForCurrency(totalPrice, groupCurrency);
+
+  const handleAccountSelect = (nextAccountId: string) => {
+    setAccountId(nextAccountId);
+    if (!isEditing) {
+      const acc = accounts.find((a) => a.id === nextAccountId);
+      if (acc?.currency) {
+        setTxCurrency(acc.currency);
+        setIsRateInverted(false);
       }
     }
   };
 
-  const handleUnitPriceChange = (val: number) => {
-    setUnitPrice(val);
+  const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
+    setTxCurrency(nextCurrency);
+    setIsRateInverted(false);
+    if (nextCurrency === groupCurrency) {
+      setRateInput('');
+    }
+    const roundedUnit = roundForCurrency(unitPrice, nextCurrency);
+    const roundedTotal = calcMode === 'FORWARD'
+      ? roundForCurrency(quantity * roundedUnit, nextCurrency)
+      : roundForCurrency(totalPrice, nextCurrency);
+    setUnitPrice(roundedUnit);
+    setTotalPrice(roundedTotal);
+    setUnitPriceText(roundedUnit ? String(roundedUnit) : '');
+    setTotalPriceText(roundedTotal ? String(roundedTotal) : '');
+  };
+
+  const handleToggleRateDirection = () => {
+    if (Number.isFinite(parsedRate) && parsedRate > 0) {
+      const inverted = 1 / parsedRate;
+      setRateInput(Number(inverted.toPrecision(8)).toString());
+    }
+    setIsRateInverted((v) => !v);
+  };
+
+  const handleQuantityChange = (val: number) => {
+    const qty = Math.max(0.001, val);
+    setQuantity(qty);
     if (calcMode === 'FORWARD') {
-      setTotalPrice(Math.round(quantity * val));
+      const nextTotal = roundForCurrency(qty * unitPrice, txCurrency);
+      setTotalPrice(nextTotal);
+      setTotalPriceText(nextTotal ? String(nextTotal) : '');
+    } else {
+      if (totalPrice > 0) {
+        const nextUnit = totalPrice / qty;
+        setUnitPrice(nextUnit);
+        setUnitPriceText(nextUnit ? nextUnit.toFixed(2) : '');
+      }
     }
   };
 
-  const handleTotalPriceChange = (val: number) => {
+  const handleUnitPriceChange = (val: number, rawText?: string) => {
+    setUnitPrice(val);
+    if (rawText !== undefined) setUnitPriceText(rawText);
+    if (calcMode === 'FORWARD') {
+      const nextTotal = roundForCurrency(quantity * val, txCurrency);
+      setTotalPrice(nextTotal);
+      setTotalPriceText(nextTotal ? String(nextTotal) : '');
+    }
+  };
+
+  const handleTotalPriceChange = (val: number, rawText?: string) => {
     setTotalPrice(val);
+    if (rawText !== undefined) setTotalPriceText(rawText);
     if (calcMode === 'REVERSE') {
       if (quantity > 0) {
-        setUnitPrice(val / quantity);
+        const nextUnit = val / quantity;
+        setUnitPrice(nextUnit);
+        setUnitPriceText(nextUnit ? nextUnit.toFixed(2) : '');
       }
     }
   };
@@ -153,10 +250,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const handleModeSwitch = (mode: 'FORWARD' | 'REVERSE') => {
     setCalcMode(mode);
     if (mode === 'FORWARD') {
-      setTotalPrice(Math.round(quantity * unitPrice));
+      const nextTotal = roundForCurrency(quantity * unitPrice, txCurrency);
+      setTotalPrice(nextTotal);
+      setTotalPriceText(nextTotal ? String(nextTotal) : '');
     } else {
       if (quantity > 0 && totalPrice > 0) {
-        setUnitPrice(totalPrice / quantity);
+        const nextUnit = totalPrice / quantity;
+        setUnitPrice(nextUnit);
+        setUnitPriceText(nextUnit ? nextUnit.toFixed(2) : '');
       }
     }
   };
@@ -170,6 +271,11 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       return;
     }
 
+    if (isForeignCurrency && canonicalExchangeRate <= 0) {
+      setError(t('currency.errRatePositive'));
+      return;
+    }
+
     if (type === 'TRANSFER') {
       if (!accountId || !transferAccountId || accountId === transferAccountId) {
         setError(t('accounts.errSameAccount'));
@@ -179,6 +285,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         setError(t('modal.errTotalPositive'));
         return;
       }
+      const baseTotal = isForeignCurrency ? convertedBaseTotal : roundForCurrency(totalPrice, groupCurrency);
       setIsSubmitting(true);
       try {
         await onSubmit({
@@ -189,8 +296,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           transferAccountId,
           quantity: 1,
           unit: 'Transfer',
-          unitPrice: totalPrice,
-          totalPrice,
+          unitPrice: baseTotal,
+          totalPrice: baseTotal,
+          currency: txCurrency,
+          exchangeRate: canonicalExchangeRate,
+          originalUnitPrice: isForeignCurrency ? roundForCurrency(totalPrice, txCurrency) : null,
+          originalTotalPrice: isForeignCurrency ? roundForCurrency(totalPrice, txCurrency) : null,
           calcMode: 'REVERSE',
           verificationNote: verificationNote.trim() || undefined,
         });
@@ -214,6 +325,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     }
 
     const finalUnit = isCustomUnit ? customUnit.trim() || 'Unit' : unit;
+    const baseTotal = isForeignCurrency ? convertedBaseTotal : roundForCurrency(totalPrice, groupCurrency);
+    const baseUnitPrice = quantity > 0 ? baseTotal / quantity : baseTotal;
 
     setIsSubmitting(true);
     try {
@@ -225,8 +338,12 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         accountId: accountId || null,
         quantity,
         unit: finalUnit,
-        unitPrice,
-        totalPrice,
+        unitPrice: baseUnitPrice,
+        totalPrice: baseTotal,
+        currency: txCurrency,
+        exchangeRate: canonicalExchangeRate,
+        originalUnitPrice: isForeignCurrency ? unitPrice : null,
+        originalTotalPrice: isForeignCurrency ? roundForCurrency(totalPrice, txCurrency) : null,
         calcMode,
         verificationNote: verificationNote.trim() || undefined,
         receiptPath: !isEditing ? initialValues?.receiptPath : undefined,
@@ -330,7 +447,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               <Select
                 label={t('accounts.fromAccount')}
                 value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
+                onChange={(e) => handleAccountSelect(e.target.value)}
                 required
               >
                 {accounts.map((a) => (
@@ -354,18 +471,42 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               </Select>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-                {t('accounts.transferAmount')} <span className="text-[#C92A2A]">*</span>
-              </label>
-              <input
-                type="text"
-                className="w-full input-base tabular-data font-semibold text-[#111827]"
-                value={totalPrice ? formatRupiah(totalPrice) : ''}
-                onChange={(e) => setTotalPrice(parseRupiahInput(e.target.value))}
-                placeholder="Rp 0"
-                required
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                  {t('accounts.transferAmount')} ({txCurrency}) <span className="text-[#C92A2A]">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="w-full input-base tabular-data font-semibold text-[#111827]"
+                  value={
+                    getCurrencyDecimals(txCurrency) === 0
+                      ? totalPrice
+                        ? formatCurrency(totalPrice, txCurrency, lang)
+                        : ''
+                      : totalPriceText
+                  }
+                  onChange={(e) => {
+                    const parsed = parseCurrencyInput(e.target.value, txCurrency);
+                    setTotalPrice(parsed);
+                    setTotalPriceText(e.target.value.replace(/[^0-9.,]/g, ''));
+                  }}
+                  placeholder={getCurrencyPlaceholder(txCurrency)}
+                  required
+                />
+              </div>
+
+              <Select
+                label={t('currency.label')}
+                value={txCurrency}
+                onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
+              >
+                {SUPPORTED_CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} ({c.symbol})
+                  </option>
+                ))}
+              </Select>
             </div>
           </div>
         ) : (
@@ -443,48 +584,62 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 <Select
                   label={t('accounts.selectAccount')}
                   value={accountId}
-                  onChange={(e) => setAccountId(e.target.value)}
+                  onChange={(e) => handleAccountSelect(e.target.value)}
                 >
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name}
+                      {a.name}{a.currency && a.currency !== groupCurrency ? ` (${a.currency})` : ''}
                     </option>
                   ))}
                 </Select>
               )}
             </div>
 
-            {/* Dual-Direction Calculation Mode Selector */}
-        <div className="flex items-center justify-between p-2 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px]">
+            {/* Dual-Direction Calculation Mode & Currency Selector */}
+        <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px]">
           <span className="text-xs font-semibold text-[#374151] flex items-center gap-1.5">
             <i className="fa-solid fa-calculator text-[#4B5563]" />
             <span>{t('modal.calcMethod')}</span>
           </span>
-          <div className="flex items-center gap-1 bg-white p-0.5 border border-[#C4CBD4] rounded-[3px]">
-            <button
-              type="button"
-              onClick={() => handleModeSwitch('FORWARD')}
-              className={clsx(
-                'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
-                calcMode === 'FORWARD'
-                  ? 'bg-[#1F2937] text-white'
-                  : 'text-[#4B5563] hover:text-[#111827]'
-              )}
+          <div className="flex items-center gap-2">
+            <select
+              aria-label={t('currency.txCurrency')}
+              value={txCurrency}
+              onChange={(e) => handleCurrencyChange(e.target.value as CurrencyCode)}
+              className="h-7 px-2 text-[11px] font-semibold bg-white border border-[#C4CBD4] rounded-[3px] text-[#111827] focus:outline-none focus:border-[#1F2937]"
             >
-              {t('modal.calcForward')}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleModeSwitch('REVERSE')}
-              className={clsx(
-                'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
-                calcMode === 'REVERSE'
-                  ? 'bg-[#1F2937] text-white'
-                  : 'text-[#4B5563] hover:text-[#111827]'
-              )}
-            >
-              {t('modal.calcReverse')}
-            </button>
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} ({c.symbol})
+                </option>
+              ))}
+            </select>
+            <div className="flex items-center gap-1 bg-white p-0.5 border border-[#C4CBD4] rounded-[3px]">
+              <button
+                type="button"
+                onClick={() => handleModeSwitch('FORWARD')}
+                className={clsx(
+                  'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
+                  calcMode === 'FORWARD'
+                    ? 'bg-[#1F2937] text-white'
+                    : 'text-[#4B5563] hover:text-[#111827]'
+                )}
+              >
+                {t('modal.calcForward')}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeSwitch('REVERSE')}
+                className={clsx(
+                  'px-2 py-0.5 text-[11px] font-medium rounded-[2px] transition-colors',
+                  calcMode === 'REVERSE'
+                    ? 'bg-[#1F2937] text-white'
+                    : 'text-[#4B5563] hover:text-[#111827]'
+                )}
+              >
+                {t('modal.calcReverse')}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -555,10 +710,21 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 'w-full input-base tabular-data',
                 calcMode === 'REVERSE' && 'bg-[#F7F8FA] text-[#4B5563]'
               )}
-              value={calcMode === 'REVERSE' ? unitPrice.toFixed(2) : unitPrice ? unitPrice.toString() : ''}
+              value={
+                calcMode === 'REVERSE'
+                  ? unitPrice.toFixed(2)
+                  : getCurrencyDecimals(txCurrency) === 0
+                    ? unitPrice
+                      ? unitPrice.toString()
+                      : ''
+                    : unitPriceText
+              }
               onChange={(e) => {
                 if (calcMode === 'FORWARD') {
-                  handleUnitPriceChange(parseRupiahInput(e.target.value));
+                  handleUnitPriceChange(
+                    parseCurrencyInput(e.target.value, txCurrency),
+                    e.target.value.replace(/[^0-9.,]/g, '')
+                  );
                 }
               }}
               readOnly={calcMode === 'REVERSE'}
@@ -577,19 +743,76 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 'w-full input-base tabular-data font-semibold',
                 calcMode === 'FORWARD' ? 'bg-[#ECEEF2] text-[#111827]' : 'bg-white text-[#111827]'
               )}
-              value={totalPrice ? formatRupiah(totalPrice) : ''}
+              value={
+                getCurrencyDecimals(txCurrency) === 0 || calcMode === 'FORWARD'
+                  ? totalPrice
+                    ? formatCurrency(totalPrice, txCurrency, lang)
+                    : ''
+                  : totalPriceText
+              }
               onChange={(e) => {
                 if (calcMode === 'REVERSE') {
-                  handleTotalPriceChange(parseRupiahInput(e.target.value));
+                  handleTotalPriceChange(
+                    parseCurrencyInput(e.target.value, txCurrency),
+                    e.target.value.replace(/[^0-9.,]/g, '')
+                  );
                 }
               }}
               readOnly={calcMode === 'FORWARD'}
-              placeholder="Rp 0"
+              placeholder={getCurrencyPlaceholder(txCurrency)}
               required
             />
           </div>
         </div>
           </>
+        )}
+
+        {/* Manual Exchange Rate & Live Conversion Preview (only when txCurrency !== groupCurrency) */}
+        {isForeignCurrency && (
+          <div className="p-2.5 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+            <div className="sm:col-span-7">
+              <label className="block text-[10px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                {t('currency.exchangeRate')} <span className="text-[#C92A2A]">*</span>
+              </label>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-medium text-[#4B5563] whitespace-nowrap tabular-data">
+                  1 {isRateInverted ? groupCurrency : txCurrency} =
+                </span>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.000001"
+                  className="flex-1 min-w-0 input-base tabular-data font-semibold text-[#111827]"
+                  placeholder="0"
+                  value={rateInput}
+                  onChange={(e) => setRateInput(e.target.value)}
+                  required
+                />
+                <span className="text-xs font-medium text-[#4B5563] whitespace-nowrap tabular-data">
+                  {isRateInverted ? txCurrency : groupCurrency}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleToggleRateDirection}
+                  title={t('currency.rateDirectionInvert')}
+                  className="w-7 h-8 rounded-[3px] border border-[#C4CBD4] bg-white hover:bg-[#ECEEF2] text-[#374151] flex items-center justify-center shrink-0 transition-colors"
+                >
+                  <i className="fa-solid fa-right-left text-[10px]" />
+                </button>
+              </div>
+            </div>
+
+            <div className="sm:col-span-5 sm:text-right">
+              <span className="block text-[10px] font-semibold text-[#6B7280] uppercase tracking-[0.03em]">
+                {t('currency.convertedPreview', { code: groupCurrency })}
+              </span>
+              <div className="text-sm font-semibold tabular-data text-[#111827] mt-0.5">
+                {canonicalExchangeRate > 0
+                  ? formatCurrency(convertedBaseTotal, groupCurrency, lang)
+                  : '-'}
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Row 5: Catatan / Keterangan */}

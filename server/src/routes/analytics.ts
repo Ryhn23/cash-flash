@@ -9,6 +9,7 @@ import {
 import { authMiddleware } from '../middleware/auth.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
 import { getGroupAccountBalances } from '../services/accounts.js';
+import { normalizeCurrency, roundForCurrency } from '../utils/currency.js';
 import type { AppEnv } from '../types/env.js';
 
 export const analyticsRouter = new Hono<AppEnv>();
@@ -55,6 +56,7 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
     .where(whereClause)
     .all();
 
+  const groupCurrency = normalizeCurrency(group.currency);
   const totalExpense = Number(kpiRow?.totalExpense || 0);
   const totalIncome = Number(kpiRow?.totalIncome || 0);
   const totalTransfer = Number(kpiRow?.totalTransfer || 0);
@@ -62,7 +64,7 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
   const expenseCount = Number(kpiRow?.expenseCount || 0);
   const incomeCount = Number(kpiRow?.incomeCount || 0);
   const maxExpense = Number(kpiRow?.maxExpense || 0);
-  const avgExpense = Math.round(Number(kpiRow?.avgExpense || 0));
+  const avgExpense = roundForCurrency(Number(kpiRow?.avgExpense || 0), groupCurrency);
   const minExpense = Number(kpiRow?.minExpense || 0);
   const receiptCount = Number(kpiRow?.receiptCount || 0);
   const receiptCoveragePct =
@@ -161,7 +163,7 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
   const sumFromLedger = totalExpense;
   const sumFromCategoryBreakdown = categoryBreakdown.reduce((sum, c) => sum + c.total, 0);
   const reconciliationStatus =
-    sumFromLedger === sumFromCategoryBreakdown && sumFromLedger === totalExpense
+    Math.abs(sumFromLedger - sumFromCategoryBreakdown) < 0.005
       ? 'OK - Sama'
       : 'Selisih';
 
@@ -202,6 +204,9 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       description: transactions.description,
       categoryId: transactions.categoryId,
       totalPrice: transactions.totalPrice,
+      currency: transactions.currency,
+      exchangeRate: transactions.exchangeRate,
+      originalTotalPrice: transactions.originalTotalPrice,
       dataStatus: transactions.dataStatus,
     })
     .from(transactions)
@@ -216,11 +221,15 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
     description: t.description,
     categoryName: t.categoryId ? categoryMap.get(t.categoryId) || 'Lainnya' : 'Belum dikategorikan',
     totalPrice: t.totalPrice,
+    currency: t.currency,
+    exchangeRate: t.exchangeRate,
+    originalTotalPrice: t.originalTotalPrice,
     dataStatus: t.dataStatus,
   }));
 
   return c.json({
     success: true,
+    currency: groupCurrency,
     kpis: {
       totalExpense,
       totalIncome,

@@ -1,5 +1,6 @@
 export type SystemRole = 'SUPER_ADMIN' | 'USER';
 export type GroupRole = 'GROUP_MANAGER' | 'EDITOR' | 'VIEWER';
+export type CurrencyCode = 'IDR' | 'USD' | 'EUR' | 'SGD' | 'MYR' | 'SAR' | 'AUD' | 'GBP' | 'JPY' | 'CNY';
 export type TransactionType = 'EXPENSE' | 'INCOME' | 'TRANSFER';
 export type DataStatus = 'OK' | 'INCOMPLETE' | 'POTENTIAL_DUPLICATE' | 'VERIFIED_DUPLICATE_OK';
 export type ApprovalStatus = 'APPROVED' | 'PENDING' | 'REJECTED';
@@ -25,6 +26,7 @@ export interface FinancialGroup {
   name: string;
   slug: string;
   description: string | null;
+  currency?: CurrencyCode;
   budgetLimit: number;
   approvalEnabled?: number;
   approvalThreshold?: number;
@@ -88,6 +90,7 @@ export interface CashAccount {
   name: string;
   accountType: AccountType;
   accountNumber: string | null;
+  currency?: CurrencyCode | null;
   initialBalance: number;
   isDefault: number;
   createdAt: string;
@@ -124,6 +127,7 @@ export interface FinancialReport {
   prevPeriod: string;
   isClosed: boolean;
   groupName: string;
+  currency?: CurrencyCode;
   budgetLimit: number;
   generatedAt: string;
   current: {
@@ -194,6 +198,10 @@ export interface Transaction {
   unit: string;
   unitPrice: number;
   totalPrice: number;
+  currency?: CurrencyCode;
+  exchangeRate?: number;
+  originalUnitPrice?: number | null;
+  originalTotalPrice?: number | null;
   dataStatus: DataStatus;
   approvalStatus?: ApprovalStatus;
   approvedBy?: string | null;
@@ -258,10 +266,14 @@ export interface TopExpenseItem {
   description: string;
   categoryName: string;
   totalPrice: number;
+  currency?: CurrencyCode;
+  exchangeRate?: number;
+  originalTotalPrice?: number | null;
   dataStatus: DataStatus;
 }
 
 export interface AnalyticsReport {
+  currency?: CurrencyCode;
   kpis: AnalyticsKpis;
   accountBalances?: CashAccount[];
   categoryBreakdown: CategoryBreakdownItem[];

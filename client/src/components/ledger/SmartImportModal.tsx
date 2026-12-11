@@ -4,8 +4,14 @@ import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { Select } from '../ui/Select.js';
 import { api } from '../../api/client.js';
-import type { GroupCategory, CashAccount } from '../../types/index.js';
-import { formatRupiah, parseRupiahInput } from '../../utils/format.js';
+import type { GroupCategory, CashAccount, CurrencyCode } from '../../types/index.js';
+import {
+  SUPPORTED_CURRENCIES,
+  formatCurrency,
+  getCurrencySymbol,
+  parseCurrencyInput,
+  roundForCurrency,
+} from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
@@ -16,6 +22,7 @@ export interface SmartImportModalProps {
   categories: GroupCategory[];
   accounts?: CashAccount[];
   units: string[];
+  currency?: CurrencyCode;
   onCreateCategory?: (name: string) => Promise<GroupCategory | null>;
   onSubmit: (data: any) => Promise<void>;
 }
@@ -27,6 +34,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
   categories,
   accounts = [],
   units,
+  currency: groupCurrency = 'IDR',
   onCreateCategory,
   onSubmit,
 }) => {
@@ -54,11 +62,24 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
   const [isCustomUnit, setIsCustomUnit] = useState(false);
   const [unitPrice, setUnitPrice] = useState<number>(0);
   const [totalPrice, setTotalPrice] = useState<number>(0);
+  const [txCurrency, setTxCurrency] = useState<CurrencyCode>(groupCurrency);
+  const [rateInput, setRateInput] = useState<string>('');
   const [verificationNote, setVerificationNote] = useState<string>('');
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
+
+  const isForeignCurrency = txCurrency !== groupCurrency;
+  const parsedRate = parseFloat(rateInput);
+  const canonicalExchangeRate = isForeignCurrency
+    ? Number.isFinite(parsedRate) && parsedRate > 0
+      ? parsedRate
+      : 0
+    : 1;
+  const convertedBaseTotal = isForeignCurrency
+    ? roundForCurrency(totalPrice * canonicalExchangeRate, groupCurrency)
+    : roundForCurrency(totalPrice, groupCurrency);
 
   const resetState = () => {
     setStep('UPLOAD');
@@ -83,6 +104,8 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
     setIsCustomUnit(false);
     setUnitPrice(0);
     setTotalPrice(0);
+    setTxCurrency(groupCurrency);
+    setRateInput('');
     setVerificationNote('');
     setCalcMode('FORWARD');
     setSaveError(null);
@@ -165,7 +188,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
       }
 
       setUnitPrice(scannedUnitPrice);
-      setTotalPrice(scannedTotal || Math.round(scannedUnitPrice * scannedQty));
+      setTotalPrice(scannedTotal || roundForCurrency(scannedUnitPrice * scannedQty, txCurrency));
 
       if (scanned.verificationNote) {
         setVerificationNote(scanned.verificationNote);
@@ -183,7 +206,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
     const qty = Math.max(0.001, val);
     setQuantity(qty);
     if (calcMode === 'FORWARD') {
-      setTotalPrice(Math.round(qty * unitPrice));
+      setTotalPrice(roundForCurrency(qty * unitPrice, txCurrency));
     } else {
       if (totalPrice > 0) {
         setUnitPrice(totalPrice / qty);
@@ -194,7 +217,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
   const handleUnitPriceChange = (val: number) => {
     setUnitPrice(val);
     if (calcMode === 'FORWARD') {
-      setTotalPrice(Math.round(quantity * val));
+      setTotalPrice(roundForCurrency(quantity * val, txCurrency));
     }
   };
 
@@ -210,7 +233,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
   const handleModeSwitch = (mode: 'FORWARD' | 'REVERSE') => {
     setCalcMode(mode);
     if (mode === 'FORWARD') {
-      setTotalPrice(Math.round(quantity * unitPrice));
+      setTotalPrice(roundForCurrency(quantity * unitPrice, txCurrency));
     } else {
       if (quantity > 0 && totalPrice > 0) {
         setUnitPrice(totalPrice / quantity);
@@ -234,8 +257,14 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
       setSaveError(t('modal.errTotalPositive'));
       return;
     }
+    if (isForeignCurrency && canonicalExchangeRate <= 0) {
+      setSaveError(t('currency.errRatePositive'));
+      return;
+    }
 
     const finalUnit = isCustomUnit ? customUnit.trim() || 'Unit' : unit;
+    const baseTotal = isForeignCurrency ? convertedBaseTotal : roundForCurrency(totalPrice, groupCurrency);
+    const baseUnitPrice = quantity > 0 ? baseTotal / quantity : baseTotal;
 
     setIsSaving(true);
     try {
@@ -247,8 +276,12 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
         accountId: accountId || null,
         quantity,
         unit: finalUnit,
-        unitPrice,
-        totalPrice,
+        unitPrice: baseUnitPrice,
+        totalPrice: baseTotal,
+        currency: txCurrency,
+        exchangeRate: canonicalExchangeRate,
+        originalUnitPrice: isForeignCurrency ? unitPrice : null,
+        originalTotalPrice: isForeignCurrency ? roundForCurrency(totalPrice, txCurrency) : null,
         calcMode,
         verificationNote: verificationNote.trim() || undefined,
         receiptPath,
@@ -547,46 +580,63 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
 
               {/* Mode switch & Pricing */}
               <div className="bg-[#F7F8FA] p-2.5 rounded-[3px] border border-[#DFE3E8] space-y-2">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-[#374151]">{t('modal.calcMethod')}</span>
-                  <div className="flex gap-1 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => handleModeSwitch('FORWARD')}
-                      className={clsx(
-                        'px-2 py-0.5 rounded-[2px] font-medium transition-colors',
-                        calcMode === 'FORWARD'
-                          ? 'bg-[#1F2937] text-white'
-                          : 'bg-white text-[#4B5563] border border-[#C4CBD4]'
-                      )}
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={txCurrency}
+                      onChange={(e) => {
+                        const next = e.target.value as CurrencyCode;
+                        setTxCurrency(next);
+                        if (next === groupCurrency) setRateInput('');
+                      }}
+                      className="h-6 px-1.5 text-[11px] font-semibold bg-white border border-[#C4CBD4] rounded-[2px] text-[#111827]"
                     >
-                      {t('modal.calcForward')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleModeSwitch('REVERSE')}
-                      className={clsx(
-                        'px-2 py-0.5 rounded-[2px] font-medium transition-colors',
-                        calcMode === 'REVERSE'
-                          ? 'bg-[#1F2937] text-white'
-                          : 'bg-white text-[#4B5563] border border-[#C4CBD4]'
-                      )}
-                    >
-                      {t('modal.calcReverse')}
-                    </button>
+                      {SUPPORTED_CURRENCIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex gap-1 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => handleModeSwitch('FORWARD')}
+                        className={clsx(
+                          'px-2 py-0.5 rounded-[2px] font-medium transition-colors',
+                          calcMode === 'FORWARD'
+                            ? 'bg-[#1F2937] text-white'
+                            : 'bg-white text-[#4B5563] border border-[#C4CBD4]'
+                        )}
+                      >
+                        {t('modal.calcForward')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleModeSwitch('REVERSE')}
+                        className={clsx(
+                          'px-2 py-0.5 rounded-[2px] font-medium transition-colors',
+                          calcMode === 'REVERSE'
+                            ? 'bg-[#1F2937] text-white'
+                            : 'bg-white text-[#4B5563] border border-[#C4CBD4]'
+                        )}
+                      >
+                        {t('modal.calcReverse')}
+                      </button>
+                    </div>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-[10px] font-semibold text-[#374151] uppercase mb-1">
-                      {t('modal.unitPrice')} (Rp)
+                      {t('modal.unitPrice')} ({getCurrencySymbol(txCurrency)})
                     </label>
                     <input
                       type="text"
                       readOnly={calcMode === 'REVERSE'}
-                      value={formatRupiah(unitPrice)}
-                      onChange={(e) => handleUnitPriceChange(parseRupiahInput(e.target.value))}
+                      value={formatCurrency(unitPrice, txCurrency, lang)}
+                      onChange={(e) => handleUnitPriceChange(parseCurrencyInput(e.target.value, txCurrency))}
                       className={clsx(
                         'w-full input-base tabular-data',
                         calcMode === 'REVERSE' && 'bg-[#ECEEF2] text-[#4B5563] cursor-not-allowed'
@@ -596,13 +646,13 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
 
                   <div>
                     <label className="block text-[10px] font-semibold text-[#374151] uppercase mb-1">
-                      {t('modal.totalPrice')} (Rp) *
+                      {t('modal.totalPrice')} ({getCurrencySymbol(txCurrency)}) *
                     </label>
                     <input
                       type="text"
                       readOnly={calcMode === 'FORWARD'}
-                      value={formatRupiah(totalPrice)}
-                      onChange={(e) => handleTotalPriceChange(parseRupiahInput(e.target.value))}
+                      value={formatCurrency(totalPrice, txCurrency, lang)}
+                      onChange={(e) => handleTotalPriceChange(parseCurrencyInput(e.target.value, txCurrency))}
                       className={clsx(
                         'w-full input-base tabular-data font-semibold text-[#111827]',
                         calcMode === 'FORWARD' && 'bg-[#ECEEF2] cursor-not-allowed'
@@ -610,6 +660,34 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                     />
                   </div>
                 </div>
+
+                {isForeignCurrency && (
+                  <div className="pt-2 border-t border-[#DFE3E8] grid grid-cols-2 gap-2 items-end">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-[#374151] uppercase mb-1">
+                        1 {txCurrency} = ({groupCurrency}) *
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0.000001"
+                        value={rateInput}
+                        onChange={(e) => setRateInput(e.target.value)}
+                        placeholder="0"
+                        className="w-full input-base tabular-data font-semibold text-[#111827]"
+                        required
+                      />
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[10px] font-semibold text-[#6B7280] uppercase">
+                        {t('currency.convertedPreview', { code: groupCurrency })}
+                      </span>
+                      <span className="text-xs font-semibold tabular-data text-[#111827]">
+                        {canonicalExchangeRate > 0 ? formatCurrency(convertedBaseTotal, groupCurrency, lang) : '-'}
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <Input

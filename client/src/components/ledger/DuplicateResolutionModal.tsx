@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal } from '../ui/Modal.js';
 import { Button } from '../ui/Button.js';
 import type { Transaction } from '../../types/index.js';
-import { formatRupiah } from '../../utils/format.js';
+import { formatCurrency } from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
 
 export interface DuplicateResolutionModalProps {
@@ -10,6 +10,7 @@ export interface DuplicateResolutionModalProps {
   onClose: () => void;
   onConfirm: (note: string) => Promise<void>;
   transaction: Transaction | null;
+  currency?: string;
   matchingDuplicates?: Transaction[];
 }
 
@@ -18,11 +19,12 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
   onClose,
   onConfirm,
   transaction,
+  currency = 'IDR',
 }) => {
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
 
   if (!transaction) return null;
 
@@ -73,7 +75,7 @@ export const DuplicateResolutionModal: React.FC<DuplicateResolutionModalProps> =
             </div>
             <div>
               <span className="text-[#6B7280] block text-[10px] uppercase">{t('modal.totalPrice')}</span>
-              <span className="font-semibold tabular-data">{formatRupiah(transaction.totalPrice)}</span>
+              <span className="font-semibold tabular-data">{formatCurrency(transaction.totalPrice, currency, lang)}</span>
             </div>
             <div className="col-span-2">
               <span className="text-[#6B7280] block text-[10px] uppercase">{t('ledger.colDesc')}</span>

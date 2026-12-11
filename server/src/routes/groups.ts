@@ -17,6 +17,7 @@ import {
   type FinancialGroup,
 } from '../db/schema.js';
 import { stripHtml } from '../utils/security.js';
+import { SUPPORTED_CURRENCIES, roundForCurrency, normalizeCurrency } from '../utils/currency.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { csrfProtection } from '../middleware/csrf.js';
 import { requireSuperAdmin, requireGroupAccess } from '../middleware/rbac.js';
@@ -41,7 +42,8 @@ const createGroupSchema = z.object({
     .regex(/^[a-z0-9-]+$/, 'Slug hanya boleh huruf kecil, angka, dan tanda hubung')
     .transform((val) => stripHtml(val).toLowerCase()),
   description: z.string().trim().optional().transform((val) => (val ? stripHtml(val) : '')),
-  budgetLimit: z.number().int().min(0).default(0),
+  currency: z.enum(SUPPORTED_CURRENCIES).default('IDR'),
+  budgetLimit: z.number().finite().min(0).default(0),
 });
 
 // GET /api/groups - List all groups user has access to
@@ -53,6 +55,7 @@ groupsRouter.get('/', async (c) => {
     name: string;
     slug: string;
     description: string | null;
+    currency: string;
     budgetLimit: number;
     isArchived: number;
     userRole: string;
@@ -121,7 +124,8 @@ groupsRouter.get('/', async (c) => {
 // POST /api/groups - Create financial group (SUPER_ADMIN only)
 groupsRouter.post('/', requireSuperAdmin, zValidator('json', createGroupSchema), async (c) => {
   const actor = c.get('user');
-  const { name, slug, description, budgetLimit } = c.req.valid('json');
+  const { name, slug, description, currency, budgetLimit } = c.req.valid('json');
+  const normalizedBudget = roundForCurrency(budgetLimit, currency);
 
   const existingSlug = db.select().from(financialGroups).where(eq(financialGroups.slug, slug)).get();
   if (existingSlug) {
@@ -138,7 +142,8 @@ groupsRouter.post('/', requireSuperAdmin, zValidator('json', createGroupSchema),
         name,
         slug,
         description,
-        budgetLimit,
+        currency,
+        budgetLimit: normalizedBudget,
         createdBy: actor.id,
       })
       .run();
@@ -183,7 +188,7 @@ groupsRouter.post('/', requireSuperAdmin, zValidator('json', createGroupSchema),
     action: 'CREATE_GROUP',
     entityType: 'GROUP',
     entityId: groupId,
-    newValues: { name, slug, budgetLimit },
+    newValues: { name, slug, currency, budgetLimit: normalizedBudget },
   });
 
   return c.json({ success: true, groupId });
@@ -219,9 +224,10 @@ groupsRouter.patch(
         .transform((val) => stripHtml(val).toLowerCase())
         .optional(),
       description: z.string().trim().transform(stripHtml).optional(),
-      budgetLimit: z.number().int().min(0).optional(),
+      currency: z.enum(SUPPORTED_CURRENCIES).optional(),
+      budgetLimit: z.number().finite().min(0).optional(),
       approvalEnabled: z.number().int().min(0).max(1).optional(),
-      approvalThreshold: z.number().int().min(0).optional(),
+      approvalThreshold: z.number().finite().min(0).optional(),
       isArchived: z.number().int().min(0).max(1).optional(),
     })
   ),
@@ -240,7 +246,18 @@ groupsRouter.patch(
       }
     }
 
-    db.update(financialGroups).set(updates).where(eq(financialGroups.id, groupId)).run();
+    const targetCurrency = normalizeCurrency(updates.currency || group.currency);
+    const sanitizedUpdates = {
+      ...updates,
+      ...(updates.budgetLimit !== undefined
+        ? { budgetLimit: roundForCurrency(updates.budgetLimit, targetCurrency) }
+        : {}),
+      ...(updates.approvalThreshold !== undefined
+        ? { approvalThreshold: roundForCurrency(updates.approvalThreshold, targetCurrency) }
+        : {}),
+    };
+
+    db.update(financialGroups).set(sanitizedUpdates).where(eq(financialGroups.id, groupId)).run();
 
     recordAuditLog({
       groupId,
@@ -251,12 +268,13 @@ groupsRouter.patch(
       oldValues: {
         name: group.name,
         slug: group.slug,
+        currency: group.currency,
         budgetLimit: group.budgetLimit,
         approvalEnabled: group.approvalEnabled,
         approvalThreshold: group.approvalThreshold,
         isArchived: group.isArchived,
       },
-      newValues: updates,
+      newValues: sanitizedUpdates,
     });
 
     return c.json({ success: true, message: 'Pengaturan grup berhasil diperbarui' });
@@ -520,13 +538,15 @@ groupsRouter.post(
     z.object({
       name: z.string().trim().min(1, 'Nama kategori wajib diisi').max(80, 'Nama kategori maksimal 80 karakter').transform(stripHtml),
       type: z.enum(['EXPENSE', 'INCOME']).default('EXPENSE'),
-      budgetAllocation: z.number().int().min(0).default(0),
+      budgetAllocation: z.number().finite().min(0).default(0),
     })
   ),
   async (c) => {
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
+    const group = c.get('group') as FinancialGroup;
     const { name, type, budgetAllocation } = c.req.valid('json');
+    const roundedAllocation = roundForCurrency(budgetAllocation, group.currency);
 
     const existing = db
       .select()
@@ -544,7 +564,7 @@ groupsRouter.post(
       groupId,
       name,
       type,
-      budgetAllocation,
+      budgetAllocation: roundedAllocation,
     };
 
     db.insert(groupCategories).values(createdCategory).run();
@@ -555,7 +575,7 @@ groupsRouter.post(
       action: 'CREATE_CATEGORY',
       entityType: 'CATEGORY',
       entityId: id,
-      newValues: { name, type, budgetAllocation },
+      newValues: { name, type, budgetAllocation: roundedAllocation },
     });
 
     return c.json({ success: true, categoryId: id, category: createdCategory });
@@ -571,13 +591,14 @@ groupsRouter.patch(
     z.object({
       name: z.string().trim().min(1, 'Nama kategori wajib diisi').max(80, 'Nama kategori maksimal 80 karakter').transform(stripHtml).optional(),
       type: z.enum(['EXPENSE', 'INCOME']).optional(),
-      budgetAllocation: z.number().int().min(0).optional(),
+      budgetAllocation: z.number().finite().min(0).optional(),
     })
   ),
   async (c) => {
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
     const categoryId = c.req.param('categoryId');
+    const group = c.get('group') as FinancialGroup;
     const updates = c.req.valid('json');
 
     const current = db
@@ -604,7 +625,9 @@ groupsRouter.patch(
     const setValues: Record<string, unknown> = {};
     if (updates.name !== undefined) setValues.name = updates.name;
     if (updates.type !== undefined) setValues.type = updates.type;
-    if (updates.budgetAllocation !== undefined) setValues.budgetAllocation = updates.budgetAllocation;
+    if (updates.budgetAllocation !== undefined) {
+      setValues.budgetAllocation = roundForCurrency(updates.budgetAllocation, group.currency);
+    }
 
     if (Object.keys(setValues).length > 0) {
       db.update(groupCategories)

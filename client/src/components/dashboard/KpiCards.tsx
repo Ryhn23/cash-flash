@@ -8,7 +8,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import type { AnalyticsKpis, TimelineItem } from '../../types/index.js';
-import { formatRupiah, formatDateIndo } from '../../utils/format.js';
+import { formatCurrency, formatDateIndo } from '../../utils/format.js';
 import { useAppStore } from '../../store/useAppStore.js';
 import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
@@ -16,12 +16,14 @@ import clsx from 'clsx';
 export interface KpiCardsProps {
   kpis: AnalyticsKpis;
   timeline?: TimelineItem[];
+  currency?: string;
   onFilterAnomalies?: () => void;
 }
 
 export const KpiCards: React.FC<KpiCardsProps> = ({
   kpis,
   timeline = [],
+  currency = 'IDR',
   onFilterAnomalies,
 }) => {
   const { setActiveTab } = useAppStore();
@@ -54,7 +56,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
         <div className="floating-overlay px-2.5 py-1.5 rounded-[3px] text-xs no-gradient">
           <div className="text-[11px] text-[#6B7280]">{formatDateIndo(label, lang)}</div>
           <div className="font-semibold text-[#111827] tabular-data">
-            {formatRupiah(payload[0].value)}
+            {formatCurrency(payload[0].value, currency, lang)}
           </div>
         </div>
       );
@@ -94,7 +96,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
               isNegativeBalance ? 'text-[#C92A2A]' : 'text-[#111827]'
             )}
           >
-            {formatRupiah(kpis.remainingBalance)}
+            {formatCurrency(kpis.remainingBalance, currency, lang)}
           </div>
 
           <div className="mt-2.5 pt-2.5 border-t border-[#ECEFF2] grid grid-cols-2 gap-3 text-xs">
@@ -103,7 +105,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
                 {t('kpi.budgetLimit')}
               </span>
               <span className="tabular-data font-semibold text-[#111827] mt-0.5 block">
-                {formatRupiah(kpis.budgetEffective)}
+                {formatCurrency(kpis.budgetEffective, currency, lang)}
               </span>
             </div>
             <div>
@@ -111,7 +113,7 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
                 {t('kpi.totalExpense')}
               </span>
               <span className="tabular-data font-semibold text-[#111827] mt-0.5 block">
-                {formatRupiah(kpis.totalExpense)}{' '}
+                {formatCurrency(kpis.totalExpense, currency, lang)}{' '}
                 <span className="text-[11px] font-normal text-[#6B7280]">
                   ({kpis.budgetUtilizationPct ?? 0}%)
                 </span>
@@ -157,17 +159,17 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
         <div className="flex-1 bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 flex flex-col justify-center">
           <span className="label-sm">{t('kpi.maxExpense')}</span>
           <div className="text-base sm:text-lg font-semibold tabular-data text-[#111827] mt-1">
-            {formatRupiah(kpis.maxExpense ?? 0)}
+            {formatCurrency(kpis.maxExpense ?? 0, currency, lang)}
           </div>
           <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-            {t('kpi.minExpense', { amount: formatRupiah(kpis.minExpense ?? 0) })}
+            {t('kpi.minExpense', { amount: formatCurrency(kpis.minExpense ?? 0, currency, lang) })}
           </div>
         </div>
 
         <div className="flex-1 bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 flex flex-col justify-center">
           <span className="label-sm">{t('kpi.avgExpense')}</span>
           <div className="text-base sm:text-lg font-semibold tabular-data text-[#111827] mt-1">
-            {formatRupiah(kpis.avgExpense ?? 0)}
+            {formatCurrency(kpis.avgExpense ?? 0, currency, lang)}
           </div>
           <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
             {t('kpi.receiptCoverage', {

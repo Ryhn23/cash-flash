@@ -3,7 +3,7 @@ import { Modal } from '../ui/Modal.js';
 import { Button } from '../ui/Button.js';
 import { Badge } from '../ui/Badge.js';
 import { api } from '../../api/client.js';
-import { formatRupiah } from '../../utils/format.js';
+import { formatCurrency, formatExchangeRate } from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
 
@@ -11,6 +11,7 @@ export interface ExcelImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   groupId: string;
+  currency?: string;
   canManage?: boolean;
   onImportSuccess: () => void;
 }
@@ -19,6 +20,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   isOpen,
   onClose,
   groupId,
+  currency = 'IDR',
   canManage = false,
   onImportSuccess,
 }) => {
@@ -30,7 +32,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<any | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
 
   const handleDownloadTemplate = async () => {
     setIsDownloadingTemplate(true);
@@ -108,6 +110,10 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         unit: r.unit,
         unitPrice: r.unitPrice,
         totalPrice: r.totalPrice,
+        currency: r.currency,
+        exchangeRate: r.exchangeRate,
+        originalUnitPrice: r.originalUnitPrice,
+        originalTotalPrice: r.originalTotalPrice,
         type: r.type,
         note: r.note,
       }));
@@ -303,7 +309,12 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                         {row.accountName || '-'}
                       </td>
                       <td className="px-3 text-right tabular-data font-semibold text-[#111827]">
-                        {formatRupiah(row.totalPrice)}
+                        <div>{formatCurrency(row.totalPrice, currency, lang)}</div>
+                        {row.currency && row.currency !== currency && row.originalTotalPrice != null && (
+                          <div className="text-[10px] font-normal text-[#6B7280]">
+                            {formatCurrency(row.originalTotalPrice, row.currency, lang)} @ {formatExchangeRate(row.exchangeRate || 1, lang)}
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 text-center">
                         <Badge status={row.status} />

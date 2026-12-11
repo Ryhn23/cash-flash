@@ -1,5 +1,5 @@
 import type { AuditLogItem } from '../types/index.js';
-import { formatRupiah, formatDateIndo, formatQuantity, type LocaleLang } from './format.js';
+import { formatCurrency, formatExchangeRate, formatDateIndo, formatQuantity, type LocaleLang } from './format.js';
 
 export interface AuditChangeRow {
   label: string;
@@ -35,6 +35,10 @@ const FIELD_LABELS: Record<LocaleLang, Record<string, string>> = {
     budgetAllocation: 'Anggaran Kategori',
     totalPrice: 'Total Harga',
     unitPrice: 'Harga Satuan',
+    currency: 'Mata Uang',
+    exchangeRate: 'Kurs Konversi',
+    originalUnitPrice: 'Harga Satuan Asal',
+    originalTotalPrice: 'Total Nominal Asal',
     quantity: 'Jumlah',
     unit: 'Satuan',
     txDate: 'Tanggal',
@@ -65,6 +69,10 @@ const FIELD_LABELS: Record<LocaleLang, Record<string, string>> = {
     budgetAllocation: 'Category Budget',
     totalPrice: 'Total Price',
     unitPrice: 'Unit Price',
+    currency: 'Currency',
+    exchangeRate: 'Exchange Rate',
+    originalUnitPrice: 'Original Unit Price',
+    originalTotalPrice: 'Original Total',
     quantity: 'Quantity',
     unit: 'Unit',
     txDate: 'Date',
@@ -120,12 +128,28 @@ function safeParseJson(raw: string | null | undefined): Record<string, any> | nu
   }
 }
 
-function formatFieldValue(key: string, val: unknown, lang: LocaleLang): string {
+function formatFieldValue(
+  key: string,
+  val: unknown,
+  lang: LocaleLang,
+  groupCurrency = 'IDR',
+  txCurrency?: string
+): string {
   if (val === null || val === undefined || val === '') return '-';
 
   if (key === 'budgetLimit' || key === 'budgetAllocation' || key === 'totalPrice' || key === 'unitPrice' || key === 'initialBalance' || key === 'approvalThreshold') {
     const num = Number(val);
-    return Number.isFinite(num) ? formatRupiah(num) : String(val);
+    return Number.isFinite(num) ? formatCurrency(num, groupCurrency, lang) : String(val);
+  }
+
+  if (key === 'originalTotalPrice' || key === 'originalUnitPrice') {
+    const num = Number(val);
+    return Number.isFinite(num) ? formatCurrency(num, txCurrency || groupCurrency, lang) : String(val);
+  }
+
+  if (key === 'exchangeRate') {
+    const num = Number(val);
+    return Number.isFinite(num) ? formatExchangeRate(num, lang) : String(val);
   }
 
   if (key === 'quantity') {
@@ -231,7 +255,8 @@ function buildSummary(
   action: string,
   oldObj: Record<string, any> | null,
   newObj: Record<string, any> | null,
-  lang: LocaleLang
+  lang: LocaleLang,
+  groupCurrency = 'IDR'
 ): string {
   const isEn = lang === 'en';
   switch (action) {
@@ -240,8 +265,8 @@ function buildSummary(
       const total =
         newObj?.totalPrice !== undefined
           ? isEn
-            ? ` (${formatRupiah(Number(newObj.totalPrice))})`
-            : ` senilai ${formatRupiah(Number(newObj.totalPrice))}`
+            ? ` (${formatCurrency(Number(newObj.totalPrice), groupCurrency, lang)})`
+            : ` senilai ${formatCurrency(Number(newObj.totalPrice), groupCurrency, lang)}`
           : '';
       return isEn ? `Added ${desc}${total}` : `Menambahkan ${desc}${total}`;
     }
@@ -257,7 +282,7 @@ function buildSummary(
     }
     case 'DELETE_TRANSACTION': {
       const desc = oldObj?.description ? `"${oldObj.description}"` : isEn ? 'transaction' : 'transaksi';
-      const total = oldObj?.totalPrice !== undefined ? ` (${formatRupiah(Number(oldObj.totalPrice))})` : '';
+      const total = oldObj?.totalPrice !== undefined ? ` (${formatCurrency(Number(oldObj.totalPrice), groupCurrency, lang)})` : '';
       return isEn ? `Deleted ${desc}${total}` : `Menghapus ${desc}${total}`;
     }
     case 'VERIFY_DUPLICATE_OK': {
@@ -275,19 +300,21 @@ function buildSummary(
     }
     case 'CREATE_GROUP': {
       const name = newObj?.name ? `"${newObj.name}"` : isEn ? 'new group' : 'baru';
+      const curr = newObj?.currency || groupCurrency;
       const budget =
         newObj?.budgetLimit !== undefined
           ? isEn
-            ? ` (Budget ${formatRupiah(Number(newObj.budgetLimit))})`
-            : ` (Anggaran ${formatRupiah(Number(newObj.budgetLimit))})`
+            ? ` (Budget ${formatCurrency(Number(newObj.budgetLimit), curr, lang)})`
+            : ` (Anggaran ${formatCurrency(Number(newObj.budgetLimit), curr, lang)})`
           : '';
       return isEn ? `Created group ${name}${budget}` : `Grup ${name} dibuat${budget}`;
     }
     case 'UPDATE_GROUP': {
+      const curr = newObj?.currency || oldObj?.currency || groupCurrency;
       if (newObj?.budgetLimit !== undefined && oldObj?.budgetLimit !== newObj.budgetLimit) {
         return isEn
-          ? `Budget limit changed to ${formatRupiah(Number(newObj.budgetLimit))}`
-          : `Batas anggaran diubah menjadi ${formatRupiah(Number(newObj.budgetLimit))}`;
+          ? `Budget limit changed to ${formatCurrency(Number(newObj.budgetLimit), curr, lang)}`
+          : `Batas anggaran diubah menjadi ${formatCurrency(Number(newObj.budgetLimit), curr, lang)}`;
       }
       if (newObj?.name) {
         return isEn ? `Updated group "${newObj.name}" settings` : `Pengaturan grup "${newObj.name}" diperbarui`;
@@ -381,7 +408,8 @@ function buildSummary(
 function buildChanges(
   oldObj: Record<string, any> | null,
   newObj: Record<string, any> | null,
-  lang: LocaleLang
+  lang: LocaleLang,
+  groupCurrency = 'IDR'
 ): AuditChangeRow[] {
   const rows: AuditChangeRow[] = [];
   const labels = FIELD_LABELS[lang];
@@ -396,8 +424,8 @@ function buildChanges(
         continue;
       }
       if (!(key in newObj)) continue;
-      const oldFormatted = formatFieldValue(key, oldObj[key], lang);
-      const newFormatted = formatFieldValue(key, newObj[key], lang);
+      const oldFormatted = formatFieldValue(key, oldObj[key], lang, oldObj.currency || groupCurrency, oldObj.currency);
+      const newFormatted = formatFieldValue(key, newObj[key], lang, newObj.currency || groupCurrency, newObj.currency);
       if (oldFormatted !== newFormatted) {
         rows.push({
           label: labels[key] || key,
@@ -419,7 +447,7 @@ function buildChanges(
       }
       rows.push({
         label: labels[key] || key,
-        singleValue: formatFieldValue(key, val, lang),
+        singleValue: formatFieldValue(key, val, lang, groupCurrency, singleObj.currency),
       });
     }
   }
@@ -427,12 +455,12 @@ function buildChanges(
   return rows;
 }
 
-export function formatAuditEntry(log: AuditLogItem, lang: LocaleLang = 'id'): FormattedAuditEntry {
+export function formatAuditEntry(log: AuditLogItem, lang: LocaleLang = 'id', groupCurrency = 'IDR'): FormattedAuditEntry {
   const meta = getActionMeta(log.action, lang);
   const oldObj = safeParseJson(log.oldValues);
   const newObj = safeParseJson(log.newValues);
-  const summary = buildSummary(log.action, oldObj, newObj, lang);
-  const changes = buildChanges(oldObj, newObj, lang);
+  const summary = buildSummary(log.action, oldObj, newObj, lang, groupCurrency);
+  const changes = buildChanges(oldObj, newObj, lang, groupCurrency);
 
   return {
     label: meta.label,

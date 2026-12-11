@@ -13,7 +13,7 @@ import {
   Cell,
 } from 'recharts';
 import type { CategoryBreakdownItem, TimelineItem, TopExpenseItem } from '../../types/index.js';
-import { formatRupiah, formatCompactRupiah, formatDateIndo } from '../../utils/format.js';
+import { formatCurrency, formatCompactCurrency, formatDateIndo } from '../../utils/format.js';
 import { Badge } from '../ui/Badge.js';
 import { useTranslation } from '../../i18n/index.js';
 import clsx from 'clsx';
@@ -33,12 +33,14 @@ export interface SpendChartsProps {
   categories: CategoryBreakdownItem[];
   timeline: TimelineItem[];
   totalExpense: number;
+  currency?: string;
 }
 
 export const SpendCharts: React.FC<SpendChartsProps> = ({
   categories,
   timeline,
   totalExpense,
+  currency = 'IDR',
 }) => {
   const [barMode, setBarMode] = useState<'CATEGORY' | 'CASHFLOW'>('CATEGORY');
   const { t, lang } = useTranslation();
@@ -57,7 +59,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
         <div className="floating-overlay p-2.5 rounded-[3px] text-xs no-gradient">
           <div className="font-semibold text-[#111827]">{data.name}</div>
           <div className="font-semibold text-[#111827] tabular-data mt-0.5">
-            {formatRupiah(data.total)}
+            {formatCurrency(data.total, currency, lang)}
           </div>
           <div className="text-[#6B7280] text-[11px] mt-0.5 tabular-data">
             {t('kpi.txTooltipCount', { count: data.count })} ({data.percentage}%)
@@ -82,7 +84,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                 <span>{p.name}</span>
               </span>
               <span className="font-semibold tabular-data text-[#111827]">
-                {formatRupiah(p.value)}
+                {formatCurrency(p.value, currency, lang)}
               </span>
             </div>
           ))}
@@ -138,7 +140,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                   {t('charts.centerExpense')}
                 </span>
                 <span className="text-sm font-semibold text-[#111827] tabular-data leading-tight mt-0.5">
-                  {formatCompactRupiah(totalExpense, lang)}
+                  {formatCompactCurrency(totalExpense, currency, lang)}
                 </span>
               </div>
             </div>
@@ -223,7 +225,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                     tickFormatter={(v: string) => (v.length > 12 ? `${v.slice(0, 11)}…` : v)}
                   />
                   <YAxis
-                    tickFormatter={(val) => formatCompactRupiah(val, lang)}
+                    tickFormatter={(val) => formatCompactCurrency(val, currency, lang)}
                     tick={{ fontSize: 10, fill: '#6B7280', fontFamily: 'IBM Plex Sans' }}
                     axisLine={false}
                     tickLine={false}
@@ -268,7 +270,7 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
                   tickLine={false}
                 />
                 <YAxis
-                  tickFormatter={(val) => formatCompactRupiah(val, lang)}
+                  tickFormatter={(val) => formatCompactCurrency(val, currency, lang)}
                   tick={{ fontSize: 10, fill: '#6B7280', fontFamily: 'IBM Plex Sans' }}
                   axisLine={false}
                   tickLine={false}
@@ -307,11 +309,13 @@ export const SpendCharts: React.FC<SpendChartsProps> = ({
 
 export interface TopExpensesPanelProps {
   topExpenses: TopExpenseItem[];
+  currency?: string;
   onOpenLedger: () => void;
 }
 
 export const TopExpensesPanel: React.FC<TopExpensesPanelProps> = ({
   topExpenses,
+  currency = 'IDR',
   onOpenLedger,
 }) => {
   const { t, lang } = useTranslation();
@@ -353,7 +357,7 @@ export const TopExpensesPanel: React.FC<TopExpensesPanelProps> = ({
 
             <div className="flex items-center gap-3 shrink-0">
               <span className="tabular-data text-xs font-semibold text-[#111827]">
-                {formatRupiah(tx.totalPrice)}
+                {formatCurrency(tx.totalPrice, currency, lang)}
               </span>
               <Badge status={tx.dataStatus} />
             </div>

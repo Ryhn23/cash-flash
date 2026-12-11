@@ -5,11 +5,18 @@ import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { Select } from '../ui/Select.js';
 import { Modal } from '../ui/Modal.js';
-import { formatRupiah, formatDateIndo, parseRupiahInput } from '../../utils/format.js';
+import {
+  SUPPORTED_CURRENCIES,
+  formatCurrency,
+  formatDateIndo,
+  getCurrencyPlaceholder,
+  getCurrencySymbol,
+  parseCurrencyInput,
+} from '../../utils/format.js';
 import { formatAuditEntry } from '../../utils/auditFormat.js';
 import { useTranslation } from '../../i18n/index.js';
 import { SectionFade } from '../../utils/motion.js';
-import type { User, FinancialGroup, AuditLogItem } from '../../types/index.js';
+import type { User, FinancialGroup, AuditLogItem, CurrencyCode } from '../../types/index.js';
 import { useAppStore } from '../../store/useAppStore.js';
 import clsx from 'clsx';
 
@@ -43,6 +50,7 @@ export const AdminManagementView: React.FC = () => {
   const [groupName, setGroupName] = useState('');
   const [groupSlug, setGroupSlug] = useState('');
   const [groupDesc, setGroupDesc] = useState('');
+  const [groupCurrency, setGroupCurrency] = useState<CurrencyCode>('IDR');
   const [groupBudget, setGroupBudget] = useState(0);
   const [groupFormError, setGroupFormError] = useState<string | null>(null);
 
@@ -51,6 +59,7 @@ export const AdminManagementView: React.FC = () => {
   const [editGroupName, setEditGroupName] = useState('');
   const [editGroupSlug, setEditGroupSlug] = useState('');
   const [editGroupDesc, setEditGroupDesc] = useState('');
+  const [editGroupCurrency, setEditGroupCurrency] = useState<CurrencyCode>('IDR');
   const [editGroupBudget, setEditGroupBudget] = useState(0);
   const [editGroupIsArchived, setEditGroupIsArchived] = useState(0);
   const [editGroupError, setEditGroupError] = useState<string | null>(null);
@@ -93,6 +102,12 @@ export const AdminManagementView: React.FC = () => {
   const archivedGroupsCount = groups.filter((g) => g.isArchived === 1).length;
   const totalGlobalTransactions = groups.reduce((sum, g) => sum + (g.transactionCount || 0), 0);
   const totalGlobalBudget = groups.reduce((sum, g) => sum + (g.budgetLimit || 0), 0);
+  const distinctCurrencies = useMemo(
+    () => Array.from(new Set(groups.map((g) => g.currency || 'IDR'))),
+    [groups]
+  );
+  const isMixedCurrencies = distinctCurrencies.length > 1;
+  const singleGlobalCurrency = distinctCurrencies[0] || 'IDR';
 
   const filteredUsers = useMemo(() => {
     const q = adminSearch.trim().toLowerCase();
@@ -215,12 +230,14 @@ export const AdminManagementView: React.FC = () => {
         name: groupName.trim(),
         slug: groupSlug.trim().toLowerCase(),
         description: groupDesc.trim(),
+        currency: groupCurrency,
         budgetLimit: groupBudget,
       });
       setIsCreateGroupOpen(false);
       setGroupName('');
       setGroupSlug('');
       setGroupDesc('');
+      setGroupCurrency('IDR');
       setGroupBudget(0);
       queryClient.invalidateQueries({ queryKey: ['admin-groups'] });
       queryClient.invalidateQueries({ queryKey: ['groups'] });
@@ -245,6 +262,7 @@ export const AdminManagementView: React.FC = () => {
     setEditGroupName(g.name);
     setEditGroupSlug(g.slug);
     setEditGroupDesc(g.description || '');
+    setEditGroupCurrency((g.currency as CurrencyCode) || 'IDR');
     setEditGroupBudget(g.budgetLimit || 0);
     setEditGroupIsArchived(g.isArchived || 0);
     setEditGroupError(null);
@@ -261,6 +279,7 @@ export const AdminManagementView: React.FC = () => {
         name: editGroupName.trim(),
         slug: editGroupSlug.trim().toLowerCase(),
         description: editGroupDesc.trim(),
+        currency: editGroupCurrency,
         budgetLimit: editGroupBudget,
         isArchived: editGroupIsArchived,
       });
@@ -271,6 +290,7 @@ export const AdminManagementView: React.FC = () => {
           name: editGroupName.trim(),
           slug: editGroupSlug.trim().toLowerCase(),
           description: editGroupDesc.trim(),
+          currency: editGroupCurrency,
           budgetLimit: editGroupBudget,
           isArchived: editGroupIsArchived,
         });
@@ -433,10 +453,12 @@ export const AdminManagementView: React.FC = () => {
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
             <span className="label-sm">{t('admin.tileBudget')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {formatRupiah(totalGlobalBudget)}
+              {isMixedCurrencies
+                ? t('currency.mixedBudgets')
+                : formatCurrency(totalGlobalBudget, singleGlobalCurrency, lang)}
             </div>
             <div className="text-[11px] text-[#6B7280] mt-0.5">
-              {t('settings.tileBudget')}
+              {isMixedCurrencies ? distinctCurrencies.join(', ') : t('settings.tileBudget')}
             </div>
           </div>
         </div>
@@ -612,7 +634,10 @@ export const AdminManagementView: React.FC = () => {
                       </td>
                       <td className="px-3 tabular-data text-[#6B7280] whitespace-nowrap">{g.slug}</td>
                       <td className="px-3 text-right tabular-data font-medium text-[#111827] whitespace-nowrap">
-                        {formatRupiah(g.budgetLimit)}
+                        {formatCurrency(g.budgetLimit, g.currency || 'IDR', lang)}
+                        <span className="ml-1.5 text-[10px] text-[#6B7280] font-normal">
+                          {g.currency || 'IDR'}
+                        </span>
                       </td>
                       <td className="px-3 text-right tabular-data text-[#374151]">
                         {g.memberCount || 0}
@@ -899,17 +924,31 @@ export const AdminManagementView: React.FC = () => {
             />
           </div>
 
-          <div>
-            <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-              Batas Anggaran (Rp)
-            </label>
-            <input
-              type="text"
-              className="w-full input-base tabular-data font-semibold text-[#111827]"
-              placeholder="Rp 0"
-              value={groupBudget ? formatRupiah(groupBudget) : ''}
-              onChange={(e) => setGroupBudget(parseRupiahInput(e.target.value))}
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Select
+              label={t('currency.defaultGroupLabel')}
+              value={groupCurrency}
+              onChange={(e) => setGroupCurrency(e.target.value as CurrencyCode)}
+            >
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} &mdash; {lang === 'en' ? c.nameEn : c.nameId}
+                </option>
+              ))}
+            </Select>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                {t('settings.tileBudget')} ({getCurrencySymbol(groupCurrency)})
+              </label>
+              <input
+                type="text"
+                className="w-full input-base tabular-data font-semibold text-[#111827]"
+                placeholder={getCurrencyPlaceholder(groupCurrency)}
+                value={groupBudget ? formatCurrency(groupBudget, groupCurrency, lang) : ''}
+                onChange={(e) => setGroupBudget(parseCurrencyInput(e.target.value, groupCurrency))}
+              />
+            </div>
           </div>
 
           <div className="pt-2 border-t border-[#DFE3E8] flex justify-end gap-2">
@@ -1016,16 +1055,30 @@ export const AdminManagementView: React.FC = () => {
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-                Batas Anggaran (Rp)
-              </label>
-              <input
-                type="text"
-                className="w-full input-base tabular-data font-semibold text-[#111827]"
-                value={editGroupBudget ? formatRupiah(editGroupBudget) : ''}
-                onChange={(e) => setEditGroupBudget(parseRupiahInput(e.target.value))}
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Select
+                label={t('currency.defaultGroupLabel')}
+                value={editGroupCurrency}
+                onChange={(e) => setEditGroupCurrency(e.target.value as CurrencyCode)}
+              >
+                {SUPPORTED_CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} &mdash; {lang === 'en' ? c.nameEn : c.nameId}
+                  </option>
+                ))}
+              </Select>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                  {t('settings.tileBudget')} ({getCurrencySymbol(editGroupCurrency)})
+                </label>
+                <input
+                  type="text"
+                  className="w-full input-base tabular-data font-semibold text-[#111827]"
+                  value={editGroupBudget ? formatCurrency(editGroupBudget, editGroupCurrency, lang) : ''}
+                  onChange={(e) => setEditGroupBudget(parseCurrencyInput(e.target.value, editGroupCurrency))}
+                />
+              </div>
             </div>
 
             <Select

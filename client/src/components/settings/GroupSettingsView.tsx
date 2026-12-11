@@ -4,7 +4,12 @@ import { api } from '../../api/client.js';
 import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { Modal } from '../ui/Modal.js';
-import { formatRupiah, parseRupiahInput } from '../../utils/format.js';
+import {
+  SUPPORTED_CURRENCIES,
+  formatCurrency,
+  getCurrencyPlaceholder,
+  parseCurrencyInput,
+} from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
 import { SectionFade } from '../../utils/motion.js';
 import { useAppStore } from '../../store/useAppStore.js';
@@ -15,6 +20,7 @@ import type {
   CashAccount,
   PeriodSummaryItem,
   User,
+  CurrencyCode,
 } from '../../types/index.js';
 import clsx from 'clsx';
 
@@ -27,8 +33,8 @@ type SettingsTab = 'general' | 'accounts' | 'periods' | 'categories' | 'units' |
 
 export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, canManage }) => {
   const queryClient = useQueryClient();
-  const { t } = useTranslation();
-  const { organizationName, setOrganizationName, loginAppearance, setLoginAppearance, user } = useAppStore();
+  const { t, lang } = useTranslation();
+  const { organizationName, setOrganizationName, loginAppearance, setLoginAppearance, user, activeGroup, setActiveGroup } = useAppStore();
   const [activeSubTab, setActiveSubTab] = useState<SettingsTab>('general');
   const canEditAppearance = user?.systemRole === 'SUPER_ADMIN';
 
@@ -59,6 +65,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   // Group Details Form State
   const [name, setName] = useState(group.name);
   const [description, setDescription] = useState(group.description || '');
+  const [groupCurrency, setGroupCurrency] = useState<CurrencyCode>((group.currency as CurrencyCode) || 'IDR');
   const [budgetLimit, setBudgetLimit] = useState(group.budgetLimit);
   const [approvalEnabled, setApprovalEnabled] = useState<number>(group.approvalEnabled || 0);
   const [approvalThreshold, setApprovalThreshold] = useState<number>(group.approvalThreshold || 0);
@@ -68,6 +75,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   useEffect(() => {
     setName(group.name);
     setDescription(group.description || '');
+    setGroupCurrency((group.currency as CurrencyCode) || 'IDR');
     setBudgetLimit(group.budgetLimit);
     setApprovalEnabled(group.approvalEnabled || 0);
     setApprovalThreshold(group.approvalThreshold || 0);
@@ -77,6 +85,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   const [newAccName, setNewAccName] = useState('');
   const [newAccType, setNewAccType] = useState<'CASH' | 'BANK' | 'EWALLET' | 'PETTY_CASH'>('BANK');
   const [newAccNumber, setNewAccNumber] = useState('');
+  const [newAccCurrency, setNewAccCurrency] = useState<string>('');
   const [newAccBalance, setNewAccBalance] = useState(0);
   const [isAddingAcc, setIsAddingAcc] = useState(false);
 
@@ -155,6 +164,8 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   const editorCount = members.filter((m) => m.groupRole === 'EDITOR').length;
   const viewerCount = members.filter((m) => m.groupRole === 'VIEWER').length;
 
+  const activeCurrency = group.currency || 'IDR';
+
   // Save Group Settings
   const handleSaveGroup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,12 +175,27 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
       await api.patch(`/api/groups/${group.id}`, {
         name: name.trim(),
         description: description.trim(),
+        currency: groupCurrency,
         budgetLimit,
         approvalEnabled,
         approvalThreshold,
       });
+      if (activeGroup?.id === group.id) {
+        setActiveGroup({
+          ...activeGroup,
+          name: name.trim(),
+          description: description.trim(),
+          currency: groupCurrency,
+          budgetLimit,
+          approvalEnabled,
+          approvalThreshold,
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ['groups'] });
       queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['transactions', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
+      queryClient.invalidateQueries({ queryKey: ['accounts', group.id] });
       setGroupSaveMsg(t('settings.savedSuccess'));
       setTimeout(() => setGroupSaveMsg(null), 3000);
     } catch (err: any) {
@@ -416,10 +442,12 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
         name: newAccName.trim(),
         accountType: newAccType,
         accountNumber: newAccNumber.trim() || null,
+        currency: newAccCurrency ? (newAccCurrency as CurrencyCode) : null,
         initialBalance: newAccBalance,
       });
       setNewAccName('');
       setNewAccNumber('');
+      setNewAccCurrency('');
       setNewAccBalance(0);
       queryClient.invalidateQueries({ queryKey: ['accounts', group.id] });
       queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
@@ -537,10 +565,10 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
             <span className="label-sm">{t('settings.tileBudget')}</span>
             <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {formatRupiah(budgetLimit)}
+              {formatCurrency(budgetLimit, groupCurrency, lang)}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5 truncate">
-              {t('admin.colCode')}: {group.slug}
+              {groupCurrency} &bull; {t('admin.colCode')}: {group.slug}
             </div>
           </div>
 
@@ -550,7 +578,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
               {t('breakdown.catCount', { count: categories.length })}
             </div>
             <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {t('settings.totalCatBudget')}: {formatRupiah(totalCategoryAllocation)}
+              {t('settings.totalCatBudget')}: {formatCurrency(totalCategoryAllocation, activeCurrency, lang)}
             </div>
           </div>
 
@@ -618,13 +646,36 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
 
                   <div>
                     <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                      {t('currency.defaultGroupLabel')}
+                    </label>
+                    <select
+                      value={groupCurrency}
+                      onChange={(e) => setGroupCurrency(e.target.value as CurrencyCode)}
+                      disabled={!canManage}
+                      className="w-full input-base"
+                    >
+                      {SUPPORTED_CURRENCIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code} &mdash; {lang === 'en' ? c.nameEn : c.nameId} ({c.symbol})
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-[#6B7280] mt-1">
+                      {groupCurrency !== activeCurrency
+                        ? t('currency.changeWarning')
+                        : t('currency.defaultGroupHint')}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
                       {t('settings.budgetLimit')}
                     </label>
                     <input
                       type="text"
                       className="w-full input-base tabular-data font-semibold text-[#111827]"
-                      value={formatRupiah(budgetLimit)}
-                      onChange={(e) => setBudgetLimit(parseRupiahInput(e.target.value))}
+                      value={formatCurrency(budgetLimit, groupCurrency, lang)}
+                      onChange={(e) => setBudgetLimit(parseCurrencyInput(e.target.value, groupCurrency))}
                       disabled={!canManage}
                     />
                   </div>
@@ -652,8 +703,8 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                         <input
                           type="text"
                           className="w-full input-base tabular-data font-semibold text-[#111827]"
-                          value={formatRupiah(approvalThreshold)}
-                          onChange={(e) => setApprovalThreshold(parseRupiahInput(e.target.value))}
+                          value={formatCurrency(approvalThreshold, groupCurrency, lang)}
+                          onChange={(e) => setApprovalThreshold(parseCurrencyInput(e.target.value, groupCurrency))}
                           disabled={!canManage}
                         />
                       </div>
@@ -704,7 +755,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                   <div className="px-4 py-2.5 flex items-center justify-between">
                     <span className="text-[#6B7280]">{t('settings.totalCatBudget')}</span>
                     <span className="font-semibold text-[#111827] tabular-data">
-                      {formatRupiah(totalCategoryAllocation)}
+                      {formatCurrency(totalCategoryAllocation, activeCurrency, lang)}
                     </span>
                   </div>
                 </div>
@@ -946,13 +997,30 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                    {t('currency.label')}
+                  </label>
+                  <select
+                    value={newAccCurrency}
+                    onChange={(e) => setNewAccCurrency(e.target.value)}
+                    className="w-full input-base"
+                  >
+                    <option value="">{t('currency.followGroup', { code: activeCurrency })}</option>
+                    {SUPPORTED_CURRENCIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.code} ({c.symbol})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
                     {t('accounts.colInitial')}
                   </label>
                   <input
                     type="text"
                     className="w-full input-base tabular-data"
-                    value={formatRupiah(newAccBalance)}
-                    onChange={(e) => setNewAccBalance(parseRupiahInput(e.target.value))}
+                    value={formatCurrency(newAccBalance, activeCurrency, lang)}
+                    onChange={(e) => setNewAccBalance(parseCurrencyInput(e.target.value, activeCurrency))}
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -986,14 +1054,21 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                   <tbody>
                     {accounts.map((acc) => (
                       <tr key={acc.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
-                        <td className="py-2 px-3 font-medium text-[#111827]">{acc.name}</td>
+                        <td className="py-2 px-3 font-medium text-[#111827]">
+                          {acc.name}
+                          {acc.currency && acc.currency !== activeCurrency && (
+                            <span className="ml-1.5 text-[10px] font-semibold text-[#6B7280] tabular-data">
+                              ({acc.currency})
+                            </span>
+                          )}
+                        </td>
                         <td className="py-2 px-3 text-[#4B5563]">{acc.accountType}</td>
                         <td className="py-2 px-3 text-[#6B7280] tabular-data">{acc.accountNumber || '-'}</td>
                         <td className="py-2 px-3 text-right tabular-data text-[#4B5563]">
-                          {formatRupiah(acc.initialBalance)}
+                          {formatCurrency(acc.initialBalance, activeCurrency, lang)}
                         </td>
                         <td className="py-2 px-3 text-right tabular-data font-semibold text-[#111827]">
-                          {formatRupiah(acc.currentBalance)}
+                          {formatCurrency(acc.currentBalance, activeCurrency, lang)}
                         </td>
                         <td className="py-2 px-3">
                           {acc.isDefault === 1 ? (
@@ -1101,10 +1176,10 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                           )}
                         </td>
                         <td className="py-2 px-3 text-right tabular-data text-[#111827]">
-                          {formatRupiah(p.totalExpense)}
+                          {formatCurrency(p.totalExpense, activeCurrency, lang)}
                         </td>
                         <td className="py-2 px-3 text-right tabular-data text-[#15803D]">
-                          {formatRupiah(p.totalIncome)}
+                          {formatCurrency(p.totalIncome, activeCurrency, lang)}
                         </td>
                         <td className="py-2 px-3">
                           {p.isClosed ? (
@@ -1181,9 +1256,9 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                   <input
                     type="text"
                     className="w-full input-base tabular-data text-[#111827]"
-                    placeholder="Rp 0"
-                    value={newCatBudget ? formatRupiah(newCatBudget) : ''}
-                    onChange={(e) => setNewCatBudget(parseRupiahInput(e.target.value))}
+                    placeholder={getCurrencyPlaceholder(activeCurrency)}
+                    value={newCatBudget ? formatCurrency(newCatBudget, activeCurrency, lang) : ''}
+                    onChange={(e) => setNewCatBudget(parseCurrencyInput(e.target.value, activeCurrency))}
                   />
                 </div>
                 <Button type="submit" variant="primary" size="md" isLoading={isAddingCat} icon="fa-solid fa-plus">
@@ -1236,12 +1311,12 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                               <input
                                 type="text"
                                 className="h-7 px-2 w-32 text-right rounded-[3px] border border-[#C4CBD4] bg-white text-xs tabular-data text-[#111827] focus:outline-none focus:border-[#1F2937]"
-                                placeholder="Rp 0"
-                                value={editCatBudget ? formatRupiah(editCatBudget) : ''}
-                                onChange={(e) => setEditCatBudget(parseRupiahInput(e.target.value))}
+                                placeholder={getCurrencyPlaceholder(activeCurrency)}
+                                value={editCatBudget ? formatCurrency(editCatBudget, activeCurrency, lang) : ''}
+                                onChange={(e) => setEditCatBudget(parseCurrencyInput(e.target.value, activeCurrency))}
                               />
                             ) : (
-                              formatRupiah(c.budgetAllocation)
+                              formatCurrency(c.budgetAllocation, activeCurrency, lang)
                             )}
                           </td>
                           <td className="px-3 text-right tabular-data text-[#6B7280]">{share}%</td>

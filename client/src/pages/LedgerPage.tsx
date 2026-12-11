@@ -182,6 +182,7 @@ export const LedgerPage: React.FC = () => {
           transactions={transactions}
           categories={categories}
           accounts={accounts}
+          currency={activeGroup.currency || 'IDR'}
           closedPeriodsSet={closedPeriodsSet}
           userRole={activeGroup.userRole || 'VIEWER'}
           isSuperAdmin={user?.systemRole === 'SUPER_ADMIN'}
@@ -223,6 +224,7 @@ export const LedgerPage: React.FC = () => {
         categories={categories}
         accounts={accounts}
         units={units}
+        currency={activeGroup.currency || 'IDR'}
         onCreateCategory={
           user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER'
             ? async (name: string) => {
@@ -247,6 +249,7 @@ export const LedgerPage: React.FC = () => {
         }}
         onConfirm={handleRejectTransaction}
         transaction={rejectTx}
+        currency={activeGroup.currency || 'IDR'}
       />
 
       {/* Smart Invoice Import Modal */}
@@ -257,6 +260,7 @@ export const LedgerPage: React.FC = () => {
         categories={categories}
         accounts={accounts}
         units={units}
+        currency={activeGroup.currency || 'IDR'}
         onCreateCategory={
           user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER'
             ? async (name: string) => {
@@ -282,6 +286,7 @@ export const LedgerPage: React.FC = () => {
         }}
         onConfirm={handleConfirmDuplicate}
         transaction={verifyTx}
+        currency={activeGroup.currency || 'IDR'}
       />
 
       {/* Excel Import Modal */}
@@ -289,6 +294,7 @@ export const LedgerPage: React.FC = () => {
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         groupId={activeGroup.id}
+        currency={activeGroup.currency || 'IDR'}
         canManage={user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER'}
         onImportSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
@@ -307,6 +313,7 @@ export const LedgerPage: React.FC = () => {
         }}
         groupId={activeGroup.id}
         transaction={receiptTx}
+        currency={activeGroup.currency || 'IDR'}
         onUploadSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
         }}
