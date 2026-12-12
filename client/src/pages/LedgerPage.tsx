@@ -124,6 +124,18 @@ export const LedgerPage: React.FC = () => {
     );
   }
 
+  const isMainGroup = activeGroup?.groupType === 'MAIN';
+  const isSubGroup = activeGroup?.groupType === 'SUB' && Boolean(activeGroup?.parentId);
+
+  const invalidateParentTreasury = () => {
+    if (activeGroup?.parentId) {
+      queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.parentId] });
+      queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.parentId] });
+      queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.parentId] });
+      queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.parentId] });
+    }
+  };
+
   // Handle Create or Update Transaction
   const handleSubmitTransaction = async (data: any) => {
     if (selectedTx) {
@@ -138,6 +150,7 @@ export const LedgerPage: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
     queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
+    invalidateParentTreasury();
   };
 
   // Handle Delete Transaction
@@ -152,6 +165,7 @@ export const LedgerPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['periods', activeGroup.id] });
       queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
+      invalidateParentTreasury();
     } catch (err: any) {
       alert(err.message || 'Gagal menghapus transaksi');
     }
@@ -243,8 +257,10 @@ export const LedgerPage: React.FC = () => {
           }}
           onExportExcel={handleExportExcel}
           onImportExcel={() => setIsImportOpen(true)}
-          onSmartImport={() => setIsSmartImportOpen(true)}
+          onSmartImport={isMainGroup ? undefined : () => setIsSmartImportOpen(true)}
           onRefresh={() => refetch()}
+          groupType={activeGroup.groupType}
+          isSubGroup={isSubGroup}
         />
       )}
 
@@ -260,6 +276,8 @@ export const LedgerPage: React.FC = () => {
         accounts={accounts}
         units={units}
         currency={activeGroup.currency || 'IDR'}
+        groupType={activeGroup.groupType}
+        isSubGroup={isSubGroup}
         onCreateCategory={
           user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER'
             ? async (name: string, txType?: 'EXPENSE' | 'INCOME') => {
@@ -287,7 +305,7 @@ export const LedgerPage: React.FC = () => {
             : undefined
         }
         onCreateFundingSource={
-          user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER'
+          !isSubGroup && (user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER')
             ? async (name: string) => {
                 const res = await api.post<{ success: boolean; fundingSource: FundingSource }>(
                   `/api/groups/${activeGroup.id}/funding-sources`,
@@ -324,6 +342,7 @@ export const LedgerPage: React.FC = () => {
         accounts={accounts}
         units={units}
         currency={activeGroup.currency || 'IDR'}
+        isSubGroup={isSubGroup}
         onCreateCategory={
           user?.systemRole === 'SUPER_ADMIN' || activeGroup.userRole === 'GROUP_MANAGER'
             ? async (name: string, txType?: 'EXPENSE' | 'INCOME') => {
@@ -367,6 +386,7 @@ export const LedgerPage: React.FC = () => {
           queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.id] });
           queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
           queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
+          invalidateParentTreasury();
         }}
       />
 

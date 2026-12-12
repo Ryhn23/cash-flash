@@ -34,6 +34,8 @@ export const financialGroups = sqliteTable('financial_groups', {
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
   description: text('description'),
+  groupType: text('group_type', { enum: ['MAIN', 'SUB'] }).notNull().default('SUB'),
+  parentId: text('parent_id'),
   currency: text('currency').notNull().default('IDR'),
   budgetLimit: integer('budget_limit').notNull().default(0),
   approvalEnabled: integer('approval_enabled').notNull().default(0),
@@ -41,7 +43,9 @@ export const financialGroups = sqliteTable('financial_groups', {
   isArchived: integer('is_archived').notNull().default(0),
   createdBy: text('created_by').notNull().references(() => users.id),
   createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
-});
+}, (table) => ({
+  parentIdx: index('financial_groups_parent_idx').on(table.parentId),
+}));
 
 // 4. Group Members table
 export const groupMembers = sqliteTable('group_members', {

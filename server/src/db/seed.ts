@@ -10,6 +10,7 @@ import {
   groupUnits,
   cashAccounts,
   transactions,
+  appSettings,
 } from './schema.js';
 import { hashPassword } from '../utils/security.js';
 import { recalculateGroupAnomalies } from '../services/anomaly.js';
@@ -92,25 +93,27 @@ export async function runSeed() {
     .run();
   console.log('Seeded USER (VIEWER): auditor@safir.org / SafirPassword123!');
 
-  // 4. Financial Group: "BELANJA SAFIR"
-  console.log('--- Seeding Financial Group: BELANJA SAFIR ---');
-  const safirGroupId = uuidv4();
+  // 4. Main Financial Group: "KAS UTAMA SAFIR"
+  console.log('--- Seeding Main Group: KAS UTAMA SAFIR & Sub-Group: BELANJA SAFIR ---');
+  const mainGroupId = uuidv4();
   db.insert(financialGroups)
     .values({
-      id: safirGroupId,
-      name: 'BELANJA SAFIR',
-      slug: 'belanja-safir',
-      description: 'Pembukuan & Manajemen Belanja Operasional Kontingen Safir',
+      id: mainGroupId,
+      name: 'KAS UTAMA SAFIR',
+      slug: 'kas-utama-safir',
+      description: 'Grup keuangan utama (rekening kas pusat & penerimaan dana)',
+      groupType: 'MAIN',
+      parentId: null,
       budgetLimit: 75000000, // Rp 75.000.000
       createdBy: superAdminId,
     })
     .run();
 
-  // Assign Members to BELANJA SAFIR
+  // Assign Main Group Managers (inherit access to all Sub-Groups)
   db.insert(groupMembers)
     .values({
       id: uuidv4(),
-      groupId: safirGroupId,
+      groupId: mainGroupId,
       userId: superAdminId,
       groupRole: 'GROUP_MANAGER',
     })
@@ -119,12 +122,28 @@ export async function runSeed() {
   db.insert(groupMembers)
     .values({
       id: uuidv4(),
-      groupId: safirGroupId,
+      groupId: mainGroupId,
       userId: bendaharaId,
       groupRole: 'GROUP_MANAGER',
     })
     .run();
 
+  // 4b. Sub-Group: "BELANJA SAFIR"
+  const safirGroupId = uuidv4();
+  db.insert(financialGroups)
+    .values({
+      id: safirGroupId,
+      name: 'BELANJA SAFIR',
+      slug: 'belanja-safir',
+      description: 'Pembukuan & Manajemen Belanja Operasional Kontingen Safir',
+      groupType: 'SUB',
+      parentId: mainGroupId,
+      budgetLimit: 75000000, // Rp 75.000.000
+      createdBy: superAdminId,
+    })
+    .run();
+
+  // Assign Sub-Group-only Members (Staf & Auditor cannot see Main Group balance)
   db.insert(groupMembers)
     .values({
       id: uuidv4(),
@@ -194,7 +213,7 @@ export async function runSeed() {
     progMap.set(p.name, progId);
   }
 
-  // Default Funding Sources (Sumber Dana)
+  // Default Funding Sources (Sumber Dana) live on Main Group
   const fundingDefs = [
     { name: 'Yayasan Pusat', sourceType: 'FOUNDATION' as const, description: 'Alokasi dana operasional dari yayasan pusat' },
     { name: 'Donatur Individu', sourceType: 'DONOR' as const, description: 'Sumbangan langsung dari donatur perorangan' },
@@ -206,7 +225,7 @@ export async function runSeed() {
     db.insert(fundingSources)
       .values({
         id: fundId,
-        groupId: safirGroupId,
+        groupId: mainGroupId,
         name: f.name,
         sourceType: f.sourceType,
         description: f.description,
@@ -215,7 +234,7 @@ export async function runSeed() {
     fundMap.set(f.name, fundId);
   }
 
-  // Units
+  // Units (for both Main and Sub-Group)
   const units = ['Unit', 'Paket', 'Pcs', 'Lusin', 'Liter', 'Kg', 'Rim', 'Kotak', 'Hari', 'Tiket'];
   for (const u of units) {
     db.insert(groupUnits)
@@ -225,16 +244,23 @@ export async function runSeed() {
         name: u,
       })
       .run();
+    db.insert(groupUnits)
+      .values({
+        id: uuidv4(),
+        groupId: mainGroupId,
+        name: u,
+      })
+      .run();
   }
 
-  // Cash Accounts
+  // Cash Accounts live on Main Group
   const kasUtamaId = uuidv4();
   const bcaId = uuidv4();
   db.insert(cashAccounts)
     .values([
       {
         id: kasUtamaId,
-        groupId: safirGroupId,
+        groupId: mainGroupId,
         name: 'Kas Utama',
         accountType: 'CASH',
         initialBalance: 25000000,
@@ -242,7 +268,7 @@ export async function runSeed() {
       },
       {
         id: bcaId,
-        groupId: safirGroupId,
+        groupId: mainGroupId,
         name: 'Rekening Operasional BCA',
         accountType: 'BANK',
         accountNumber: '8820-1142',
@@ -416,11 +442,11 @@ export async function runSeed() {
     db.insert(transactions)
       .values({
         id: uuidv4(),
-        groupId: safirGroupId,
+        groupId: t.type === 'INCOME' ? mainGroupId : safirGroupId,
         txDate: t.txDate,
         type: t.type,
         description: t.description,
-        categoryId: t.category ? catMap.get(t.category) || null : null,
+        categoryId: t.type === 'INCOME' ? null : (t.category ? catMap.get(t.category) || null : null),
         programId: t.type === 'EXPENSE' ? progMap.get(programName) || null : null,
         fundingSourceId: fundMap.get(fundingName) || null,
         accountId,
@@ -439,6 +465,12 @@ export async function runSeed() {
 
   // Recalculate group anomalies
   recalculateGroupAnomalies(safirGroupId);
+  recalculateGroupAnomalies(mainGroupId);
+
+  db.insert(appSettings)
+    .values({ key: 'hierarchy_migrated_v1', value: '1' })
+    .onConflictDoNothing()
+    .run();
 
   // Initial audit log
   recordAuditLog({

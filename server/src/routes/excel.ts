@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { eq, and, ne } from 'drizzle-orm';
+import { eq, and, ne, inArray } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
   financialGroups,
@@ -25,6 +25,7 @@ import { SUPPORTED_CURRENCIES } from '../utils/currency.js';
 import { recordAuditLog } from '../services/audit.js';
 import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
 import { getGroupAccountBalances } from '../services/accounts.js';
+import { getChildSubGroupIds, getTreasuryGroupId, isMainGroup, isSubGroup } from '../services/hierarchy.js';
 import {
   generateImportTemplateWorkbook,
   generateSafirExcelWorkbook,
@@ -63,6 +64,7 @@ function getOrganizationName(): string {
 excelRouter.get('/:groupId/import/template', requireGroupAccess('EDITOR'), async (c) => {
   const groupId = c.req.param('groupId');
   const group = c.get('group') as FinancialGroup;
+  const treasuryGroupId = getTreasuryGroupId(group);
 
   const categories = db
     .select({ name: groupCategories.name, budgetAllocation: groupCategories.budgetAllocation })
@@ -79,7 +81,7 @@ excelRouter.get('/:groupId/import/template', requireGroupAccess('EDITOR'), async
   const sources = db
     .select({ name: fundingSources.name, sourceType: fundingSources.sourceType })
     .from(fundingSources)
-    .where(eq(fundingSources.groupId, groupId))
+    .where(eq(fundingSources.groupId, treasuryGroupId))
     .all();
 
   const accounts = db
@@ -89,7 +91,7 @@ excelRouter.get('/:groupId/import/template', requireGroupAccess('EDITOR'), async
       isDefault: cashAccounts.isDefault,
     })
     .from(cashAccounts)
-    .where(eq(cashAccounts.groupId, groupId))
+    .where(eq(cashAccounts.groupId, treasuryGroupId))
     .all();
 
   const units = db
@@ -101,6 +103,8 @@ excelRouter.get('/:groupId/import/template', requireGroupAccess('EDITOR'), async
 
   const templateBuffer = await generateImportTemplateWorkbook({
     groupName: group.name,
+    groupType: group.groupType,
+    hasParent: Boolean(group.parentId),
     currency: group.currency || 'IDR',
     organizationName: getOrganizationName(),
     categories,
@@ -120,6 +124,11 @@ excelRouter.get('/:groupId/import/template', requireGroupAccess('EDITOR'), async
 excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
   const groupId = c.req.param('groupId');
   const group = c.get('group') as FinancialGroup;
+  const main = isMainGroup(group);
+  const sub = isSubGroup(group);
+  const childSubIds = main ? getChildSubGroupIds(groupId) : [];
+  const scopeGroupIds = main ? [groupId, ...childSubIds] : [groupId];
+  const treasuryGroupId = getTreasuryGroupId(group);
 
   // Fetch transactions
   const txList = db
@@ -156,9 +165,10 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     .innerJoin(users, eq(transactions.createdBy, users.id))
     .where(
       and(
-        eq(transactions.groupId, groupId),
+        inArray(transactions.groupId, scopeGroupIds),
         ne(transactions.approvalStatus, 'REJECTED'),
-        ne(transactions.type, 'TRANSFER')
+        ne(transactions.type, 'TRANSFER'),
+        ...(sub ? [eq(transactions.type, 'EXPENSE')] : [])
       )
     )
     .orderBy(transactions.txDate, transactions.createdAt)
@@ -167,7 +177,7 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
   const programList = db
     .select({ id: groupPrograms.id, name: groupPrograms.name, budgetAllocation: groupPrograms.budgetAllocation })
     .from(groupPrograms)
-    .where(eq(groupPrograms.groupId, groupId))
+    .where(inArray(groupPrograms.groupId, scopeGroupIds))
     .all();
 
   const programSummaries = programList.map((p) => {
@@ -187,22 +197,36 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
       remainingBudget: p.budgetAllocation - expenseTotal + settlementTotal,
     };
   });
-  const catList = db
+  const catListRaw = db
     .select({
       name: groupCategories.name,
       budgetAllocation: groupCategories.budgetAllocation,
     })
     .from(groupCategories)
-    .where(eq(groupCategories.groupId, groupId))
+    .where(inArray(groupCategories.groupId, scopeGroupIds))
     .all();
 
-  const accountBalances = getGroupAccountBalances(groupId);
-  const accountNameMap = new Map(accountBalances.map((a) => [a.id, a.name]));
+  const catListMap = new Map<string, { name: string; budgetAllocation: number }>();
+  for (const cItem of catListRaw) {
+    const key = cItem.name.trim().toLowerCase();
+    if (!catListMap.has(key)) {
+      catListMap.set(key, { name: cItem.name, budgetAllocation: cItem.budgetAllocation });
+    }
+  }
+  const catList = Array.from(catListMap.values());
+
+  const accountBalances = sub ? [] : getGroupAccountBalances(groupId);
+  const treasuryAccounts = db
+    .select({ id: cashAccounts.id, name: cashAccounts.name })
+    .from(cashAccounts)
+    .where(eq(cashAccounts.groupId, treasuryGroupId))
+    .all();
+  const accountNameMap = new Map(treasuryAccounts.map((a) => [a.id, a.name]));
 
   const docs = db
     .select({ transactionId: groupDocuments.transactionId, title: groupDocuments.title })
     .from(groupDocuments)
-    .where(eq(groupDocuments.groupId, groupId))
+    .where(inArray(groupDocuments.groupId, scopeGroupIds))
     .all();
   const docTitlesByTx = new Map<string, string[]>();
   for (const d of docs) {
@@ -215,7 +239,7 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
   const sourceList = db
     .select({ id: fundingSources.id, name: fundingSources.name, sourceType: fundingSources.sourceType })
     .from(fundingSources)
-    .where(eq(fundingSources.groupId, groupId))
+    .where(eq(fundingSources.groupId, treasuryGroupId))
     .all();
 
   const fundingSourceSummaries = sourceList.map((s) => {
@@ -223,7 +247,7 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     let outflow = 0;
     for (const tx of txList) {
       if (tx.fundingSourceId === s.id) {
-        if (tx.type === 'INCOME') inflow += tx.totalPrice;
+        if (tx.type === 'INCOME' && !sub) inflow += tx.totalPrice;
         else if (tx.type === 'EXPENSE') outflow += tx.totalPrice;
       }
     }
@@ -266,7 +290,7 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     organizationName: getOrganizationName(),
     programs: programSummaries,
     fundingSources: fundingSourceSummaries,
-    accounts: accountBalances,
+    accounts: sub ? undefined : accountBalances,
   });
 
   const safeFilename = `TRANSAKSI_${group.slug.toUpperCase()}_${new Date().toISOString().split('T')[0]}.xlsx`;
@@ -294,6 +318,8 @@ excelRouter.post(
 
     const fileBuffer = Buffer.from(await (file as File).arrayBuffer());
 
+    const treasuryGroupId = getTreasuryGroupId(group);
+
     const categories = db
       .select({ id: groupCategories.id, name: groupCategories.name })
       .from(groupCategories)
@@ -303,11 +329,14 @@ excelRouter.post(
     const accounts = db
       .select({ id: cashAccounts.id, name: cashAccounts.name, isDefault: cashAccounts.isDefault })
       .from(cashAccounts)
-      .where(eq(cashAccounts.groupId, groupId))
+      .where(eq(cashAccounts.groupId, treasuryGroupId))
       .all();
 
     try {
-      const report = await parseAndValidateExcel(fileBuffer, groupId, categories, accounts, group.currency || 'IDR');
+      const report = await parseAndValidateExcel(fileBuffer, groupId, categories, accounts, group.currency || 'IDR', {
+        groupType: group.groupType,
+        parentId: group.parentId,
+      });
       return c.json({ success: true, report });
     } catch (err: any) {
       return c.json({ success: false, error: err.message || 'Gagal memproses berkas Excel' }, 400);
@@ -367,11 +396,15 @@ excelRouter.post(
         .map((cat) => cat.id)
     );
 
+    const treasuryGroupId = getTreasuryGroupId(group);
+    const main = isMainGroup(group);
+    const sub = isSubGroup(group);
+
     const validAccountIds = new Set(
       db
         .select({ id: cashAccounts.id })
         .from(cashAccounts)
-        .where(eq(cashAccounts.groupId, groupId))
+        .where(eq(cashAccounts.groupId, treasuryGroupId))
         .all()
         .map((acc) => acc.id)
     );
@@ -389,12 +422,18 @@ excelRouter.post(
       db
         .select({ id: fundingSources.id })
         .from(fundingSources)
-        .where(eq(fundingSources.groupId, groupId))
+        .where(eq(fundingSources.groupId, treasuryGroupId))
         .all()
         .map((f) => f.id)
     );
 
     for (const r of rows) {
+      if (main && r.type === 'EXPENSE') {
+        return c.json({ success: false, error: 'Grup Utama hanya menerima Pemasukan. Pengeluaran dicatat melalui Sub-Grup.' }, 400);
+      }
+      if (sub && r.type === 'INCOME') {
+        return c.json({ success: false, error: 'Sub-Grup hanya menerima Pengeluaran / Pelunasan Piutang. Pemasukan dicatat melalui Grup Utama.' }, 400);
+      }
       if (r.categoryId && !validCategoryIds.has(r.categoryId)) {
         return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 400);
       }

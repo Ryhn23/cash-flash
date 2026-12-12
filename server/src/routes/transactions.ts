@@ -27,6 +27,7 @@ import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
 import { getDefaultAccountId } from '../services/accounts.js';
 import { saveUploadedReceiptWithMeta, getReceiptAbsolutePath } from '../services/upload.js';
 import { ensureDocumentForReceiptPath, syncTransactionReceiptPath } from '../services/documents.js';
+import { getTreasuryGroupId, isMainGroup, isSubGroup } from '../services/hierarchy.js';
 import fs from 'node:fs';
 import type { AppEnv } from '../types/env.js';
 
@@ -383,10 +384,12 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
     );
   }
 
+  const group = c.get('group') as FinancialGroup;
+  const treasuryGroupId = getTreasuryGroupId(group);
   const accountsList = db
     .select({ id: cashAccounts.id, name: cashAccounts.name })
     .from(cashAccounts)
-    .where(eq(cashAccounts.groupId, groupId))
+    .where(eq(cashAccounts.groupId, treasuryGroupId))
     .all();
   const accountNameMap = new Map(accountsList.map((a) => [a.id, a.name]));
 
@@ -486,6 +489,24 @@ transactionsRouter.post(
       );
     }
 
+    // Hierarchy enforcement:
+    // - MAIN group accepts only INCOME & TRANSFER (expenses are recorded in Sub-Groups)
+    // - SUB group (with parent) accepts only EXPENSE (inflows & transfers are recorded in Main Group)
+    if (isMainGroup(group) && body.type === 'EXPENSE') {
+      return c.json(
+        { success: false, error: 'Grup Utama hanya menerima Dana Masuk dan Transfer Rekening. Pengeluaran dicatat melalui Sub-Grup.' },
+        400
+      );
+    }
+    if (isSubGroup(group) && (body.type === 'INCOME' || body.type === 'TRANSFER')) {
+      return c.json(
+        { success: false, error: 'Sub-Grup hanya dapat mencatat Pengeluaran. Dana masuk dan transfer dicatat melalui Grup Utama.' },
+        400
+      );
+    }
+
+    const treasuryGroupId = getTreasuryGroupId(group);
+
     if (body.categoryId && !validateGroupCategory(groupId, body.categoryId)) {
       return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 400);
     }
@@ -494,7 +515,7 @@ transactionsRouter.post(
       return c.json({ success: false, error: 'Program tidak ditemukan pada grup ini' }, 400);
     }
 
-    if (body.fundingSourceId && !validateGroupFundingSource(groupId, body.fundingSourceId)) {
+    if (body.fundingSourceId && !validateGroupFundingSource(treasuryGroupId, body.fundingSourceId)) {
       return c.json({ success: false, error: 'Sumber dana tidak ditemukan pada grup ini' }, 400);
     }
 
@@ -505,7 +526,7 @@ transactionsRouter.post(
       }
     }
 
-    // Account IDOR & default assignment
+    // Account IDOR & default assignment (using treasuryGroupId: Main Group for Sub-Groups)
     let resolvedAccountId: string | null = body.accountId || null;
     let resolvedTransferAccountId: string | null = body.transferAccountId || null;
 
@@ -513,7 +534,7 @@ transactionsRouter.post(
       const acc = db
         .select({ id: cashAccounts.id })
         .from(cashAccounts)
-        .where(and(eq(cashAccounts.id, resolvedAccountId), eq(cashAccounts.groupId, groupId)))
+        .where(and(eq(cashAccounts.id, resolvedAccountId), eq(cashAccounts.groupId, treasuryGroupId)))
         .get();
       if (!acc) {
         return c.json({ success: false, error: 'Rekening tidak ditemukan pada grup ini' }, 400);
@@ -527,7 +548,7 @@ transactionsRouter.post(
         const dst = db
           .select({ id: cashAccounts.id })
           .from(cashAccounts)
-          .where(and(eq(cashAccounts.id, resolvedTransferAccountId), eq(cashAccounts.groupId, groupId)))
+          .where(and(eq(cashAccounts.id, resolvedTransferAccountId), eq(cashAccounts.groupId, treasuryGroupId)))
           .get();
         if (!dst) {
           return c.json({ success: false, error: 'Rekening tujuan tidak ditemukan pada grup ini' }, 400);
@@ -705,6 +726,22 @@ transactionsRouter.patch(
       );
     }
 
+    const nextTypeCandidate = (body.type || currentTx.type) as 'EXPENSE' | 'INCOME' | 'TRANSFER';
+    if (isMainGroup(group) && nextTypeCandidate === 'EXPENSE') {
+      return c.json(
+        { success: false, error: 'Grup Utama hanya menerima Dana Masuk dan Transfer Rekening. Pengeluaran dicatat melalui Sub-Grup.' },
+        400
+      );
+    }
+    if (isSubGroup(group) && (nextTypeCandidate === 'INCOME' || nextTypeCandidate === 'TRANSFER')) {
+      return c.json(
+        { success: false, error: 'Sub-Grup hanya dapat mencatat Pengeluaran. Dana masuk dan transfer dicatat melalui Grup Utama.' },
+        400
+      );
+    }
+
+    const treasuryGroupId = getTreasuryGroupId(group);
+
     if (body.categoryId && !validateGroupCategory(groupId, body.categoryId)) {
       return c.json({ success: false, error: 'Kategori tidak ditemukan pada grup ini' }, 400);
     }
@@ -713,7 +750,7 @@ transactionsRouter.patch(
       return c.json({ success: false, error: 'Program tidak ditemukan pada grup ini' }, 400);
     }
 
-    if (body.fundingSourceId && !validateGroupFundingSource(groupId, body.fundingSourceId)) {
+    if (body.fundingSourceId && !validateGroupFundingSource(treasuryGroupId, body.fundingSourceId)) {
       return c.json({ success: false, error: 'Sumber dana tidak ditemukan pada grup ini' }, 400);
     }
 
@@ -728,7 +765,7 @@ transactionsRouter.patch(
       const acc = db
         .select({ id: cashAccounts.id })
         .from(cashAccounts)
-        .where(and(eq(cashAccounts.id, body.accountId), eq(cashAccounts.groupId, groupId)))
+        .where(and(eq(cashAccounts.id, body.accountId), eq(cashAccounts.groupId, treasuryGroupId)))
         .get();
       if (!acc) {
         return c.json({ success: false, error: 'Rekening tidak ditemukan pada grup ini' }, 400);
@@ -738,7 +775,7 @@ transactionsRouter.patch(
       const dst = db
         .select({ id: cashAccounts.id })
         .from(cashAccounts)
-        .where(and(eq(cashAccounts.id, body.transferAccountId), eq(cashAccounts.groupId, groupId)))
+        .where(and(eq(cashAccounts.id, body.transferAccountId), eq(cashAccounts.groupId, treasuryGroupId)))
         .get();
       if (!dst) {
         return c.json({ success: false, error: 'Rekening tujuan tidak ditemukan pada grup ini' }, 400);

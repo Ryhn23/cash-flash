@@ -1,16 +1,11 @@
 import type { MiddlewareHandler } from 'hono';
-import { eq, and } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { groupMembers, financialGroups, type User } from '../db/schema.js';
+import { financialGroups, type User } from '../db/schema.js';
+import { ROLE_HIERARCHY, getUserEffectiveGroupRole } from '../services/hierarchy.js';
 import type { AppEnv, GroupRole } from '../types/env.js';
 
 export { type GroupRole } from '../types/env.js';
-
-const ROLE_HIERARCHY: Record<GroupRole, number> = {
-  GROUP_MANAGER: 3,
-  EDITOR: 2,
-  VIEWER: 1,
-};
 
 /**
  * Require system role: SUPER_ADMIN
@@ -52,18 +47,13 @@ export function requireGroupAccess(minRole: GroupRole = 'VIEWER'): MiddlewareHan
       return await next();
     }
 
-    // Standard user: must be explicit member of this group
-    const membership = db
-      .select()
-      .from(groupMembers)
-      .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, user.id)))
-      .get();
-
-    if (!membership) {
+    // Standard user: must be direct member or inherited from parent Main Group
+    const effective = getUserEffectiveGroupRole(user, group);
+    if (!effective) {
       return c.json({ success: false, error: 'Akses ditolak: Anda bukan anggota grup keuangan ini' }, 403);
     }
 
-    const userRole = membership.groupRole as GroupRole;
+    const userRole = effective.role;
     if (ROLE_HIERARCHY[userRole] < ROLE_HIERARCHY[minRole]) {
       return c.json(
         {

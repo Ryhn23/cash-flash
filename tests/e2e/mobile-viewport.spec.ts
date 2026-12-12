@@ -13,7 +13,10 @@ test.describe('Mobile Viewport UX (390x844)', () => {
     await page.getByLabel('Kata Sandi').fill('SafirPassword123!');
     await page.getByRole('button', { name: /Masuk ke Sistem/i }).click();
 
-    await expect(page.locator('header').getByRole('button', { name: 'BELANJA SAFIR' })).toBeVisible();
+    await expect(page.locator('header button[title="Pilih Grup"]')).toContainText('KAS UTAMA SAFIR');
+    await page.locator('header button[title="Pilih Grup"]').click();
+    await page.locator('header').getByRole('button', { name: /BELANJA SAFIR/i }).click();
+    await expect(page.locator('header button[title="Pilih Grup"]')).toContainText('BELANJA SAFIR');
     await expect(page.locator('header h1')).toBeHidden();
     await expect(page.locator('header').getByRole('button', { name: /Aktivitas/i })).toBeHidden();
 

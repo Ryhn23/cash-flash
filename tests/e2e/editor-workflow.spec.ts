@@ -95,4 +95,13 @@ test.describe('E2E Stage 2: EDITOR User Workflow (Ledger Operations & Dual-Calc)
 
     await expect(page.getByRole('button', { name: 'Bukan Ganda' })).toHaveCount(0);
   });
+
+  test('EDITOR assigned only to Sub-Group cannot see Main Group or Main cash balance', async ({ page }) => {
+    await expect(page.locator('header')).toContainText('BELANJA SAFIR');
+    await page.locator('header button[title="Pilih Grup"]').click();
+    const groupItems = page.locator('header .max-h-60 button');
+    await expect(groupItems).toHaveCount(1);
+    await expect(groupItems.first()).toContainText('BELANJA SAFIR');
+    await expect(page.getByText('Total Saldo Kas:')).toHaveCount(0);
+  });
 });

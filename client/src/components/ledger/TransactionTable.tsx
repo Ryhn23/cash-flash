@@ -45,6 +45,8 @@ export interface TransactionTableProps {
   onSmartImport?: () => void;
   onRefresh?: () => void;
   initialFilterStatus?: string;
+  groupType?: 'MAIN' | 'SUB';
+  isSubGroup?: boolean;
 }
 
 type GroupByMode = 'NONE' | 'PROGRAM' | 'CATEGORY' | 'MONTH';
@@ -71,6 +73,8 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
   onSmartImport,
   onRefresh,
   initialFilterStatus,
+  groupType,
+  isSubGroup = false,
 }) => {
   const canManage = userRole === 'GROUP_MANAGER' || isSuperAdmin;
   const canEdit = userRole === 'GROUP_MANAGER' || userRole === 'EDITOR' || isSuperAdmin;
@@ -1110,8 +1114,8 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
 
       {/* Main Recessed Workspace Canvas */}
       <div className="bg-[#F4F5F7] p-3 sm:p-4 space-y-3 min-h-[calc(100vh-88px)]">
-        {/* Row 1: 4-Column Ledger Telemetry Tiles */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Row 1: Ledger Telemetry Tiles */}
+        <div className={clsx('grid gap-3', groupType === 'MAIN' || isSubGroup ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4')}>
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-3 sm:px-4 py-3">
             <span className="label-sm">{t('ledger.tileTotalTx')}</span>
             <div className="text-base sm:text-xl font-semibold tabular-data text-[#111827] mt-1 break-words">
@@ -1122,25 +1126,29 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
             </div>
           </div>
 
-          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-3 sm:px-4 py-3">
-            <span className="label-sm">{t('ledger.tileTotalExpense')}</span>
-            <div className="text-base sm:text-xl font-semibold tabular-data text-[#111827] mt-1 break-words">
-              {formatCurrency(telemetry.expenseTotal, currency, lang)}
+          {groupType !== 'MAIN' && (
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-3 sm:px-4 py-3">
+              <span className="label-sm">{t('ledger.tileTotalExpense')}</span>
+              <div className="text-base sm:text-xl font-semibold tabular-data text-[#111827] mt-1 break-words">
+                {formatCurrency(telemetry.expenseTotal, currency, lang)}
+              </div>
+              <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
+                {t('ledger.outTxCount', { count: telemetry.expenseCount })}
+              </div>
             </div>
-            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {t('ledger.outTxCount', { count: telemetry.expenseCount })}
-            </div>
-          </div>
+          )}
 
-          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-3 sm:px-4 py-3">
-            <span className="label-sm">{t('ledger.tileTotalIncome')}</span>
-            <div className="text-base sm:text-xl font-semibold tabular-data text-[#111827] mt-1 break-words">
-              {formatCurrency(telemetry.incomeTotal, currency, lang)}
+          {!isSubGroup && (
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-3 sm:px-4 py-3">
+              <span className="label-sm">{t('ledger.tileTotalIncome')}</span>
+              <div className="text-base sm:text-xl font-semibold tabular-data text-[#111827] mt-1 break-words">
+                {formatCurrency(telemetry.incomeTotal, currency, lang)}
+              </div>
+              <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
+                {t('ledger.inTxCount', { count: telemetry.incomeCount })}
+              </div>
             </div>
-            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {t('ledger.inTxCount', { count: telemetry.incomeCount })}
-            </div>
-          </div>
+          )}
 
           <div
             onClick={

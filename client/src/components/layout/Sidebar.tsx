@@ -41,6 +41,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
     user?.systemRole === 'SUPER_ADMIN' ||
     (!!activeGroup && activeGroup.userRole !== 'VIEWER');
 
+  const isMainGroup = activeGroup?.groupType === 'MAIN';
+
   const navItems = [
     {
       id: 'dashboard',
@@ -50,8 +52,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
     },
     {
       id: 'ledger',
-      shortLabel: t('nav.ledger'),
-      title: t('nav.ledgerTitle'),
+      shortLabel: isMainGroup ? t('nav.cashIn') : t('nav.ledger'),
+      title: isMainGroup ? t('nav.cashInTitle') : t('nav.ledgerTitle'),
       icon: 'fa-solid fa-table-list',
       badge: anomalyCount > 0 ? anomalyCount : undefined,
     },

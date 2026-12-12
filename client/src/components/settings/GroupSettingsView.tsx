@@ -33,13 +33,26 @@ export interface GroupSettingsViewProps {
   canManage: boolean;
 }
 
-type SettingsTab = 'general' | 'accounts' | 'programs' | 'funding-sources' | 'periods' | 'categories' | 'units' | 'members';
+type SettingsTab = 'general' | 'sub-groups' | 'accounts' | 'programs' | 'funding-sources' | 'periods' | 'categories' | 'units' | 'members';
 
 export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, canManage }) => {
   const queryClient = useQueryClient();
   const { t, lang } = useTranslation();
   const { activeGroup, setActiveGroup } = useAppStore();
   const [activeSubTab, setActiveSubTab] = useState<SettingsTab>('general');
+  const isMainGroup = group.groupType === 'MAIN';
+  const isSubGroup = group.groupType === 'SUB' && Boolean(group.parentId);
+
+  // Create Sub-Group state (on MAIN group)
+  const [newSubName, setNewSubName] = useState('');
+  const [newSubSlug, setNewSubSlug] = useState('');
+  const [newSubDesc, setNewSubDesc] = useState('');
+  const [newSubBudget, setNewSubBudget] = useState(0);
+  const [isCreatingSub, setIsCreatingSub] = useState(false);
+
+  useEffect(() => {
+    setActiveSubTab('general');
+  }, [group.id]);
 
   // Group Details Form State
   const [name, setName] = useState(group.name);
@@ -158,12 +171,25 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   });
   const units = unitData?.units || [];
 
-  // Fetch group members
-  const { data: memberData } = useQuery<{ success: boolean; members: GroupMember[] }>({
+  // Fetch group members (direct + inherited from Main Group)
+  const { data: memberData } = useQuery<{
+    success: boolean;
+    members: GroupMember[];
+    inheritedMembers?: GroupMember[];
+  }>({
     queryKey: ['group-members', group.id],
     queryFn: () => api.get(`/api/groups/${group.id}/members`),
   });
   const members = memberData?.members || [];
+  const inheritedMembers = memberData?.inheritedMembers || [];
+
+  // Fetch child sub-groups when on a MAIN group
+  const { data: allGroupsData } = useQuery<{ success: boolean; groups: FinancialGroup[] }>({
+    queryKey: ['groups'],
+    queryFn: () => api.get('/api/groups'),
+    enabled: isMainGroup,
+  });
+  const childSubGroups = (allGroupsData?.groups || []).filter((g) => g.parentId === group.id);
 
   // Fetch cash accounts
   const { data: accountsData } = useQuery<{ success: boolean; accounts: CashAccount[] }>({
@@ -621,16 +647,62 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
     }
   };
 
-  const tabs: Array<{ id: SettingsTab; label: string }> = [
-    { id: 'general', label: t('settings.tabGeneral') },
-    { id: 'accounts', label: `${t('accounts.title')} (${accounts.length})` },
-    { id: 'programs', label: t('programs.tabTitle', { count: programs.length }) },
-    { id: 'funding-sources', label: t('funding.tabTitle', { count: fundingSources.length }) },
-    { id: 'categories', label: t('settings.tabCategories', { count: categories.length }) },
-    { id: 'periods', label: `${t('periods.tabTitle')} (${periodSummaries.filter((p) => p.isClosed).length})` },
-    { id: 'units', label: t('settings.tabUnits', { count: units.length }) },
-    { id: 'members', label: t('settings.tabMembers', { count: members.length }) },
-  ];
+  const tabs: Array<{ id: SettingsTab; label: string }> = isMainGroup
+    ? [
+        { id: 'general', label: t('settings.tabGeneral') },
+        { id: 'sub-groups', label: t('group.subGroupsTab', { count: childSubGroups.length }) },
+        { id: 'accounts', label: `${t('accounts.title')} (${accounts.length})` },
+        { id: 'funding-sources', label: t('funding.tabTitle', { count: fundingSources.length }) },
+        { id: 'periods', label: `${t('periods.tabTitle')} (${periodSummaries.filter((p) => p.isClosed).length})` },
+        { id: 'members', label: t('settings.tabMembers', { count: members.length }) },
+      ]
+    : isSubGroup
+      ? [
+          { id: 'general', label: t('settings.tabGeneral') },
+          { id: 'programs', label: t('programs.tabTitle', { count: programs.length }) },
+          { id: 'categories', label: t('settings.tabCategories', { count: categories.length }) },
+          { id: 'units', label: t('settings.tabUnits', { count: units.length }) },
+          { id: 'periods', label: `${t('periods.tabTitle')} (${periodSummaries.filter((p) => p.isClosed).length})` },
+          { id: 'members', label: t('settings.tabMembers', { count: members.length }) },
+        ]
+      : [
+          { id: 'general', label: t('settings.tabGeneral') },
+          { id: 'accounts', label: `${t('accounts.title')} (${accounts.length})` },
+          { id: 'programs', label: t('programs.tabTitle', { count: programs.length }) },
+          { id: 'funding-sources', label: t('funding.tabTitle', { count: fundingSources.length }) },
+          { id: 'categories', label: t('settings.tabCategories', { count: categories.length }) },
+          { id: 'periods', label: `${t('periods.tabTitle')} (${periodSummaries.filter((p) => p.isClosed).length})` },
+          { id: 'units', label: t('settings.tabUnits', { count: units.length }) },
+          { id: 'members', label: t('settings.tabMembers', { count: members.length }) },
+        ];
+
+  const handleCreateSubGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSubName.trim() || !newSubSlug.trim()) return;
+    setIsCreatingSub(true);
+    try {
+      await api.post('/api/groups', {
+        name: newSubName.trim(),
+        slug: newSubSlug.trim().toLowerCase(),
+        description: newSubDesc.trim(),
+        groupType: 'SUB',
+        parentId: group.id,
+        currency: activeCurrency,
+        budgetLimit: newSubBudget,
+      });
+      setNewSubName('');
+      setNewSubSlug('');
+      setNewSubDesc('');
+      setNewSubBudget(0);
+      queryClient.invalidateQueries({ queryKey: ['groups'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-groups'] });
+      queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
+    } catch (err: any) {
+      alert(err.message || 'Gagal membuat sub-grup');
+    } finally {
+      setIsCreatingSub(false);
+    }
+  };
 
   return (
     <div className="flex flex-col">
@@ -767,7 +839,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                     <select
                       value={groupCurrency}
                       onChange={(e) => setGroupCurrency(e.target.value as CurrencyCode)}
-                      disabled={!canManage}
+                      disabled={!canManage || isSubGroup}
                       className="w-full input-base"
                     >
                       {SUPPORTED_CURRENCIES.map((c) => (
@@ -777,9 +849,11 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                       ))}
                     </select>
                     <p className="text-[11px] text-[#6B7280] mt-1">
-                      {groupCurrency !== activeCurrency
-                        ? t('currency.changeWarning')
-                        : t('currency.defaultGroupHint')}
+                      {isSubGroup
+                        ? t('group.inheritedCurrencyHint')
+                        : groupCurrency !== activeCurrency
+                          ? t('currency.changeWarning')
+                          : t('currency.defaultGroupHint')}
                     </p>
                   </div>
 
@@ -875,6 +949,123 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                     </span>
                   </div>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 1a: Sub-Grup (MAIN group only) */}
+        {activeSubTab === 'sub-groups' && isMainGroup && (
+          <div className="space-y-3">
+            {canManage && (
+              <form
+                onSubmit={handleCreateSubGroup}
+                className="bg-white border border-[#DFE3E8] rounded-[4px] p-3 space-y-2.5"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+                  <div className="sm:col-span-3">
+                    <Input
+                      label={t('admin.colGroupName')}
+                      placeholder="Contoh: Operasional Lapangan"
+                      value={newSubName}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNewSubName(val);
+                        setNewSubSlug(
+                          val
+                            .toLowerCase()
+                            .replace(/[^a-z0-9]+/g, '-')
+                            .replace(/^-|-$/g, '')
+                        );
+                      }}
+                      required
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <Input
+                      label={t('admin.colCode')}
+                      placeholder="operasional-lapangan"
+                      value={newSubSlug}
+                      onChange={(e) => setNewSubSlug(e.target.value.toLowerCase())}
+                      required
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                      {t('settings.tileBudget')} ({activeCurrency})
+                    </label>
+                    <input
+                      type="text"
+                      className="w-full input-base tabular-data"
+                      value={newSubBudget ? formatCurrency(newSubBudget, activeCurrency, lang) : ''}
+                      onChange={(e) => setNewSubBudget(parseCurrencyInput(e.target.value, activeCurrency))}
+                      placeholder={getCurrencyPlaceholder(activeCurrency)}
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <Input
+                      label={t('settings.groupDesc')}
+                      placeholder="Keterangan singkat..."
+                      value={newSubDesc}
+                      onChange={(e) => setNewSubDesc(e.target.value)}
+                    />
+                  </div>
+                  <div className="sm:col-span-1">
+                    <Button type="submit" variant="primary" size="sm" isLoading={isCreatingSub} icon="fa-solid fa-plus" className="w-full">
+                      {t('common.add')}
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+                  {t('group.subGroupsTitle')}
+                </h2>
+                <span className="text-xs text-[#6B7280] tabular-data">{childSubGroups.length}</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                      <th className="px-3 label-sm whitespace-nowrap">{t('admin.colGroupName')}</th>
+                      <th className="px-3 label-sm whitespace-nowrap">{t('admin.colCode')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('settings.tileBudget')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('breakdown.colTx')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {childSubGroups.map((sg) => (
+                      <tr key={sg.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                        <td className="px-3 font-medium text-[#111827]">{sg.name}</td>
+                        <td className="px-3 tabular-data text-[#6B7280]">{sg.slug}</td>
+                        <td className="px-3 text-right tabular-data font-medium text-[#111827]">
+                          {formatCurrency(sg.budgetLimit, sg.currency || activeCurrency, lang)}
+                        </td>
+                        <td className="px-3 text-right tabular-data text-[#374151]">{sg.transactionCount || 0}</td>
+                        <td className="px-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setActiveGroup(sg)}
+                            className="px-2 py-0.5 rounded-[3px] border border-[#C4CBD4] bg-white hover:bg-[#ECEEF2] text-[11px] font-medium text-[#111827]"
+                          >
+                            {t('group.openWorkspace')}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {childSubGroups.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-xs text-[#6B7280]">
+                          {t('group.noSubGroups')}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -1843,6 +2034,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
 
         {/* Tab 4: Anggota */}
         {activeSubTab === 'members' && (
+          <div className="space-y-3">
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
             <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
@@ -1906,6 +2098,49 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                 </tbody>
               </table>
             </div>
+          </div>
+
+          {isSubGroup && inheritedMembers.length > 0 && (
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+                  {t('group.inheritedMembers')}
+                </h3>
+                <span className="text-xs text-[#6B7280] tabular-data">{inheritedMembers.length}</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                      <th className="px-3 label-sm whitespace-nowrap">Nama</th>
+                      <th className="px-3 label-sm whitespace-nowrap">Email</th>
+                      <th className="px-3 label-sm whitespace-nowrap">{t('admin.colSysRole')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inheritedMembers.map((m) => (
+                      <tr key={m.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0">
+                        <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
+                          {m.name}
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded-[2px] bg-[#ECEEF2] text-[#4B5563] text-[10px] font-medium">
+                            {t('group.inheritedBadge')}
+                          </span>
+                        </td>
+                        <td className="px-3 tabular-data text-[#4B5563] whitespace-nowrap">{m.email}</td>
+                        <td className="px-3 text-xs text-[#374151]">
+                          {m.groupRole === 'GROUP_MANAGER'
+                            ? t('role.GROUP_MANAGER')
+                            : m.groupRole === 'EDITOR'
+                            ? t('role.EDITOR')
+                            : t('role.VIEWER')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
           </div>
         )}
         </SectionFade>

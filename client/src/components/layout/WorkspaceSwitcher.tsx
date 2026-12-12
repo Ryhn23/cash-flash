@@ -20,12 +20,41 @@ export const WorkspaceSwitcher: React.FC = () => {
 
   const groups = groupsData?.groups || [];
 
-  // Auto-select first group if none active
+  // Auto-select first group if none active, and keep activeGroup synced with latest metadata
   React.useEffect(() => {
-    if (groups.length > 0 && !activeGroup) {
-      setActiveGroup(groups[0]);
+    if (groups.length === 0) return;
+    if (!activeGroup) {
+      const preferred = groups.find((g) => g.groupType === 'MAIN') || groups[0];
+      setActiveGroup(preferred);
+    } else {
+      const fresh = groups.find((g) => g.id === activeGroup.id);
+      if (fresh && (fresh.groupType !== activeGroup.groupType || fresh.parentId !== activeGroup.parentId || fresh.name !== activeGroup.name || fresh.currency !== activeGroup.currency)) {
+        setActiveGroup(fresh);
+      }
     }
   }, [groups, activeGroup, setActiveGroup]);
+
+  const orderedGroups = React.useMemo(() => {
+    const mainGroups = groups.filter((g) => g.groupType === 'MAIN');
+    const subGroups = groups.filter((g) => g.groupType !== 'MAIN');
+    const mainIds = new Set(mainGroups.map((m) => m.id));
+    const result: Array<{ group: FinancialGroup; indent: boolean }> = [];
+
+    for (const m of mainGroups) {
+      result.push({ group: m, indent: false });
+      for (const s of subGroups) {
+        if (s.parentId === m.id) {
+          result.push({ group: s, indent: true });
+        }
+      }
+    }
+    for (const s of subGroups) {
+      if (!s.parentId || !mainIds.has(s.parentId)) {
+        result.push({ group: s, indent: false });
+      }
+    }
+    return result;
+  }, [groups]);
 
   const handleSelect = (g: FinancialGroup) => {
     setActiveGroup(g);
@@ -75,21 +104,32 @@ export const WorkspaceSwitcher: React.FC = () => {
                 </span>
               </div>
               <div className="max-h-60 overflow-y-auto divide-y divide-[#ECEFF2]">
-                {groups.map((g) => {
+                {orderedGroups.map(({ group: g, indent }) => {
                   const isSelected = activeGroup?.id === g.id;
+                  const isMain = g.groupType === 'MAIN';
                   return (
                     <button
                       key={g.id}
                       type="button"
                       onClick={() => handleSelect(g)}
                       className={clsx(
-                        'w-full text-left px-3 py-2 flex items-center justify-between text-xs hover:bg-[#F7F8FA] transition-colors',
+                        'w-full text-left py-2 pr-3 flex items-center justify-between text-xs hover:bg-[#F7F8FA] transition-colors',
+                        indent ? 'pl-6' : 'pl-3',
                         isSelected && 'bg-[#ECEEF2] font-semibold text-[#111827]'
                       )}
                     >
                       <div className="min-w-0">
-                        <div className="text-[#111827] font-medium truncate">{g.name}</div>
-                        <div className="text-[11px] text-[#6B7280] tabular-data">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {indent && <span className="text-[#9CA3AF] text-[10px]">└</span>}
+                          <span className="text-[#111827] font-medium truncate">{g.name}</span>
+                          {isMain && (
+                            <span className="px-1 py-0.5 rounded-[2px] bg-[#1F2937] text-white text-[9px] font-semibold uppercase tracking-wide shrink-0">
+                              {t('group.mainBadge')}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-[#6B7280] tabular-data truncate">
+                          {!indent && g.parentName ? `${g.parentName} · ` : ''}
                           {t('nav.txCountShort', { count: g.transactionCount || 0 })} &bull; {getRoleShort(g.userRole)}
                         </div>
                       </div>

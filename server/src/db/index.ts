@@ -58,6 +58,8 @@ export function initDb() {
       name TEXT NOT NULL,
       slug TEXT NOT NULL UNIQUE,
       description TEXT,
+      group_type TEXT NOT NULL DEFAULT 'SUB' CHECK(group_type IN ('MAIN', 'SUB')),
+      parent_id TEXT REFERENCES financial_groups(id) ON DELETE RESTRICT,
       currency TEXT NOT NULL DEFAULT 'IDR',
       budget_limit INTEGER NOT NULL DEFAULT 0,
       approval_enabled INTEGER NOT NULL DEFAULT 0,
@@ -261,6 +263,13 @@ export function initDb() {
   if (!groupColNames.has('currency')) {
     sqlite.exec(`ALTER TABLE financial_groups ADD COLUMN currency TEXT NOT NULL DEFAULT 'IDR'`);
   }
+  if (!groupColNames.has('group_type')) {
+    sqlite.exec(`ALTER TABLE financial_groups ADD COLUMN group_type TEXT NOT NULL DEFAULT 'SUB'`);
+  }
+  if (!groupColNames.has('parent_id')) {
+    sqlite.exec(`ALTER TABLE financial_groups ADD COLUMN parent_id TEXT REFERENCES financial_groups(id) ON DELETE RESTRICT`);
+  }
+  sqlite.exec(`CREATE INDEX IF NOT EXISTS financial_groups_parent_idx ON financial_groups(parent_id);`);
 
   const accountCols = sqlite.prepare(`PRAGMA table_info(cash_accounts)`).all() as Array<{ name: string }>;
   const accountColNames = new Set(accountCols.map((c) => c.name));
@@ -388,11 +397,178 @@ export function initDb() {
     CREATE INDEX IF NOT EXISTS transactions_group_funding_idx ON transactions(group_id, funding_source_id);
   `);
 
-  // Ensure every existing financial group has at least one default cash account & backfill unlinked txs
+  // One-time safe migration for legacy flat groups -> Main Group + Sub-Groups
+  const hierarchyMigratedRow = sqlite
+    .prepare(`SELECT value FROM app_settings WHERE key = 'hierarchy_migrated_v1'`)
+    .get() as { value?: string } | undefined;
+
+  if (hierarchyMigratedRow?.value !== '1') {
+    const legacyGroups = sqlite
+      .prepare(
+        `SELECT id, name, currency, budget_limit, created_by FROM financial_groups WHERE parent_id IS NULL AND group_type != 'MAIN'`
+      )
+      .all() as Array<{
+      id: string;
+      name: string;
+      currency: string;
+      budget_limit: number;
+      created_by: string;
+    }>;
+
+    if (legacyGroups.length > 0) {
+      const migrateHierarchy = sqlite.transaction(() => {
+        const superAdminRow = sqlite
+          .prepare(`SELECT id FROM users WHERE system_role = 'SUPER_ADMIN' ORDER BY created_at ASC LIMIT 1`)
+          .get() as { id: string } | undefined;
+        const orgRow = sqlite
+          .prepare(`SELECT value FROM app_settings WHERE key = 'organization_name'`)
+          .get() as { value?: string } | undefined;
+
+        const creatorId = superAdminRow?.id || legacyGroups[0].created_by;
+        const orgName = (orgRow?.value || '').trim();
+        const mainName = orgName || 'Grup Keuangan Utama';
+        const baseCurrency = legacyGroups[0].currency || 'IDR';
+        const totalBudget = legacyGroups.reduce((s, g) => s + Number(g.budget_limit || 0), 0);
+
+        let mainSlug = 'grup-utama';
+        const existingSlug = sqlite
+          .prepare(`SELECT id FROM financial_groups WHERE slug = ?`)
+          .get(mainSlug);
+        if (existingSlug) {
+          mainSlug = `grup-utama-${Date.now().toString().slice(-6)}`;
+        }
+
+        const mainGroupId = uuidv4();
+        sqlite
+          .prepare(
+            `INSERT INTO financial_groups (id, name, slug, description, group_type, parent_id, currency, budget_limit, created_by)
+             VALUES (?, ?, ?, ?, 'MAIN', NULL, ?, ?, ?)`
+          )
+          .run(
+            mainGroupId,
+            mainName,
+            mainSlug,
+            'Grup keuangan utama (rekening kas & dana masuk terpusat)',
+            baseCurrency,
+            totalBudget,
+            creatorId
+          );
+
+        sqlite
+          .prepare(
+            `INSERT OR IGNORE INTO group_members (id, group_id, user_id, group_role) VALUES (?, ?, ?, 'GROUP_MANAGER')`
+          )
+          .run(uuidv4(), mainGroupId, creatorId);
+
+        const existingMainAccountNames = new Set<string>();
+        const existingMainFundingMap = new Map<string, string>();
+        let hasMainDefaultAcc = false;
+
+        for (const lg of legacyGroups) {
+          sqlite
+            .prepare(`UPDATE financial_groups SET group_type = 'SUB', parent_id = ? WHERE id = ?`)
+            .run(mainGroupId, lg.id);
+
+          // Migrate cash accounts from legacy sub-group into Main Group
+          const subAccounts = sqlite
+            .prepare(`SELECT * FROM cash_accounts WHERE group_id = ?`)
+            .all(lg.id) as Array<any>;
+
+          for (const acc of subAccounts) {
+            let targetName = acc.name as string;
+            if (existingMainAccountNames.has(targetName.toLowerCase())) {
+              // Merge if both are empty default 'Kas Utama' without bank/account number
+              const existingMatch = sqlite
+                .prepare(
+                  `SELECT id, initial_balance, bank_name, account_number FROM cash_accounts WHERE group_id = ? AND lower(name) = lower(?)`
+                )
+                .get(mainGroupId, targetName) as any;
+
+              if (
+                existingMatch &&
+                acc.initial_balance === 0 &&
+                !acc.bank_name &&
+                !acc.account_number &&
+                existingMatch.initial_balance === 0 &&
+                !existingMatch.bank_name &&
+                !existingMatch.account_number
+              ) {
+                sqlite
+                  .prepare(`UPDATE transactions SET account_id = ? WHERE account_id = ?`)
+                  .run(existingMatch.id, acc.id);
+                sqlite
+                  .prepare(`UPDATE transactions SET transfer_account_id = ? WHERE transfer_account_id = ?`)
+                  .run(existingMatch.id, acc.id);
+                sqlite.prepare(`DELETE FROM cash_accounts WHERE id = ?`).run(acc.id);
+                continue;
+              }
+              targetName = `${acc.name} (${lg.name})`.slice(0, 80);
+            }
+
+            const keepDefault = !hasMainDefaultAcc && acc.is_default === 1 ? 1 : 0;
+            if (keepDefault === 1) hasMainDefaultAcc = true;
+
+            sqlite
+              .prepare(`UPDATE cash_accounts SET group_id = ?, name = ?, is_default = ? WHERE id = ?`)
+              .run(mainGroupId, targetName, keepDefault, acc.id);
+            existingMainAccountNames.add(targetName.toLowerCase());
+          }
+
+          // Migrate funding sources from legacy sub-group into Main Group
+          const subSources = sqlite
+            .prepare(`SELECT * FROM funding_sources WHERE group_id = ?`)
+            .all(lg.id) as Array<any>;
+
+          for (const src of subSources) {
+            const key = String(src.name).toLowerCase();
+            if (existingMainFundingMap.has(key)) {
+              const targetId = existingMainFundingMap.get(key)!;
+              sqlite
+                .prepare(`UPDATE transactions SET funding_source_id = ? WHERE funding_source_id = ?`)
+                .run(targetId, src.id);
+              sqlite.prepare(`DELETE FROM funding_sources WHERE id = ?`).run(src.id);
+            } else {
+              sqlite
+                .prepare(`UPDATE funding_sources SET group_id = ? WHERE id = ?`)
+                .run(mainGroupId, src.id);
+              existingMainFundingMap.set(key, src.id);
+            }
+          }
+
+          // Move historical INCOME & TRANSFER transactions (and their linked documents) to Main Group
+          const movedTxs = sqlite
+            .prepare(`SELECT id FROM transactions WHERE group_id = ? AND type IN ('INCOME', 'TRANSFER')`)
+            .all(lg.id) as Array<{ id: string }>;
+
+          if (movedTxs.length > 0) {
+            sqlite
+              .prepare(
+                `UPDATE transactions SET group_id = ?, program_id = NULL WHERE group_id = ? AND type IN ('INCOME', 'TRANSFER')`
+              )
+              .run(mainGroupId, lg.id);
+
+            const updateDocGroup = sqlite.prepare(
+              `UPDATE group_documents SET group_id = ? WHERE transaction_id = ?`
+            );
+            for (const mtx of movedTxs) {
+              updateDocGroup.run(mainGroupId, mtx.id);
+            }
+          }
+        }
+      });
+      migrateHierarchy.immediate();
+    }
+
+    sqlite
+      .prepare(`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('hierarchy_migrated_v1', '1')`)
+      .run();
+  }
+
+  // Ensure every Main/standalone financial group has at least one default cash account & backfill unlinked txs
   const runBackfill = sqlite.transaction(() => {
     const groupsWithoutAccounts = sqlite
       .prepare(
-        `SELECT id FROM financial_groups g WHERE NOT EXISTS (SELECT 1 FROM cash_accounts a WHERE a.group_id = g.id)`
+        `SELECT id FROM financial_groups g WHERE g.parent_id IS NULL AND NOT EXISTS (SELECT 1 FROM cash_accounts a WHERE a.group_id = g.id)`
       )
       .all() as Array<{ id: string }>;
 

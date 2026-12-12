@@ -17,6 +17,8 @@ export interface KpiCardsProps {
   kpis: AnalyticsKpis;
   timeline?: TimelineItem[];
   currency?: string;
+  isMainGroup?: boolean;
+  hideCashBalance?: boolean;
   onFilterAnomalies?: () => void;
 }
 
@@ -24,6 +26,8 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
   kpis,
   timeline = [],
   currency = 'IDR',
+  isMainGroup = false,
+  hideCashBalance = false,
   onFilterAnomalies,
 }) => {
   const { setActiveTab } = useAppStore();
@@ -84,7 +88,9 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
       <div className="lg:col-span-5 bg-white border border-[#DFE3E8] rounded-[4px] p-4 flex flex-col justify-between">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <span className="label-sm">{t('kpi.remainingBudget')}</span>
+            <span className="label-sm">
+              {isMainGroup ? t('group.mainBalanceLabel') : t('kpi.remainingBudget')}
+            </span>
             <span className="text-xs font-medium tabular-data text-[#6B7280]">
               {t('kpi.remainingPct', { pct: kpis.remainingPercentage })}
             </span>
@@ -102,10 +108,10 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
           <div className="mt-2.5 pt-2.5 border-t border-[#ECEFF2] grid grid-cols-2 gap-3 text-xs">
             <div>
               <span className="text-[10px] font-semibold uppercase tracking-[0.04em] text-[#6B7280] block">
-                {t('kpi.budgetLimit')}
+                {isMainGroup ? t('ledger.typeIncome') : t('kpi.budgetLimit')}
               </span>
               <span className="tabular-data font-semibold text-[#111827] mt-0.5 block">
-                {formatCurrency(kpis.budgetEffective, currency, lang)}
+                {formatCurrency(isMainGroup ? kpis.totalIncome : kpis.budgetEffective, currency, lang)}
               </span>
             </div>
             <div>
@@ -223,10 +229,12 @@ export const KpiCards: React.FC<KpiCardsProps> = ({
               {kpis.totalTransactions}
             </span>
             <span className="text-xs text-[#6B7280] tabular-data">
-              {t('kpi.outInSummary', {
-                outCount: kpis.expenseCount ?? kpis.totalTransactions,
-                inCount: kpis.incomeCount ?? 0,
-              })}
+              {hideCashBalance
+                ? `${kpis.expenseCount ?? kpis.totalTransactions} ${t('ledger.typeExpense').toLowerCase()}`
+                : t('kpi.outInSummary', {
+                    outCount: kpis.expenseCount ?? kpis.totalTransactions,
+                    inCount: kpis.incomeCount ?? 0,
+                  })}
             </span>
           </div>
         </div>

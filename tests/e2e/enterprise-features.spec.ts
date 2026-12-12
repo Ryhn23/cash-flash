@@ -17,7 +17,7 @@ test.describe('Enterprise Finance Features (Accounts, Transfer, Period Lock, Rep
     await page.locator('button[title="Laporan Keuangan"]').click();
     await expect(page.getByRole('heading', { name: 'Laporan Keuangan' })).toBeVisible();
     await expect(page.getByText('Saldo per Rekening')).toBeVisible();
-    await expect(page.getByText('Realisasi vs Anggaran')).toBeVisible();
+    await expect(page.getByText('Realisasi per Sub-Grup')).toBeVisible();
     await expect(page.getByRole('button', { name: /Cetak \/ PDF/i })).toBeVisible();
 
     // Switch to EN on Reports page
@@ -25,7 +25,7 @@ test.describe('Enterprise Finance Features (Accounts, Transfer, Period Lock, Rep
     await switcher.getByRole('button', { name: 'EN', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Financial Reports' })).toBeVisible();
     await expect(page.getByText('Cash Flow by Account')).toBeVisible();
-    await expect(page.getByText('Budget vs Actual')).toBeVisible();
+    await expect(page.getByText('Actuals by Sub-Group')).toBeVisible();
     await expect(page.getByRole('button', { name: /Print \/ PDF/i })).toBeVisible();
 
     // Switch back to ID

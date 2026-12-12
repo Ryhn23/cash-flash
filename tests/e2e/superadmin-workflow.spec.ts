@@ -67,6 +67,11 @@ test.describe('E2E Stage 5: SUPER_ADMIN User Workflow (System Governance & Unive
   });
 
   test('SUPER_ADMIN has universal access to Belanja Safir ledger with full mutation power', async ({ page }) => {
+    // Switch to BELANJA SAFIR sub-group via WorkspaceSwitcher
+    await page.locator('header').getByRole('button', { name: /KAS UTAMA SAFIR/i }).click();
+    await page.getByRole('button', { name: /BELANJA SAFIR/i }).click();
+    await expect(page.locator('header')).toContainText('BELANJA SAFIR');
+
     // Navigate to Ledger
     await page.locator('button[title="Transaksi"]').click();
     await expect(page.getByRole('heading', { name: 'Transaksi' })).toBeVisible();

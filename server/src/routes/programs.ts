@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { eq, and, ne, sql } from 'drizzle-orm';
+import { eq, and, ne, sql, inArray } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
 import { groupPrograms, transactions, type FinancialGroup } from '../db/schema.js';
+import { getChildSubGroups, isMainGroup } from '../services/hierarchy.js';
 import { stripHtml } from '../utils/security.js';
 import { roundForCurrency } from '../utils/currency.js';
 import { zodErrorHook } from '../utils/validation.js';
@@ -41,6 +42,68 @@ const updateProgramSchema = createProgramSchema.partial();
 // GET /api/groups/:groupId/programs - List programs with real-time budget/pagu utilization
 programsRouter.get('/:groupId/programs', requireGroupAccess('VIEWER'), async (c) => {
   const groupId = c.req.param('groupId');
+  const group = c.get('group') as FinancialGroup;
+
+  if (isMainGroup(group)) {
+    const childGroups = getChildSubGroups(groupId);
+    const childIds = childGroups.map((g) => g.id);
+    if (childIds.length === 0) {
+      return c.json({ success: true, programs: [], totalAllocatedBudget: 0 });
+    }
+    const subNameMap = new Map(childGroups.map((g) => [g.id, g.name]));
+    const rows = db.select().from(groupPrograms).where(inArray(groupPrograms.groupId, childIds)).all();
+    const aggRows = db
+      .select({
+        programId: transactions.programId,
+        expenseTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.expenseKind} != 'DEBT_SETTLEMENT' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+        settlementTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.expenseKind} = 'DEBT_SETTLEMENT' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+        txCount: sql<number>`COUNT(*)`,
+      })
+      .from(transactions)
+      .where(
+        and(
+          inArray(transactions.groupId, childIds),
+          ne(transactions.approvalStatus, 'REJECTED'),
+          eq(transactions.type, 'EXPENSE')
+        )
+      )
+      .groupBy(transactions.programId)
+      .all();
+
+    const aggMap = new Map<string, { expenseTotal: number; settlementTotal: number; txCount: number }>();
+    for (const r of aggRows) {
+      if (r.programId) {
+        aggMap.set(r.programId, {
+          expenseTotal: Number(r.expenseTotal || 0),
+          settlementTotal: Number(r.settlementTotal || 0),
+          txCount: Number(r.txCount || 0),
+        });
+      }
+    }
+
+    const programs = rows.map((p) => {
+      const agg = aggMap.get(p.id) || { expenseTotal: 0, settlementTotal: 0, txCount: 0 };
+      const netSpent = Math.max(0, agg.expenseTotal - agg.settlementTotal);
+      const remainingBudget = p.budgetAllocation - agg.expenseTotal + agg.settlementTotal;
+      const utilizationPct =
+        p.budgetAllocation > 0
+          ? Number(((netSpent / p.budgetAllocation) * 100).toFixed(1))
+          : 0;
+      return {
+        ...p,
+        subGroupName: subNameMap.get(p.groupId) || null,
+        expenseTotal: agg.expenseTotal,
+        settlementTotal: agg.settlementTotal,
+        netSpent,
+        remainingBudget,
+        utilizationPct,
+        txCount: agg.txCount,
+      };
+    });
+    const totalAllocatedBudget = programs.reduce((sum, p) => sum + (p.budgetAllocation || 0), 0);
+    return c.json({ success: true, programs, totalAllocatedBudget });
+  }
+
   const rows = db
     .select()
     .from(groupPrograms)
@@ -109,6 +172,9 @@ programsRouter.post(
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
     const group = c.get('group') as FinancialGroup;
+    if (isMainGroup(group)) {
+      return c.json({ success: false, error: 'Program dan pagu anggaran dikelola pada Sub-Grup' }, 400);
+    }
     const { name, description, budgetAllocation, isActive } = c.req.valid('json');
     const roundedAllocation = roundForCurrency(budgetAllocation, group.currency);
 
@@ -170,6 +236,9 @@ programsRouter.patch(
     const groupId = c.req.param('groupId');
     const programId = c.req.param('programId');
     const group = c.get('group') as FinancialGroup;
+    if (isMainGroup(group)) {
+      return c.json({ success: false, error: 'Program dan pagu anggaran dikelola pada Sub-Grup' }, 400);
+    }
     const updates = c.req.valid('json');
 
     const current = db
@@ -241,6 +310,10 @@ programsRouter.delete(
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
     const programId = c.req.param('programId');
+    const group = c.get('group') as FinancialGroup;
+    if (isMainGroup(group)) {
+      return c.json({ success: false, error: 'Program dan pagu anggaran dikelola pada Sub-Grup' }, 400);
+    }
 
     const current = db
       .select()

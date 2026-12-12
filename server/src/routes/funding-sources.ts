@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { eq, and, ne, sql } from 'drizzle-orm';
+import { eq, and, ne, sql, inArray } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
-import { fundingSources, transactions } from '../db/schema.js';
+import { fundingSources, transactions, type FinancialGroup } from '../db/schema.js';
+import { getChildSubGroupIds, getTreasuryGroupId, isSubGroup } from '../services/hierarchy.js';
 import { stripHtml } from '../utils/security.js';
 import { zodErrorHook } from '../utils/validation.js';
 import { authMiddleware } from '../middleware/auth.js';
@@ -39,11 +40,18 @@ const updateFundingSourceSchema = createFundingSourceSchema.partial();
 // GET /api/groups/:groupId/funding-sources - List funding sources with flow totals
 fundingSourcesRouter.get('/:groupId/funding-sources', requireGroupAccess('VIEWER'), async (c) => {
   const groupId = c.req.param('groupId');
+  const group = c.get('group') as FinancialGroup;
+  const treasuryGroupId = getTreasuryGroupId(group);
+  const sub = isSubGroup(group);
+
   const rows = db
     .select()
     .from(fundingSources)
-    .where(eq(fundingSources.groupId, groupId))
+    .where(eq(fundingSources.groupId, treasuryGroupId))
     .all();
+
+  const scopeGroupIds =
+    group.groupType === 'MAIN' ? [groupId, ...getChildSubGroupIds(groupId)] : [groupId];
 
   const aggRows = db
     .select({
@@ -55,9 +63,10 @@ fundingSourcesRouter.get('/:groupId/funding-sources', requireGroupAccess('VIEWER
     .from(transactions)
     .where(
       and(
-        eq(transactions.groupId, groupId),
+        inArray(transactions.groupId, scopeGroupIds),
         ne(transactions.approvalStatus, 'REJECTED'),
-        ne(transactions.type, 'TRANSFER')
+        ne(transactions.type, 'TRANSFER'),
+        ...(sub ? [eq(transactions.type, 'EXPENSE')] : [])
       )
     )
     .groupBy(transactions.fundingSourceId)
@@ -67,7 +76,7 @@ fundingSourcesRouter.get('/:groupId/funding-sources', requireGroupAccess('VIEWER
   for (const r of aggRows) {
     if (r.fundingSourceId) {
       aggMap.set(r.fundingSourceId, {
-        incomeTotal: Number(r.incomeTotal || 0),
+        incomeTotal: sub ? 0 : Number(r.incomeTotal || 0),
         expenseTotal: Number(r.expenseTotal || 0),
         txCount: Number(r.txCount || 0),
       });
@@ -96,6 +105,10 @@ fundingSourcesRouter.post(
   async (c) => {
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
+    const group = c.get('group') as FinancialGroup;
+    if (isSubGroup(group)) {
+      return c.json({ success: false, error: 'Sumber dana dikelola terpusat di Grup Utama' }, 400);
+    }
     const { name, sourceType, description } = c.req.valid('json');
 
     const existing = db
@@ -152,6 +165,10 @@ fundingSourcesRouter.patch(
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
     const sourceId = c.req.param('sourceId');
+    const group = c.get('group') as FinancialGroup;
+    if (isSubGroup(group)) {
+      return c.json({ success: false, error: 'Sumber dana dikelola terpusat di Grup Utama' }, 400);
+    }
     const updates = c.req.valid('json');
 
     const current = db
@@ -219,6 +236,10 @@ fundingSourcesRouter.delete(
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
     const sourceId = c.req.param('sourceId');
+    const group = c.get('group') as FinancialGroup;
+    if (isSubGroup(group)) {
+      return c.json({ success: false, error: 'Sumber dana dikelola terpusat di Grup Utama' }, 400);
+    }
 
     const current = db
       .select()

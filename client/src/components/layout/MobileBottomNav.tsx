@@ -14,7 +14,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   onOpenMobileSidebar,
   anomalyCount = 0,
 }) => {
-  const { activeTab, setActiveTab } = useAppStore();
+  const { activeTab, setActiveTab, activeGroup } = useAppStore();
   const { t } = useTranslation();
 
   const isMoreActive = activeTab === 'settings' || activeTab === 'admin' || activeTab === 'help';
@@ -28,7 +28,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     { id: 'dashboard', label: t('nav.dashboard'), icon: 'fa-solid fa-chart-line' },
     {
       id: 'ledger',
-      label: t('nav.ledger'),
+      label: activeGroup?.groupType === 'MAIN' ? t('nav.cashIn') : t('nav.ledger'),
       icon: 'fa-solid fa-table-list',
       badge: anomalyCount > 0 ? anomalyCount : undefined,
     },

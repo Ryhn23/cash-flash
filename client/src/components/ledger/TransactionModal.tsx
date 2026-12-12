@@ -36,6 +36,8 @@ export interface TransactionModalProps {
   onCreateCategory?: (name: string, type?: 'EXPENSE' | 'INCOME') => Promise<GroupCategory | null>;
   onCreateProgram?: (name: string) => Promise<GroupProgram | null>;
   onCreateFundingSource?: (name: string) => Promise<FundingSource | null>;
+  groupType?: 'MAIN' | 'SUB';
+  isSubGroup?: boolean;
   initialValues?: {
     type?: 'EXPENSE' | 'INCOME' | 'TRANSFER';
     accountId?: string;
@@ -60,6 +62,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   onCreateCategory,
   onCreateProgram,
   onCreateFundingSource,
+  groupType,
+  isSubGroup = false,
   initialValues,
 }) => {
   const isEditing = !!transaction;
@@ -155,7 +159,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         setIsCustomUnit(true);
       }
     } else {
-      const initialType = initialValues?.type || 'EXPENSE';
+      const initialType =
+        groupType === 'MAIN'
+          ? initialValues?.type === 'TRANSFER'
+            ? 'TRANSFER'
+            : 'INCOME'
+          : isSubGroup
+            ? 'EXPENSE'
+            : initialValues?.type || 'EXPENSE';
       const preselectedAccId = initialValues?.accountId || defaultAcc;
       const preselectedAccObj = accounts.find((a) => a.id === preselectedAccId) || defaultAccObj;
       const initialCurr = initialValues?.currency || (preselectedAccObj?.currency as CurrencyCode) || groupCurrency;
@@ -538,49 +549,66 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
             <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
               {t('modal.txType')} <span className="text-[#C92A2A]">*</span>
             </label>
-            <div className={clsx('grid gap-1.5', accounts.length >= 2 ? 'grid-cols-3' : 'grid-cols-2')}>
-              <button
-                type="button"
-                onClick={() => {
-                  setType('EXPENSE');
-                  if (!isEditing) {
-                    setEntryMode(expenseScope === 'SETTLEMENT' ? 'LUMP_SUM' : 'ITEMIZED');
-                    if (expenseScope === 'PROGRAM' && !programId && programs.length > 0) {
-                      setProgramId(programs.find((p) => p.isActive !== 0)?.id || programs[0].id);
+            <div
+              className={clsx(
+                'grid gap-1.5',
+                groupType === 'MAIN'
+                  ? accounts.length >= 2
+                    ? 'grid-cols-2'
+                    : 'grid-cols-1'
+                  : isSubGroup
+                    ? 'grid-cols-1'
+                    : accounts.length >= 2
+                      ? 'grid-cols-3'
+                      : 'grid-cols-2'
+              )}
+            >
+              {groupType !== 'MAIN' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setType('EXPENSE');
+                    if (!isEditing) {
+                      setEntryMode(expenseScope === 'SETTLEMENT' ? 'LUMP_SUM' : 'ITEMIZED');
+                      if (expenseScope === 'PROGRAM' && !programId && programs.length > 0) {
+                        setProgramId(programs.find((p) => p.isActive !== 0)?.id || programs[0].id);
+                      }
                     }
-                  }
-                }}
-                className={clsx(
-                  'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
-                  type === 'EXPENSE'
-                    ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
-                    : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
-                )}
-              >
-                <i className="fa-solid fa-arrow-up text-[10px]" />
-                <span>{t('ledger.typeExpense')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setType('INCOME');
-                  if (!isEditing) {
-                    setEntryMode('LUMP_SUM');
-                    setCategoryId(categories.find((c) => c.type === 'INCOME')?.id || '');
-                    setProgramId('');
-                  }
-                }}
-                className={clsx(
-                  'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
-                  type === 'INCOME'
-                    ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
-                    : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
-                )}
-              >
-                <i className="fa-solid fa-arrow-down text-[10px]" />
-                <span>{t('ledger.typeIncome')}</span>
-              </button>
-              {accounts.length >= 2 && (
+                  }}
+                  className={clsx(
+                    'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
+                    type === 'EXPENSE'
+                      ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
+                      : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
+                  )}
+                >
+                  <i className="fa-solid fa-arrow-up text-[10px]" />
+                  <span>{t('ledger.typeExpense')}</span>
+                </button>
+              )}
+              {!isSubGroup && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setType('INCOME');
+                    if (!isEditing) {
+                      setEntryMode('LUMP_SUM');
+                      setCategoryId(categories.find((c) => c.type === 'INCOME')?.id || '');
+                      setProgramId('');
+                    }
+                  }}
+                  className={clsx(
+                    'h-8 px-2 text-xs font-medium rounded-[3px] border flex items-center justify-center gap-1 transition-colors',
+                    type === 'INCOME'
+                      ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
+                      : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
+                  )}
+                >
+                  <i className="fa-solid fa-arrow-down text-[10px]" />
+                  <span>{t('ledger.typeIncome')}</span>
+                </button>
+              )}
+              {!isSubGroup && accounts.length >= 2 && (
                 <button
                   type="button"
                   onClick={() => setType('TRANSFER')}

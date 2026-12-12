@@ -82,6 +82,8 @@ export const AdminManagementView: React.FC = () => {
 
   // Create Financial Group Modal State
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
+  const [createGroupType, setCreateGroupType] = useState<'MAIN' | 'SUB'>('MAIN');
+  const [createParentId, setCreateParentId] = useState('');
   const [groupName, setGroupName] = useState('');
   const [groupSlug, setGroupSlug] = useState('');
   const [groupDesc, setGroupDesc] = useState('');
@@ -152,12 +154,29 @@ export const AdminManagementView: React.FC = () => {
     );
   }, [users, adminSearch]);
 
+  const mainGroups = useMemo(() => groups.filter((g) => g.groupType === 'MAIN'), [groups]);
+
   const filteredGroups = useMemo(() => {
     const q = adminSearch.trim().toLowerCase();
-    if (!q) return groups;
-    return groups.filter(
-      (g) => g.name.toLowerCase().includes(q) || g.slug.toLowerCase().includes(q)
-    );
+    const base = !q
+      ? groups
+      : groups.filter(
+          (g) => g.name.toLowerCase().includes(q) || g.slug.toLowerCase().includes(q)
+        );
+    const mains = base.filter((g) => g.groupType === 'MAIN');
+    const subs = base.filter((g) => g.groupType !== 'MAIN');
+    const mainIds = new Set(mains.map((m) => m.id));
+    const ordered: FinancialGroup[] = [];
+    for (const m of mains) {
+      ordered.push(m);
+      for (const s of subs) {
+        if (s.parentId === m.id) ordered.push(s);
+      }
+    }
+    for (const s of subs) {
+      if (!s.parentId || !mainIds.has(s.parentId)) ordered.push(s);
+    }
+    return ordered;
   }, [groups, adminSearch]);
 
   const filteredAuditLogs = useMemo(() => {
@@ -423,15 +442,23 @@ export const AdminManagementView: React.FC = () => {
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
     setGroupFormError(null);
+    if (createGroupType === 'SUB' && !createParentId) {
+      setGroupFormError(t('group.selectParentGroup'));
+      return;
+    }
     try {
       await api.post('/api/groups', {
         name: groupName.trim(),
         slug: groupSlug.trim().toLowerCase(),
         description: groupDesc.trim(),
+        groupType: createGroupType,
+        parentId: createGroupType === 'SUB' ? createParentId : null,
         currency: groupCurrency,
         budgetLimit: groupBudget,
       });
       setIsCreateGroupOpen(false);
+      setCreateGroupType('MAIN');
+      setCreateParentId('');
       setGroupName('');
       setGroupSlug('');
       setGroupDesc('');
@@ -624,7 +651,12 @@ export const AdminManagementView: React.FC = () => {
             <Button
               variant="primary"
               size="sm"
-              onClick={() => setIsCreateGroupOpen(true)}
+              onClick={() => {
+                setCreateGroupType('MAIN');
+                setCreateParentId(mainGroups[0]?.id || '');
+                setGroupFormError(null);
+                setIsCreateGroupOpen(true);
+              }}
               icon="fa-solid fa-plus"
             >
               {t('admin.createGroup')}
@@ -853,10 +885,26 @@ export const AdminManagementView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredGroups.map((g) => (
+                  {filteredGroups.map((g) => {
+                    const isMain = g.groupType === 'MAIN';
+                    const isSub = g.groupType === 'SUB' && Boolean(g.parentId);
+                    return (
                     <tr key={g.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
-                      <td className="px-3 font-medium text-[#111827] whitespace-nowrap">
-                        {g.name}
+                      <td className={clsx('px-3 font-medium text-[#111827] whitespace-nowrap', isSub && 'pl-7')}>
+                        <div className="inline-flex items-center gap-1.5">
+                          {isSub && <span className="text-[#9CA3AF] text-[10px]">└</span>}
+                          <span>{g.name}</span>
+                          <span
+                            className={clsx(
+                              'px-1.5 py-0.5 rounded-[2px] text-[9px] font-semibold uppercase tracking-wide',
+                              isMain
+                                ? 'bg-[#1F2937] text-white'
+                                : 'bg-[#ECEEF2] text-[#4B5563]'
+                            )}
+                          >
+                            {isMain ? t('group.typeMain') : t('group.typeSub')}
+                          </span>
+                        </div>
                       </td>
                       <td className="px-3 tabular-data text-[#6B7280] whitespace-nowrap">{g.slug}</td>
                       <td className="px-3 text-right tabular-data font-medium text-[#111827] whitespace-nowrap">
@@ -886,6 +934,22 @@ export const AdminManagementView: React.FC = () => {
                       </td>
                       <td className="px-3 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
+                          {isMain && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCreateGroupType('SUB');
+                                setCreateParentId(g.id);
+                                setGroupCurrency((g.currency as CurrencyCode) || 'IDR');
+                                setGroupFormError(null);
+                                setIsCreateGroupOpen(true);
+                              }}
+                              className="px-2 py-1 text-[11px] text-[#1F2937] hover:bg-[#ECEEF2] rounded-[3px] border border-[#C4CBD4] font-medium inline-flex items-center gap-1"
+                            >
+                              <i className="fa-solid fa-plus text-[9px]" />
+                              <span>{t('group.typeSub')}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleOpenGroupWorkspace(g)}
@@ -914,7 +978,8 @@ export const AdminManagementView: React.FC = () => {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                   {filteredGroups.length === 0 && !isLoadingGroups && (
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-[#6B7280] text-xs">
@@ -1338,6 +1403,60 @@ export const AdminManagementView: React.FC = () => {
             </div>
           )}
 
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCreateGroupType('MAIN')}
+              className={clsx(
+                'h-8 px-2 text-xs font-medium rounded-[3px] border transition-colors',
+                createGroupType === 'MAIN'
+                  ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
+                  : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
+              )}
+            >
+              {t('group.typeMain')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCreateGroupType('SUB');
+                if (!createParentId && mainGroups[0]) {
+                  setCreateParentId(mainGroups[0].id);
+                  setGroupCurrency((mainGroups[0].currency as CurrencyCode) || 'IDR');
+                }
+              }}
+              disabled={mainGroups.length === 0}
+              className={clsx(
+                'h-8 px-2 text-xs font-medium rounded-[3px] border transition-colors disabled:opacity-40',
+                createGroupType === 'SUB'
+                  ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
+                  : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
+              )}
+            >
+              {t('group.typeSub')}
+            </button>
+          </div>
+
+          {createGroupType === 'SUB' && (
+            <Select
+              label={t('group.parentGroup')}
+              value={createParentId}
+              onChange={(e) => {
+                setCreateParentId(e.target.value);
+                const parent = mainGroups.find((m) => m.id === e.target.value);
+                if (parent?.currency) setGroupCurrency(parent.currency as CurrencyCode);
+              }}
+              required
+            >
+              <option value="">{t('group.selectParentGroup')}</option>
+              {mainGroups.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({m.currency || 'IDR'})
+                </option>
+              ))}
+            </Select>
+          )}
+
           <Input
             label="Nama Grup Keuangan"
             placeholder="Contoh: Operasional 2026"
@@ -1371,6 +1490,7 @@ export const AdminManagementView: React.FC = () => {
             <Select
               label={t('currency.defaultGroupLabel')}
               value={groupCurrency}
+              disabled={createGroupType === 'SUB'}
               onChange={(e) => setGroupCurrency(e.target.value as CurrencyCode)}
             >
               {SUPPORTED_CURRENCIES.map((c) => (

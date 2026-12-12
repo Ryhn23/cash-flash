@@ -8,15 +8,19 @@ test.describe('E2E Stage 3: GROUP_MANAGER User Workflow (Anomaly Resolution & Gr
     await page.getByLabel('Kata Sandi').fill('SafirPassword123!');
     await page.getByRole('button', { name: /Masuk/i }).click();
     await expect(page.locator('header')).toContainText('Fathir Bendahara');
+    // Switch from Main Group (KAS UTAMA SAFIR) to Sub-Group (BELANJA SAFIR) for operational ledger/KPI checks
+    await page.locator('header').getByRole('button', { name: /KAS UTAMA SAFIR/i }).click();
+    await page.getByRole('button', { name: /BELANJA SAFIR/i }).click();
+    await expect(page.locator('header')).toContainText('BELANJA SAFIR');
   });
 
   test('MANAGER can review Dashboard KPIs and Category Breakdown', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Ringkasan Keuangan' })).toBeVisible();
 
-    // Verify KPI Cards are present
+    // Verify KPI Cards are present on Sub-Group
     await expect(page.getByText('TOTAL PENGELUARAN')).toBeVisible();
-    await expect(page.getByText('BATAS ANGGARAN')).toBeVisible();
-    await expect(page.getByText('SISA ANGGARAN')).toBeVisible();
+    await expect(page.getByText('PAGU PROGRAM')).toBeVisible();
+    await expect(page.getByText('SISA PAGU')).toBeVisible();
     await expect(page.getByText('JUMLAH TRANSAKSI')).toBeVisible();
     await expect(page.getByText('STATUS SALDO')).toBeVisible();
 
@@ -31,7 +35,7 @@ test.describe('E2E Stage 3: GROUP_MANAGER User Workflow (Anomaly Resolution & Gr
 
     // Find row with "Bukan Ganda" button (only GROUP_MANAGER has canManage: true)
     const bukanGandaBtn = page.getByRole('button', { name: 'Bukan Ganda' }).first();
-    
+
     if (await bukanGandaBtn.isVisible()) {
       await bukanGandaBtn.click();
 

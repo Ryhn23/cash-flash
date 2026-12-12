@@ -88,6 +88,10 @@ export const ReportsPage: React.FC = () => {
 
   const activePeriod = selectedMonth || data.period;
   const currency = data.currency || activeGroup.currency || 'IDR';
+  const isMainGroup = (data.groupType || activeGroup.groupType) === 'MAIN';
+  const hideCashBalance =
+    Boolean(data.hideCashBalance) ||
+    (activeGroup.groupType === 'SUB' && Boolean(activeGroup.parentId));
   const utilizationPct =
     data.budgetLimit > 0
       ? Number(((data.current.totalExpense / data.budgetLimit) * 100).toFixed(1))
@@ -229,8 +233,8 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Row 1: 4 MoM Executive Tiles */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Row 1: MoM Executive Tiles */}
+        <div className={clsx('grid gap-3', hideCashBalance ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 lg:grid-cols-4')}>
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
             <div className="flex items-center justify-between gap-2">
               <span className="label-sm">{t('kpi.totalExpense')}</span>
@@ -244,28 +248,32 @@ export const ReportsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
-            <div className="flex items-center justify-between gap-2">
-              <span className="label-sm">{t('ledger.typeIncome')}</span>
-              {renderDeltaBadge(data.delta.incomePct)}
+          {!hideCashBalance && (
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
+              <div className="flex items-center justify-between gap-2">
+                <span className="label-sm">{t('ledger.typeIncome')}</span>
+                {renderDeltaBadge(data.delta.incomePct)}
+              </div>
+              <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
+                {formatCurrency(data.current.totalIncome, currency, lang)}
+              </div>
+              <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
+                {t('reports.prevMonth')}: {formatCurrency(data.previous.totalIncome, currency, lang)}
+              </div>
             </div>
-            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {formatCurrency(data.current.totalIncome, currency, lang)}
-            </div>
-            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {t('reports.prevMonth')}: {formatCurrency(data.previous.totalIncome, currency, lang)}
-            </div>
-          </div>
+          )}
 
-          <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
-            <span className="label-sm">{t('reports.netCashflow')}</span>
-            <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
-              {formatCurrency(data.current.netCashflow, currency, lang)}
+          {!hideCashBalance && (
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
+              <span className="label-sm">{t('reports.netCashflow')}</span>
+              <div className="text-lg sm:text-xl font-semibold tabular-data text-[#111827] mt-1">
+                {formatCurrency(data.current.netCashflow, currency, lang)}
+              </div>
+              <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
+                {t('reports.prevMonth')}: {formatCurrency(data.previous.netCashflow, currency, lang)}
+              </div>
             </div>
-            <div className="text-[11px] text-[#6B7280] tabular-data mt-0.5">
-              {t('reports.prevMonth')}: {formatCurrency(data.previous.netCashflow, currency, lang)}
-            </div>
-          </div>
+          )}
 
           <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3 print-card">
             <span className="label-sm">{t('reports.budgetUtilization')}</span>
@@ -278,9 +286,10 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Row 2: Balanced 12-Col Split — Cash Flow by Account (7 cols) + 6-Month Trend (5 cols) */}
+        {/* Row 2: Balanced 12-Col Split — Cash Flow by Account (7 cols, hidden for Sub-Group) + 6-Month Trend */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-          <div className="lg:col-span-7 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden flex flex-col print-card">
+          {!hideCashBalance && (
+            <div className="lg:col-span-7 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden flex flex-col print-card">
             <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between shrink-0">
               <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
                 {t('reports.accountCashflowTitle')}
@@ -350,9 +359,10 @@ export const ReportsPage: React.FC = () => {
                 onPageSizeChange={setAccPageSize}
               />
             )}
-          </div>
+            </div>
+          )}
 
-          <div className="lg:col-span-5 bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden flex flex-col print-card">
+          <div className={clsx(hideCashBalance ? 'lg:col-span-12' : 'lg:col-span-5', 'bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden flex flex-col print-card')}>
             <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between shrink-0">
               <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
                 {t('reports.trendTitle')}
@@ -412,11 +422,11 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Row 3: Full-Width Program Budget vs Actual Table (Paginated) */}
+        {/* Row 3: Full-Width Program / Sub-Group Budget vs Actual Table (Paginated) */}
         <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden print-card">
           <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
             <h3 className="text-xs font-semibold text-[#374151] uppercase tracking-[0.04em]">
-              {t('reports.budgetVsActualTitle')}
+              {isMainGroup ? t('group.subReportTitle') : t('reports.budgetVsActualTitle')}
             </h3>
             <span className="text-xs text-[#6B7280] tabular-data">{data.period}</span>
           </div>

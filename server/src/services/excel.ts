@@ -10,9 +10,10 @@ import {
 } from '../utils/currency.js';
 import { db } from '../db/index.js';
 import { transactions, groupCategories, groupPrograms, fundingSources, cashAccounts, users } from '../db/schema.js';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import { recalculateGroupAnomalies } from './anomaly.js';
 import { getDefaultAccountId } from './accounts.js';
+import { getTreasuryGroupId } from './hierarchy.js';
 import { v4 as uuidv4 } from 'uuid';
 
 export interface ExportTransactionData {
@@ -42,6 +43,8 @@ export interface ExportTransactionData {
 
 export interface ImportTemplateParams {
   groupName: string;
+  groupType?: 'MAIN' | 'SUB';
+  hasParent?: boolean;
   currency?: string;
   organizationName?: string;
   categories: Array<{ name: string; budgetAllocation?: number }>;
@@ -124,42 +127,90 @@ export async function generateImportTemplateWorkbook(
   const sampleTotal1 = currMeta.decimals === 0 ? 100000 : 100;
   const sampleUnit2 = currMeta.decimals === 0 ? 1000000 : 1000;
 
-  const sampleRows = [
-    [
-      1,
-      todayStr,
-      'Pengeluaran',
-      'Contoh: Pembelian ATK Kantor',
-      defaultCat,
-      defaultAcc,
-      2,
-      defaultUnit,
-      sampleUnit1,
-      { formula: `ROUND(G5*I5,${currMeta.decimals})`, result: sampleTotal1 },
-      'Contoh baris pengeluaran (boleh dihapus)',
-      currMeta.code,
-      1,
-      defaultProg,
-      defaultFund,
-    ],
-    [
-      2,
-      todayStr,
-      'Pemasukan',
-      'Contoh: Penerimaan Dana Eksternal',
-      defaultCat,
-      defaultAcc,
-      1,
-      'Nominal',
-      sampleUnit2,
-      { formula: `ROUND(G6*I6,${currMeta.decimals})`, result: sampleUnit2 },
-      'Contoh pemasukan dana eksternal (boleh dihapus)',
-      currMeta.code,
-      1,
-      '',
-      defaultFund,
-    ],
-  ];
+  const isMain = params.groupType === 'MAIN';
+  const isStrictSub = params.groupType === 'SUB' && Boolean(params.hasParent);
+  const tipeValidation = isMain
+    ? '"Pemasukan"'
+    : isStrictSub
+      ? '"Pengeluaran,Pelunasan Piutang"'
+      : '"Pengeluaran,Pelunasan Piutang,Pemasukan"';
+
+  const sampleRows = isMain
+    ? [
+        [
+          1,
+          todayStr,
+          'Pemasukan',
+          'Contoh: Penerimaan Dana Eksternal',
+          defaultCat,
+          defaultAcc,
+          1,
+          'Nominal',
+          sampleUnit2,
+          { formula: `ROUND(G5*I5,${currMeta.decimals})`, result: sampleUnit2 },
+          'Contoh pemasukan dana eksternal (boleh dihapus)',
+          currMeta.code,
+          1,
+          '',
+          defaultFund,
+        ],
+      ]
+    : isStrictSub
+      ? [
+          [
+            1,
+            todayStr,
+            'Pengeluaran',
+            'Contoh: Pembelian ATK Kantor',
+            defaultCat,
+            defaultAcc,
+            2,
+            defaultUnit,
+            sampleUnit1,
+            { formula: `ROUND(G5*I5,${currMeta.decimals})`, result: sampleTotal1 },
+            'Contoh baris pengeluaran (boleh dihapus)',
+            currMeta.code,
+            1,
+            defaultProg,
+            defaultFund,
+          ],
+        ]
+      : [
+          [
+            1,
+            todayStr,
+            'Pengeluaran',
+            'Contoh: Pembelian ATK Kantor',
+            defaultCat,
+            defaultAcc,
+            2,
+            defaultUnit,
+            sampleUnit1,
+            { formula: `ROUND(G5*I5,${currMeta.decimals})`, result: sampleTotal1 },
+            'Contoh baris pengeluaran (boleh dihapus)',
+            currMeta.code,
+            1,
+            defaultProg,
+            defaultFund,
+          ],
+          [
+            2,
+            todayStr,
+            'Pemasukan',
+            'Contoh: Penerimaan Dana Eksternal',
+            defaultCat,
+            defaultAcc,
+            1,
+            'Nominal',
+            sampleUnit2,
+            { formula: `ROUND(G6*I6,${currMeta.decimals})`, result: sampleUnit2 },
+            'Contoh pemasukan dana eksternal (boleh dihapus)',
+            currMeta.code,
+            1,
+            '',
+            defaultFund,
+          ],
+        ];
 
   sampleRows.forEach((vals, idx) => {
     const r = sheet.getRow(5 + idx);
@@ -229,7 +280,7 @@ export async function generateImportTemplateWorkbook(
     sheet.getCell(`C${r}`).dataValidation = {
       type: 'list',
       allowBlank: true,
-      formulae: ['"Pengeluaran,Pelunasan Piutang,Pemasukan"'],
+      formulae: [tipeValidation],
     };
     if (catNames.length > 0) {
       sheet.getCell(`E${r}`).dataValidation = {
@@ -851,7 +902,8 @@ export async function parseAndValidateExcel(
   groupId: string,
   categories?: Array<{ id: string; name: string }>,
   accounts?: Array<{ id: string; name: string; isDefault?: number }>,
-  groupCurrency = 'IDR'
+  groupCurrency = 'IDR',
+  hierarchyOptions?: { groupType?: 'MAIN' | 'SUB'; parentId?: string | null }
 ) {
   validateXlsxArchiveLimits(buffer);
 
@@ -916,10 +968,12 @@ export async function parseAndValidateExcel(
 
   const categoryByName = new Map(catList.map((c) => [c.name.toLowerCase().trim(), c.id]));
 
+  const treasuryGroupId = hierarchyOptions?.parentId || groupId;
+
   const accList = accounts || db
     .select({ id: cashAccounts.id, name: cashAccounts.name, isDefault: cashAccounts.isDefault })
     .from(cashAccounts)
-    .where(eq(cashAccounts.groupId, groupId))
+    .where(eq(cashAccounts.groupId, treasuryGroupId))
     .all();
 
   const accountByName = new Map(accList.map((a) => [a.name.toLowerCase().trim(), a]));
@@ -936,7 +990,7 @@ export async function parseAndValidateExcel(
   const fundList = db
     .select({ id: fundingSources.id, name: fundingSources.name })
     .from(fundingSources)
-    .where(eq(fundingSources.groupId, groupId))
+    .where(eq(fundingSources.groupId, treasuryGroupId))
     .all();
   const fundingByName = new Map(fundList.map((f) => [f.name.toLowerCase().trim(), f]));
 
@@ -1134,6 +1188,12 @@ export async function parseAndValidateExcel(
     }
     if (expenseKind === 'DEBT_SETTLEMENT' && !programId) {
       errors.push('Program wajib diisi untuk Pelunasan Piutang');
+    }
+    if (hierarchyOptions?.groupType === 'MAIN' && type === 'EXPENSE') {
+      errors.push('Grup Utama hanya menerima Pemasukan. Pengeluaran dicatat melalui Sub-Grup.');
+    }
+    if (hierarchyOptions?.groupType === 'SUB' && hierarchyOptions?.parentId && type === 'INCOME') {
+      errors.push('Sub-Grup hanya menerima Pengeluaran / Pelunasan Piutang. Pemasukan dicatat melalui Grup Utama.');
     }
 
     let status: 'OK' | 'INCOMPLETE' | 'POTENTIAL_DUPLICATE' = errors.length > 0 ? 'INCOMPLETE' : 'OK';

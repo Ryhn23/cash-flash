@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { eq, and, desc } from 'drizzle-orm';
+import { eq, and, desc, inArray } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import fs from 'node:fs';
 import { db } from '../db/index.js';
@@ -24,7 +24,8 @@ import { requireSuperAdmin, requireGroupAccess } from '../middleware/rbac.js';
 import { recordAuditLog } from '../services/audit.js';
 import { safeDeletePhysicalFileIfUnused } from '../services/documents.js';
 import { recalculateGroupAnomalies } from '../services/anomaly.js';
-import type { AppEnv } from '../types/env.js';
+import { getChildSubGroups, getChildSubGroupIds, ROLE_HIERARCHY } from '../services/hierarchy.js';
+import type { AppEnv, GroupRole } from '../types/env.js';
 
 export const groupsRouter = new Hono<AppEnv>();
 
@@ -42,6 +43,8 @@ const createGroupSchema = z.object({
     .regex(/^[a-z0-9-]+$/, 'Slug hanya boleh huruf kecil, angka, dan tanda hubung')
     .transform((val) => stripHtml(val).toLowerCase()),
   description: z.string().trim().optional().transform((val) => (val ? stripHtml(val) : '')),
+  groupType: z.enum(['MAIN', 'SUB']).optional(),
+  parentId: z.string().uuid().nullable().optional(),
   currency: z.enum(SUPPORTED_CURRENCIES).default('IDR'),
   budgetLimit: z.number().finite().min(0).default(0),
 });
@@ -50,82 +53,132 @@ const createGroupSchema = z.object({
 groupsRouter.get('/', async (c) => {
   const user = c.get('user');
 
-  let list: Array<{
-    id: string;
-    name: string;
-    slug: string;
-    description: string | null;
-    currency: string;
-    budgetLimit: number;
-    isArchived: number;
-    userRole: string;
-    memberCount: number;
-    transactionCount: number;
-  }> = [];
+  const allGroups = db.select().from(financialGroups).orderBy(desc(financialGroups.createdAt)).all();
+  const groupById = new Map(allGroups.map((g) => [g.id, g]));
+  const childrenByParent = new Map<string, FinancialGroup[]>();
+  for (const g of allGroups) {
+    if (g.parentId) {
+      const arr = childrenByParent.get(g.parentId) || [];
+      arr.push(g);
+      childrenByParent.set(g.parentId, arr);
+    }
+  }
+
+  const formatGroupItem = (
+    g: FinancialGroup,
+    userRole: string,
+    accessScope: 'DIRECT' | 'INHERITED'
+  ) => {
+    const memberCount = db
+      .select({ count: groupMembers.id })
+      .from(groupMembers)
+      .where(eq(groupMembers.groupId, g.id))
+      .all().length;
+
+    const txCount = db
+      .select({ count: transactions.id })
+      .from(transactions)
+      .where(eq(transactions.groupId, g.id))
+      .all().length;
+
+    const parent = g.parentId ? groupById.get(g.parentId) : undefined;
+    const subGroupCount = (childrenByParent.get(g.id) || []).length;
+
+    return {
+      ...g,
+      parentName: parent?.name || null,
+      subGroupCount,
+      userRole,
+      accessScope,
+      memberCount,
+      transactionCount: txCount,
+    };
+  };
+
+  let list: Array<ReturnType<typeof formatGroupItem>> = [];
 
   if (user.systemRole === 'SUPER_ADMIN') {
-    const all = db.select().from(financialGroups).orderBy(desc(financialGroups.createdAt)).all();
-    list = all.map((g) => {
-      const memberCount = db
-        .select({ count: groupMembers.id })
-        .from(groupMembers)
-        .where(eq(groupMembers.groupId, g.id))
-        .all().length;
-
-      const txCount = db
-        .select({ count: transactions.id })
-        .from(transactions)
-        .where(eq(transactions.groupId, g.id))
-        .all().length;
-
-      return {
-        ...g,
-        userRole: 'GROUP_MANAGER',
-        memberCount,
-        transactionCount: txCount,
-      };
-    });
+    list = allGroups.map((g) => formatGroupItem(g, 'GROUP_MANAGER', 'DIRECT'));
   } else {
     const memberships = db
       .select({
-        group: financialGroups,
+        groupId: groupMembers.groupId,
         role: groupMembers.groupRole,
       })
       .from(groupMembers)
-      .innerJoin(financialGroups, eq(groupMembers.groupId, financialGroups.id))
       .where(eq(groupMembers.userId, user.id))
       .all();
 
-    list = memberships.map((m) => {
-      const memberCount = db
-        .select({ count: groupMembers.id })
-        .from(groupMembers)
-        .where(eq(groupMembers.groupId, m.group.id))
-        .all().length;
+    const effectiveMap = new Map<string, { group: FinancialGroup; role: GroupRole; scope: 'DIRECT' | 'INHERITED' }>();
 
-      const txCount = db
-        .select({ count: transactions.id })
-        .from(transactions)
-        .where(eq(transactions.groupId, m.group.id))
-        .all().length;
+    for (const m of memberships) {
+      const g = groupById.get(m.groupId);
+      if (!g) continue;
+      const role = m.role as GroupRole;
+      const existing = effectiveMap.get(g.id);
+      if (!existing || ROLE_HIERARCHY[role] > ROLE_HIERARCHY[existing.role]) {
+        effectiveMap.set(g.id, { group: g, role, scope: 'DIRECT' });
+      }
+      // If user is assigned to a MAIN group, inherit access to all its SUB groups
+      if (g.groupType === 'MAIN') {
+        const subs = childrenByParent.get(g.id) || [];
+        for (const sub of subs) {
+          const existingSub = effectiveMap.get(sub.id);
+          if (!existingSub || ROLE_HIERARCHY[role] > ROLE_HIERARCHY[existingSub.role]) {
+            effectiveMap.set(sub.id, { group: sub, role, scope: 'INHERITED' });
+          }
+        }
+      }
+    }
 
-      return {
-        ...m.group,
-        userRole: m.role,
-        memberCount,
-        transactionCount: txCount,
-      };
-    });
+    list = Array.from(effectiveMap.values()).map((entry) =>
+      formatGroupItem(entry.group, entry.role, entry.scope)
+    );
   }
 
   return c.json({ success: true, groups: list });
 });
 
-// POST /api/groups - Create financial group (SUPER_ADMIN only)
-groupsRouter.post('/', requireSuperAdmin, zValidator('json', createGroupSchema), async (c) => {
+// POST /api/groups - Create MAIN group (SUPER_ADMIN) or SUB group (SUPER_ADMIN or parent MAIN GROUP_MANAGER)
+groupsRouter.post('/', zValidator('json', createGroupSchema), async (c) => {
   const actor = c.get('user');
-  const { name, slug, description, currency, budgetLimit } = c.req.valid('json');
-  const normalizedBudget = roundForCurrency(budgetLimit, currency);
+  const { name, slug, description, groupType: requestedType, parentId, currency, budgetLimit } = c.req.valid('json');
+
+  let finalGroupType: 'MAIN' | 'SUB' = requestedType || (parentId ? 'SUB' : 'SUB');
+  let finalParentId: string | null = parentId || null;
+  let finalCurrency = currency;
+
+  if (finalParentId) {
+    const parentGroup = db
+      .select()
+      .from(financialGroups)
+      .where(eq(financialGroups.id, finalParentId))
+      .get();
+    if (!parentGroup || parentGroup.groupType !== 'MAIN') {
+      return c.json({ success: false, error: 'Grup Utama induk tidak ditemukan' }, 400);
+    }
+    if (actor.systemRole !== 'SUPER_ADMIN') {
+      const parentMember = db
+        .select({ groupRole: groupMembers.groupRole })
+        .from(groupMembers)
+        .where(and(eq(groupMembers.groupId, finalParentId), eq(groupMembers.userId, actor.id)))
+        .get();
+      if (!parentMember || parentMember.groupRole !== 'GROUP_MANAGER') {
+        return c.json({ success: false, error: 'Akses ditolak: Hanya Super Admin atau Pengelola Grup Utama yang dapat membuat Sub-Grup' }, 403);
+      }
+    }
+    finalGroupType = 'SUB';
+    finalCurrency = normalizeCurrency(parentGroup.currency);
+  } else {
+    if (actor.systemRole !== 'SUPER_ADMIN') {
+      return c.json({ success: false, error: 'Akses ditolak: Membutuhkan hak akses Super Admin' }, 403);
+    }
+    if (requestedType === 'SUB') {
+      return c.json({ success: false, error: 'Sub-Grup wajib memilih Grup Utama induk' }, 400);
+    }
+  }
+
+  const normalizedBudget = roundForCurrency(budgetLimit, finalCurrency);
 
   const existingSlug = db.select().from(financialGroups).where(eq(financialGroups.slug, slug)).get();
   if (existingSlug) {
@@ -142,13 +195,15 @@ groupsRouter.post('/', requireSuperAdmin, zValidator('json', createGroupSchema),
         name,
         slug,
         description,
-        currency,
+        groupType: finalGroupType,
+        parentId: finalParentId,
+        currency: finalCurrency,
         budgetLimit: normalizedBudget,
         createdBy: actor.id,
       })
       .run();
 
-    // 2. Assign creator as GROUP_MANAGER
+    // 2. Assign creator as GROUP_MANAGER (only needed directly if not inherited, or harmless as direct manager)
     tx.insert(groupMembers)
       .values({
         id: uuidv4(),
@@ -169,17 +224,19 @@ groupsRouter.post('/', requireSuperAdmin, zValidator('json', createGroupSchema),
         .run();
     }
 
-    // 4. Populate default cash account
-    tx.insert(cashAccounts)
-      .values({
-        id: uuidv4(),
-        groupId,
-        name: 'Kas Utama',
-        accountType: 'CASH',
-        initialBalance: 0,
-        isDefault: 1,
-      })
-      .run();
+    // 4. Populate default cash account ONLY for MAIN / standalone groups (SUB groups use parent Main Group accounts)
+    if (!finalParentId) {
+      tx.insert(cashAccounts)
+        .values({
+          id: uuidv4(),
+          groupId,
+          name: 'Kas Utama',
+          accountType: 'CASH',
+          initialBalance: 0,
+          isDefault: 1,
+        })
+        .run();
+    }
   });
 
   recordAuditLog({
@@ -188,7 +245,7 @@ groupsRouter.post('/', requireSuperAdmin, zValidator('json', createGroupSchema),
     action: 'CREATE_GROUP',
     entityType: 'GROUP',
     entityId: groupId,
-    newValues: { name, slug, currency, budgetLimit: normalizedBudget },
+    newValues: { name, slug, groupType: finalGroupType, parentId: finalParentId, currency: finalCurrency, budgetLimit: normalizedBudget },
   });
 
   return c.json({ success: true, groupId });
@@ -198,11 +255,17 @@ groupsRouter.post('/', requireSuperAdmin, zValidator('json', createGroupSchema),
 groupsRouter.get('/:groupId', requireGroupAccess('VIEWER'), async (c) => {
   const group = c.get('group') as FinancialGroup;
   const userRole = c.get('groupRole');
+  const parent = group.parentId
+    ? db.select({ name: financialGroups.name }).from(financialGroups).where(eq(financialGroups.id, group.parentId)).get()
+    : undefined;
+  const subGroups = group.groupType === 'MAIN' ? getChildSubGroups(group.id) : [];
 
   return c.json({
     success: true,
     group: {
       ...group,
+      parentName: parent?.name || null,
+      subGroupCount: subGroups.length,
       userRole,
     },
   });
@@ -246,6 +309,14 @@ groupsRouter.patch(
       }
     }
 
+    // Sub-Groups inherit currency from parent Main Group
+    if (group.parentId && updates.currency && updates.currency !== group.currency) {
+      return c.json(
+        { success: false, error: 'Mata uang Sub-Grup mengikuti Grup Utama dan tidak dapat diubah terpisah' },
+        400
+      );
+    }
+
     const targetCurrency = normalizeCurrency(updates.currency || group.currency);
     const sanitizedUpdates = {
       ...updates,
@@ -257,7 +328,15 @@ groupsRouter.patch(
         : {}),
     };
 
-    db.update(financialGroups).set(sanitizedUpdates).where(eq(financialGroups.id, groupId)).run();
+    db.transaction((tx) => {
+      tx.update(financialGroups).set(sanitizedUpdates).where(eq(financialGroups.id, groupId)).run();
+      if (group.groupType === 'MAIN' && updates.currency && updates.currency !== group.currency) {
+        tx.update(financialGroups)
+          .set({ currency: targetCurrency })
+          .where(eq(financialGroups.parentId, groupId))
+          .run();
+      }
+    });
 
     recordAuditLog({
       groupId,
@@ -289,6 +368,16 @@ groupsRouter.delete('/:groupId', requireSuperAdmin, async (c) => {
   const group = db.select().from(financialGroups).where(eq(financialGroups.id, groupId)).get();
   if (!group) {
     return c.json({ success: false, error: 'Grup keuangan tidak ditemukan' }, 404);
+  }
+
+  if (group.groupType === 'MAIN') {
+    const childIds = getChildSubGroupIds(groupId);
+    if (childIds.length > 0) {
+      return c.json(
+        { success: false, error: 'Grup utama tidak dapat dihapus selama masih memiliki sub-grup aktif' },
+        400
+      );
+    }
   }
 
   try {
@@ -343,6 +432,7 @@ groupsRouter.delete('/:groupId', requireSuperAdmin, async (c) => {
 // GET /api/groups/:groupId/members
 groupsRouter.get('/:groupId/members', requireGroupAccess('VIEWER'), async (c) => {
   const groupId = c.req.param('groupId');
+  const group = c.get('group') as FinancialGroup;
 
   const members = db
     .select({
@@ -358,7 +448,38 @@ groupsRouter.get('/:groupId/members', requireGroupAccess('VIEWER'), async (c) =>
     .where(eq(groupMembers.groupId, groupId))
     .all();
 
-  return c.json({ success: true, members });
+  let inheritedMembers: Array<{
+    id: string;
+    userId: string;
+    groupRole: string;
+    joinedAt: string;
+    name: string;
+    email: string;
+    inherited: boolean;
+  }> = [];
+
+  if (group.parentId) {
+    const directUserIds = new Set(members.map((m) => m.userId));
+    const parentMembers = db
+      .select({
+        id: groupMembers.id,
+        userId: groupMembers.userId,
+        groupRole: groupMembers.groupRole,
+        joinedAt: groupMembers.joinedAt,
+        name: users.name,
+        email: users.email,
+      })
+      .from(groupMembers)
+      .innerJoin(users, eq(groupMembers.userId, users.id))
+      .where(eq(groupMembers.groupId, group.parentId))
+      .all();
+
+    inheritedMembers = parentMembers
+      .filter((pm) => !directUserIds.has(pm.userId))
+      .map((pm) => ({ ...pm, inherited: true }));
+  }
+
+  return c.json({ success: true, members, inheritedMembers });
 });
 
 // POST /api/groups/:groupId/members - Add member (GROUP_MANAGER)

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
-import { eq, and, or } from 'drizzle-orm';
+import { eq, and, or, inArray } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/index.js';
 import { cashAccounts, fundingSources, transactions, type FinancialGroup } from '../db/schema.js';
@@ -12,6 +12,7 @@ import { csrfProtection } from '../middleware/csrf.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
 import { recordAuditLog } from '../services/audit.js';
 import { getGroupAccountBalances } from '../services/accounts.js';
+import { getChildSubGroupIds, isSubGroup } from '../services/hierarchy.js';
 import { ensureBankExists } from './banks.js';
 import { isPeriodClosed, extractPeriod } from '../services/period-lock.js';
 import { recalculateGroupAnomalies } from '../services/anomaly.js';
@@ -50,9 +51,19 @@ const accountInputSchema = z.object({
 // GET /api/groups/:groupId/accounts
 accountsRouter.get('/:groupId/accounts', requireGroupAccess('VIEWER'), async (c) => {
   const groupId = c.req.param('groupId');
+  const group = c.get('group') as FinancialGroup;
   const accounts = getGroupAccountBalances(groupId);
+  if (isSubGroup(group)) {
+    return c.json({
+      success: true,
+      accounts,
+      totalBalance: null,
+      balanceHidden: true,
+      treasuryGroupId: group.parentId,
+    });
+  }
   const totalBalance = accounts.reduce((sum, a) => sum + a.currentBalance, 0);
-  return c.json({ success: true, accounts, totalBalance });
+  return c.json({ success: true, accounts, totalBalance, balanceHidden: false });
 });
 
 // POST /api/groups/:groupId/accounts
@@ -64,6 +75,9 @@ accountsRouter.post(
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
     const group = c.get('group') as FinancialGroup;
+    if (isSubGroup(group)) {
+      return c.json({ success: false, error: 'Rekening kas dikelola terpusat di Grup Utama' }, 400);
+    }
     const body = c.req.valid('json');
     const baseCurrency = normalizeCurrency(group.currency);
     const accCurrency = body.currency ? normalizeCurrency(body.currency, baseCurrency) : null;
@@ -220,6 +234,9 @@ accountsRouter.patch(
     const groupId = c.req.param('groupId');
     const accountId = c.req.param('accountId');
     const group = c.get('group') as FinancialGroup;
+    if (isSubGroup(group)) {
+      return c.json({ success: false, error: 'Rekening kas dikelola terpusat di Grup Utama' }, 400);
+    }
     const body = c.req.valid('json');
 
     const current = db
@@ -299,6 +316,10 @@ accountsRouter.delete(
     const actor = c.get('user');
     const groupId = c.req.param('groupId');
     const accountId = c.req.param('accountId');
+    const group = c.get('group') as FinancialGroup;
+    if (isSubGroup(group)) {
+      return c.json({ success: false, error: 'Rekening kas dikelola terpusat di Grup Utama' }, 400);
+    }
 
     const current = db
       .select()
@@ -320,12 +341,13 @@ accountsRouter.delete(
       return c.json({ success: false, error: 'Minimal harus ada 1 rekening kas di dalam grup' }, 400);
     }
 
+    const scopeIds = group.groupType === 'MAIN' ? [groupId, ...getChildSubGroupIds(groupId)] : [groupId];
     const usedTx = db
       .select({ id: transactions.id })
       .from(transactions)
       .where(
         and(
-          eq(transactions.groupId, groupId),
+          inArray(transactions.groupId, scopeIds),
           or(eq(transactions.accountId, accountId), eq(transactions.transferAccountId, accountId))
         )
       )

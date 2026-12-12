@@ -20,6 +20,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
 }) => {
   const {
     user,
+    activeGroup,
     activeTab,
     toggleActivityDrawer,
     isSidebarVisible,
@@ -35,7 +36,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       case 'dashboard':
         return t('nav.dashboardTitle');
       case 'ledger':
-        return t('nav.ledgerTitle');
+        return activeGroup?.groupType === 'MAIN' ? t('nav.cashInTitle') : t('nav.ledgerTitle');
       case 'documents':
         return t('nav.documentsTitle');
       case 'reports':
@@ -92,6 +93,14 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </span>
           </span>
           <i className="hidden md:inline fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
+          {activeGroup?.parentName && (
+            <>
+              <span className="hidden lg:inline text-xs text-[#6B7280] truncate max-w-[140px]">
+                {activeGroup.parentName}
+              </span>
+              <i className="hidden lg:inline fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
+            </>
+          )}
           <WorkspaceSwitcher />
           <i className="hidden md:inline fa-solid fa-chevron-right text-[9px] text-[#9CA3AF]" />
           <motion.h1

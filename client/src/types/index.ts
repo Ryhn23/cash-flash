@@ -1,5 +1,6 @@
 export type SystemRole = 'SUPER_ADMIN' | 'USER';
 export type GroupRole = 'GROUP_MANAGER' | 'EDITOR' | 'VIEWER';
+export type GroupType = 'MAIN' | 'SUB';
 export type CurrencyCode = 'IDR' | 'USD' | 'EUR' | 'SGD' | 'MYR' | 'SAR' | 'AUD' | 'GBP' | 'JPY' | 'CNY';
 export type TransactionType = 'EXPENSE' | 'INCOME' | 'TRANSFER';
 export type ExpenseKind = 'REGULAR' | 'DEBT_SETTLEMENT';
@@ -28,6 +29,11 @@ export interface FinancialGroup {
   name: string;
   slug: string;
   description: string | null;
+  groupType?: GroupType;
+  parentId?: string | null;
+  parentName?: string | null;
+  subGroupCount?: number;
+  accessScope?: 'DIRECT' | 'INHERITED';
   currency?: CurrencyCode;
   budgetLimit: number;
   approvalEnabled?: number;
@@ -46,6 +52,7 @@ export interface GroupMember {
   joinedAt: string;
   name: string;
   email: string;
+  inherited?: boolean;
 }
 
 export interface GroupCategory {
@@ -140,6 +147,7 @@ export interface CashAccount {
   totalOut: number;
   currentBalance: number;
   txCount: number;
+  balanceHidden?: boolean;
 }
 
 export interface ClosedPeriodItem {
@@ -165,6 +173,9 @@ export interface PeriodSummaryItem {
 }
 
 export interface FinancialReport {
+  groupType?: GroupType;
+  parentId?: string | null;
+  hideCashBalance?: boolean;
   period: string;
   prevPeriod: string;
   isClosed: boolean;
@@ -282,6 +293,7 @@ export interface AnalyticsKpis {
   totalIncome: number;
   totalTransfer?: number;
   totalCashBalance?: number;
+  hideCashBalance?: boolean;
   budgetEffective: number;
   remainingBalance: number;
   remainingPercentage: number;
@@ -324,6 +336,7 @@ export interface TopExpenseItem {
   id: string;
   txDate: string;
   description: string;
+  subGroupName?: string | null;
   categoryName: string;
   programName?: string | null;
   fundingSourceName?: string | null;
@@ -360,13 +373,29 @@ export interface FundingSourceBreakdownItem {
   netFlow: number;
 }
 
+export interface SubGroupBreakdownItem {
+  id: string;
+  name: string;
+  slug: string;
+  budgetLimit: number;
+  totalAllocatedProgramBudget: number;
+  totalExpense: number;
+  remainingBudget: number;
+  txCount: number;
+  utilizationPct: number;
+  percentage: number;
+}
+
 export interface AnalyticsReport {
+  groupType?: GroupType;
+  parentId?: string | null;
   currency?: CurrencyCode;
   kpis: AnalyticsKpis;
   accountBalances?: CashAccount[];
   categoryBreakdown: CategoryBreakdownItem[];
   programBreakdown?: ProgramBreakdownItem[];
   fundingSourceBreakdown?: FundingSourceBreakdownItem[];
+  subGroupBreakdown?: SubGroupBreakdownItem[];
   timeline: TimelineItem[];
   topExpenses: TopExpenseItem[];
 }

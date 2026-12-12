@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client.js';
 import { useAppStore } from '../store/useAppStore.js';
-import type { AnalyticsReport } from '../types/index.js';
+import type { AnalyticsReport, FinancialGroup } from '../types/index.js';
 import { KpiCards } from '../components/dashboard/KpiCards.js';
 import { CategoryBreakdownTable } from '../components/dashboard/CategoryBreakdownTable.js';
 import { ProgramBudgetTable } from '../components/dashboard/ProgramBudgetTable.js';
@@ -22,9 +22,15 @@ function toIsoDate(d: Date): string {
 }
 
 export const DashboardPage: React.FC = () => {
-  const { user, activeGroup, setActiveTab } = useAppStore();
+  const { user, activeGroup, setActiveGroup, setActiveTab } = useAppStore();
   const { t, lang } = useTranslation();
   const [period, setPeriod] = useState<PeriodPreset>('ALL');
+
+  const { data: groupsData } = useQuery<{ success: boolean; groups: FinancialGroup[] }>({
+    queryKey: ['groups'],
+    queryFn: () => api.get('/api/groups'),
+    enabled: !!activeGroup && activeGroup.groupType === 'MAIN',
+  });
 
   const { startDate, endDate } = useMemo(() => {
     if (period === 'ALL') return { startDate: undefined, endDate: undefined };
@@ -88,10 +94,15 @@ export const DashboardPage: React.FC = () => {
   }
 
   const groupCurrency = data?.currency || activeGroup.currency || 'IDR';
+  const isMainGroup = (data?.groupType || activeGroup.groupType) === 'MAIN';
+  const hideCashBalance =
+    Boolean(data?.kpis?.hideCashBalance) ||
+    (activeGroup.groupType === 'SUB' && Boolean(activeGroup.parentId));
   const kpis = data?.kpis;
   const accountBalances = data?.accountBalances || [];
   const categories = data?.categoryBreakdown || [];
   const programs = data?.programBreakdown || [];
+  const subGroups = data?.subGroupBreakdown || [];
   const timeline = data?.timeline || [];
   const topExpenses = data?.topExpenses || [];
 
@@ -191,11 +202,13 @@ export const DashboardPage: React.FC = () => {
             kpis={kpis}
             timeline={timeline}
             currency={groupCurrency}
+            isMainGroup={isMainGroup}
+            hideCashBalance={hideCashBalance}
             onFilterAnomalies={() => setActiveTab('ledger')}
           />
 
-          {/* Row 1b: Cash Accounts Balance Strip */}
-          {accountBalances.length > 0 && (
+          {/* Row 1b: Cash Accounts Balance Strip (Hidden for Sub-Group users to preserve Main balance privacy) */}
+          {!hideCashBalance && accountBalances.length > 0 && (
             <div className="bg-white border border-[#DFE3E8] rounded-[4px] px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <div className="flex items-center gap-2">
@@ -263,8 +276,70 @@ export const DashboardPage: React.FC = () => {
             currency={groupCurrency}
           />
 
-          {/* Row 2b: Program & Pagu Anggaran Table */}
-          {programs.length > 0 && (
+          {/* Row 2b: Sub-Group Consolidation Table (MAIN) OR Program & Pagu Anggaran Table (SUB) */}
+          {isMainGroup && subGroups.length > 0 && (
+            <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-[#DFE3E8] bg-white flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-[0.04em] text-[#374151]">
+                  {t('group.subGroupSummary')}
+                </h2>
+                <span className="text-xs text-[#6B7280] tabular-data">{subGroups.length}</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
+                      <th className="px-3 label-sm whitespace-nowrap">{t('group.typeSub')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colBudget')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colSpent')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colRemaining')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colUtil')}</th>
+                      <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {subGroups.map((sg) => {
+                      const cap = sg.budgetLimit > 0 ? sg.budgetLimit : sg.totalAllocatedProgramBudget;
+                      const targetGroup = groupsData?.groups?.find((g) => g.id === sg.id);
+                      return (
+                        <tr key={sg.id} className="h-9 border-b border-[#ECEFF2] last:border-b-0 hover:bg-[#F7F8FA] transition-colors">
+                          <td className="px-3 font-medium text-[#111827]">
+                            {sg.name}
+                            <span className="ml-1.5 text-[11px] font-normal text-[#6B7280] tabular-data">
+                              ({sg.txCount} tx)
+                            </span>
+                          </td>
+                          <td className="px-3 text-right tabular-data text-[#374151]">
+                            {formatCurrency(cap, groupCurrency, lang)}
+                          </td>
+                          <td className="px-3 text-right tabular-data font-medium text-[#111827]">
+                            {formatCurrency(sg.totalExpense, groupCurrency, lang)}
+                          </td>
+                          <td className={clsx('px-3 text-right tabular-data font-semibold', sg.remainingBudget < 0 ? 'text-[#B91C1C]' : 'text-[#111827]')}>
+                            {formatCurrency(sg.remainingBudget, groupCurrency, lang)}
+                          </td>
+                          <td className="px-3 text-right tabular-data text-[#4B5563]">{sg.utilizationPct}%</td>
+                          <td className="px-3 text-right whitespace-nowrap">
+                            {targetGroup && (
+                              <button
+                                type="button"
+                                onClick={() => setActiveGroup(targetGroup)}
+                                className="px-2 py-0.5 rounded-[3px] border border-[#C4CBD4] bg-white hover:bg-[#ECEEF2] text-[11px] font-medium text-[#111827]"
+                              >
+                                {t('group.openWorkspace')}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {!isMainGroup && programs.length > 0 && (
             <ProgramBudgetTable programs={programs} currency={groupCurrency} />
           )}
 

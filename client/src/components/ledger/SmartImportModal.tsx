@@ -25,6 +25,7 @@ export interface SmartImportModalProps {
   accounts?: CashAccount[];
   units: string[];
   currency?: CurrencyCode;
+  isSubGroup?: boolean;
   onCreateCategory?: (name: string) => Promise<GroupCategory | null>;
   onSubmit: (data: any) => Promise<void>;
 }
@@ -39,6 +40,7 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
   accounts = [],
   units,
   currency: groupCurrency = 'IDR',
+  isSubGroup = false,
   onCreateCategory,
   onSubmit,
 }) => {
@@ -446,11 +448,12 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                 />
                 <Select
                   label={t('modal.txType')}
-                  value={type}
-                  onChange={(e) => setType(e.target.value as 'EXPENSE' | 'INCOME')}
+                  value={isSubGroup ? 'EXPENSE' : type}
+                  onChange={(e) => setType(isSubGroup ? 'EXPENSE' : (e.target.value as 'EXPENSE' | 'INCOME'))}
+                  disabled={isSubGroup}
                 >
                   <option value="EXPENSE">{t('ledger.typeExpense')}</option>
-                  <option value="INCOME">{t('ledger.typeIncome')}</option>
+                  {!isSubGroup && <option value="INCOME">{t('ledger.typeIncome')}</option>}
                 </Select>
               </div>
 

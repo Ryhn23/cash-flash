@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { eq, and, ne, desc } from 'drizzle-orm';
+import { eq, and, ne, desc, inArray } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
   cashAccounts,
@@ -15,6 +15,7 @@ import {
 import { authMiddleware } from '../middleware/auth.js';
 import { requireGroupAccess } from '../middleware/rbac.js';
 import { generateMonthlyReportExcelWorkbook } from '../services/excel.js';
+import { getChildSubGroups, getTreasuryGroupId, isMainGroup, isSubGroup } from '../services/hierarchy.js';
 import type { AppEnv } from '../types/env.js';
 
 export const reportsRouter = new Hono<AppEnv>();
@@ -38,12 +39,19 @@ function pctChange(curr: number, prev: number): number | null {
 }
 
 function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth?: string) {
+  const main = isMainGroup(group);
+  const sub = isSubGroup(group);
+  const childSubs = main ? getChildSubGroups(groupId) : [];
+  const childSubIds = childSubs.map((s) => s.id);
+  const scopeGroupIds = main ? [groupId, ...childSubIds] : [groupId];
+  const treasuryGroupId = getTreasuryGroupId(group);
+
   let period = rawMonth && MONTH_REGEX.test(rawMonth) ? rawMonth : '';
   if (!period) {
     const latestTx = db
       .select({ txDate: transactions.txDate })
       .from(transactions)
-      .where(eq(transactions.groupId, groupId))
+      .where(inArray(transactions.groupId, scopeGroupIds))
       .orderBy(desc(transactions.txDate))
       .get();
     if (latestTx && latestTx.txDate.length >= 7) {
@@ -56,15 +64,17 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
 
   const prevPeriod = shiftMonth(period, -1);
 
+  const lockScopeIds = sub && group.parentId ? [groupId, group.parentId] : [groupId];
   const isClosedRow = db
     .select({ id: closedPeriods.id })
     .from(closedPeriods)
-    .where(and(eq(closedPeriods.groupId, groupId), eq(closedPeriods.period, period)))
+    .where(and(inArray(closedPeriods.groupId, lockScopeIds), eq(closedPeriods.period, period)))
     .get();
 
   const allTxs = db
     .select({
       id: transactions.id,
+      groupId: transactions.groupId,
       txDate: transactions.txDate,
       type: transactions.type,
       expenseKind: transactions.expenseKind,
@@ -87,34 +97,40 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       verificationNote: transactions.verificationNote,
     })
     .from(transactions)
-    .where(and(eq(transactions.groupId, groupId), ne(transactions.approvalStatus, 'REJECTED')))
+    .where(
+      and(
+        inArray(transactions.groupId, scopeGroupIds),
+        ne(transactions.approvalStatus, 'REJECTED'),
+        ...(sub ? [eq(transactions.type, 'EXPENSE')] : [])
+      )
+    )
     .all();
 
   const categories = db
     .select()
     .from(groupCategories)
-    .where(eq(groupCategories.groupId, groupId))
+    .where(inArray(groupCategories.groupId, scopeGroupIds))
     .all();
   const catMap = new Map(categories.map((cat) => [cat.id, cat.name]));
 
   const programs = db
     .select()
     .from(groupPrograms)
-    .where(eq(groupPrograms.groupId, groupId))
+    .where(inArray(groupPrograms.groupId, scopeGroupIds))
     .all();
   const progMap = new Map(programs.map((p) => [p.id, p.name]));
 
   const sources = db
     .select()
     .from(fundingSources)
-    .where(eq(fundingSources.groupId, groupId))
+    .where(eq(fundingSources.groupId, treasuryGroupId))
     .all();
   const srcMap = new Map(sources.map((s) => [s.id, s.name]));
 
   const accounts = db
     .select()
     .from(cashAccounts)
-    .where(eq(cashAccounts.groupId, groupId))
+    .where(eq(cashAccounts.groupId, treasuryGroupId))
     .all();
   const accMap = new Map(accounts.map((a) => [a.id, a.name]));
 
@@ -168,13 +184,16 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
   const currPeriodExpenseTxs: typeof allTxs = [];
   const currPeriodAllTxs: typeof allTxs = [];
 
+  const currSubExpenseMap = new Map<string, number>();
+  const prevSubExpenseMap = new Map<string, number>();
+
   for (const tx of allTxs) {
     const txMonth = tx.txDate.slice(0, 7);
 
     if (trendMap.has(txMonth)) {
       const tBucket = trendMap.get(txMonth)!;
       if (tx.type === 'EXPENSE') tBucket.expense += tx.totalPrice;
-      else if (tx.type === 'INCOME') tBucket.income += tx.totalPrice;
+      else if (tx.type === 'INCOME' && !sub) tBucket.income += tx.totalPrice;
     }
 
     if (txMonth === period) {
@@ -184,6 +203,9 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       if (tx.type === 'EXPENSE') {
         current.totalExpense += tx.totalPrice;
         currPeriodExpenseTxs.push(tx);
+        if (main) {
+          currSubExpenseMap.set(tx.groupId, (currSubExpenseMap.get(tx.groupId) || 0) + tx.totalPrice);
+        }
         const progKey = tx.programId || '__UNASSIGNED__';
         if (tx.expenseKind === 'DEBT_SETTLEMENT' && tx.programId) {
           currProgSettlementMap.set(
@@ -193,16 +215,16 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
         } else {
           currProgExpenseMap.set(progKey, (currProgExpenseMap.get(progKey) || 0) + tx.totalPrice);
         }
-      } else if (tx.type === 'INCOME') {
+      } else if (tx.type === 'INCOME' && !sub) {
         current.totalIncome += tx.totalPrice;
-      } else if (tx.type === 'TRANSFER') {
+      } else if (tx.type === 'TRANSFER' && !sub) {
         current.totalTransfer += tx.totalPrice;
       }
 
       if (tx.type !== 'TRANSFER' && tx.fundingSourceId) {
         const fb = currFundMap.get(tx.fundingSourceId) || { inflow: 0, outflow: 0, txCount: 0 };
         fb.txCount += 1;
-        if (tx.type === 'INCOME') fb.inflow += tx.totalPrice;
+        if (tx.type === 'INCOME' && !sub) fb.inflow += tx.totalPrice;
         else if (tx.type === 'EXPENSE') fb.outflow += tx.totalPrice;
         currFundMap.set(tx.fundingSourceId, fb);
       }
@@ -210,11 +232,14 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       previous.txCount += 1;
       if (tx.type === 'EXPENSE') {
         previous.totalExpense += tx.totalPrice;
+        if (main) {
+          prevSubExpenseMap.set(tx.groupId, (prevSubExpenseMap.get(tx.groupId) || 0) + tx.totalPrice);
+        }
         if (tx.expenseKind !== 'DEBT_SETTLEMENT') {
           const progKey = tx.programId || '__UNASSIGNED__';
           prevProgExpenseMap.set(progKey, (prevProgExpenseMap.get(progKey) || 0) + tx.totalPrice);
         }
-      } else if (tx.type === 'INCOME') {
+      } else if (tx.type === 'INCOME' && !sub) {
         previous.totalIncome += tx.totalPrice;
       }
     }
@@ -259,41 +284,66 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
     netDiff: current.netCashflow - previous.netCashflow,
   };
 
-  const budgetVsActual = programs.map((prog) => {
-    const actual = currProgExpenseMap.get(prog.id) || 0;
-    const settlementTotal = currProgSettlementMap.get(prog.id) || 0;
-    const prevActual = prevProgExpenseMap.get(prog.id) || 0;
-    const variance = prog.budgetAllocation - actual + settlementTotal;
-    const netSpent = Math.max(0, actual - settlementTotal);
-    const utilizationPct =
-      prog.budgetAllocation > 0 ? Number(((netSpent / prog.budgetAllocation) * 100).toFixed(1)) : 0;
-    return {
-      id: prog.id as string | null,
-      name: prog.name,
-      budgetAllocation: prog.budgetAllocation,
-      actual,
-      settlementTotal,
-      prevActual,
-      variance,
-      utilizationPct,
-      momPct: pctChange(actual, prevActual),
-    };
-  });
+  const budgetVsActual = main
+    ? childSubs.map((sg) => {
+        const actual = currSubExpenseMap.get(sg.id) || 0;
+        const prevActual = prevSubExpenseMap.get(sg.id) || 0;
+        const sgProgramBudget = programs
+          .filter((p) => p.groupId === sg.id)
+          .reduce((s, p) => s + (p.budgetAllocation || 0), 0);
+        const effectiveCap = sg.budgetLimit > 0 ? sg.budgetLimit : sgProgramBudget;
+        const variance = effectiveCap - actual;
+        const utilizationPct =
+          effectiveCap > 0 ? Number(((actual / effectiveCap) * 100).toFixed(1)) : 0;
+        return {
+          id: sg.id as string | null,
+          name: sg.name,
+          budgetAllocation: effectiveCap,
+          actual,
+          settlementTotal: 0,
+          prevActual,
+          variance,
+          utilizationPct,
+          momPct: pctChange(actual, prevActual),
+        };
+      })
+    : programs.map((prog) => {
+        const actual = currProgExpenseMap.get(prog.id) || 0;
+        const settlementTotal = currProgSettlementMap.get(prog.id) || 0;
+        const prevActual = prevProgExpenseMap.get(prog.id) || 0;
+        const variance = prog.budgetAllocation - actual + settlementTotal;
+        const netSpent = Math.max(0, actual - settlementTotal);
+        const utilizationPct =
+          prog.budgetAllocation > 0 ? Number(((netSpent / prog.budgetAllocation) * 100).toFixed(1)) : 0;
+        return {
+          id: prog.id as string | null,
+          name: prog.name,
+          budgetAllocation: prog.budgetAllocation,
+          actual,
+          settlementTotal,
+          prevActual,
+          variance,
+          utilizationPct,
+          momPct: pctChange(actual, prevActual),
+        };
+      });
 
-  const uncatActual = currProgExpenseMap.get('__UNASSIGNED__') || 0;
-  const uncatPrev = prevProgExpenseMap.get('__UNASSIGNED__') || 0;
-  if (uncatActual > 0 || uncatPrev > 0 || budgetVsActual.length === 0) {
-    budgetVsActual.push({
-      id: null,
-      name: 'Tanpa Program',
-      budgetAllocation: 0,
-      actual: uncatActual,
-      settlementTotal: 0,
-      prevActual: uncatPrev,
-      variance: -uncatActual,
-      utilizationPct: 0,
-      momPct: pctChange(uncatActual, uncatPrev),
-    });
+  if (!main) {
+    const uncatActual = currProgExpenseMap.get('__UNASSIGNED__') || 0;
+    const uncatPrev = prevProgExpenseMap.get('__UNASSIGNED__') || 0;
+    if (uncatActual > 0 || uncatPrev > 0 || budgetVsActual.length === 0) {
+      budgetVsActual.push({
+        id: null,
+        name: 'Tanpa Program',
+        budgetAllocation: 0,
+        actual: uncatActual,
+        settlementTotal: 0,
+        prevActual: uncatPrev,
+        variance: -uncatActual,
+        utilizationPct: 0,
+        momPct: pctChange(uncatActual, uncatPrev),
+      });
+    }
   }
 
   const fundingSourceSummary = sources.map((s) => {
@@ -302,31 +352,33 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       id: s.id,
       name: s.name,
       sourceType: s.sourceType,
-      inflow: fb.inflow,
+      inflow: sub ? 0 : fb.inflow,
       outflow: fb.outflow,
-      netFlow: fb.inflow - fb.outflow,
+      netFlow: (sub ? 0 : fb.inflow) - fb.outflow,
       txCount: fb.txCount,
     };
   });
 
-  const accountCashflow = accounts.map((acc) => {
-    const s = accStats.get(acc.id)!;
-    const closingBalance = s.openingBalance + s.inflow + s.transferIn - s.outflow - s.transferOut;
-    return {
-      id: acc.id,
-      name: acc.name,
-      accountType: acc.accountType,
-      bankName: acc.bankName,
-      accountNumber: acc.accountNumber,
-      openingBalance: s.openingBalance,
-      openingConversionNote: acc.openingConversionNote,
-      inflow: s.inflow,
-      outflow: s.outflow,
-      transferIn: s.transferIn,
-      transferOut: s.transferOut,
-      closingBalance,
-    };
-  });
+  const accountCashflow = sub
+    ? []
+    : accounts.map((acc) => {
+        const s = accStats.get(acc.id)!;
+        const closingBalance = s.openingBalance + s.inflow + s.transferIn - s.outflow - s.transferOut;
+        return {
+          id: acc.id,
+          name: acc.name,
+          accountType: acc.accountType,
+          bankName: acc.bankName,
+          accountNumber: acc.accountNumber,
+          openingBalance: s.openingBalance,
+          openingConversionNote: acc.openingConversionNote,
+          inflow: s.inflow,
+          outflow: s.outflow,
+          transferIn: s.transferIn,
+          transferOut: s.transferOut,
+          closingBalance,
+        };
+      });
 
   const monthlyTrend = trendMonths.map((m) => {
     const b = trendMap.get(m)!;
@@ -358,6 +410,9 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
 
   return {
     report: {
+      groupType: group.groupType,
+      parentId: group.parentId,
+      hideCashBalance: sub,
       period,
       prevPeriod,
       isClosed: !!isClosedRow,
@@ -399,13 +454,14 @@ reportsRouter.get('/:groupId/reports/export', requireGroupAccess('VIEWER'), asyn
 
   const { report, currPeriodAllTxs, catMap, progMap, srcMap, accMap } = buildMonthlyReportData(groupId, group, rawMonth);
 
+  const docsScopeIds = group.groupType === 'MAIN' ? [groupId, ...getChildSubGroups(groupId).map((s) => s.id)] : [groupId];
   const docs = db
     .select({
       transactionId: groupDocuments.transactionId,
       title: groupDocuments.title,
     })
     .from(groupDocuments)
-    .where(eq(groupDocuments.groupId, groupId))
+    .where(inArray(groupDocuments.groupId, docsScopeIds))
     .all();
 
   const docTitlesByTx = new Map<string, string[]>();
