@@ -54,6 +54,7 @@ export const App: React.FC = () => {
     setUser,
     setCsrfToken,
     activeTab,
+    setActiveTab,
     activeGroup,
     isSidebarVisible,
     language,
@@ -150,6 +151,16 @@ export const App: React.FC = () => {
     enabled: !!activeGroup,
   });
 
+  const canAccessSettings =
+    user?.systemRole === 'SUPER_ADMIN' ||
+    (!!activeGroup && activeGroup.userRole !== 'VIEWER');
+
+  useEffect(() => {
+    if (user && activeTab === 'settings' && !canAccessSettings) {
+      setActiveTab('dashboard');
+    }
+  }, [user, activeTab, canAccessSettings, setActiveTab]);
+
   if (isCheckingAuth) {
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center text-[#6B7280]">
@@ -198,7 +209,7 @@ export const App: React.FC = () => {
               {activeTab === 'ledger' && <LedgerPage />}
               {activeTab === 'documents' && <DocumentsPage />}
               {activeTab === 'reports' && <ReportsPage />}
-              {activeTab === 'settings' && (
+              {activeTab === 'settings' && canAccessSettings && (
                 activeGroup ? (
                   <GroupSettingsView group={activeGroup} canManage={canManage} />
                 ) : (

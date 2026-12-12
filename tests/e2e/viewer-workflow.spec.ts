@@ -40,7 +40,8 @@ test.describe('E2E Stage 4: VIEWER User Workflow (Read-Only Enforcement)', () =>
     await expect(page.getByRole('heading', { name: 'Pengeluaran per Kategori' })).toBeVisible();
   });
 
-  test('VIEWER cannot see Admin Panel in sidebar', async ({ page }) => {
+  test('VIEWER cannot see Settings or Admin Panel in sidebar', async ({ page }) => {
+    await expect(page.locator('button[title="Pengaturan Grup"]')).toHaveCount(0);
     await expect(page.locator('button[title="Manajemen Sistem"]')).toHaveCount(0);
   });
 });

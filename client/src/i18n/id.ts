@@ -292,6 +292,7 @@ export const idTranslations = {
   'admin.tabUsers': 'Pengguna ({count})',
   'admin.tabGroups': 'Grup Keuangan ({count})',
   'admin.tabAudit': 'Audit Global',
+  'admin.tabWebSettings': 'Pengaturan Web',
   'admin.addUser': 'Tambah Pengguna Baru',
   'admin.createGroup': 'Buat Grup Baru',
   'admin.tileUsers': 'TOTAL PENGGUNA',

@@ -10,7 +10,7 @@ import { SectionFade, ExpandablePanel } from '../utils/motion.js';
 type HelpSectionTab = 'all' | 'workflow' | 'features' | 'useCases' | 'faq';
 
 export const HelpPage: React.FC = () => {
-  const { setActiveTab, user, brandName, organizationName } = useAppStore();
+  const { setActiveTab, user, activeGroup, brandName, organizationName } = useAppStore();
   const { t, lang } = useTranslation();
   const [section, setSection] = useState<HelpSectionTab>('all');
   const [query, setQuery] = useState('');
@@ -83,6 +83,9 @@ export const HelpPage: React.FC = () => {
   const canOpenTab = (targetTab: HelpTargetTab) => {
     if (targetTab === 'admin') {
       return user?.systemRole === 'SUPER_ADMIN';
+    }
+    if (targetTab === 'settings') {
+      return user?.systemRole === 'SUPER_ADMIN' || (!!activeGroup && activeGroup.userRole !== 'VIEWER');
     }
     return true;
   };

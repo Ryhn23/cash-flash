@@ -294,6 +294,7 @@ export const enTranslations: Record<TranslationKey, string> = {
   'admin.tabUsers': 'Users ({count})',
   'admin.tabGroups': 'Financial Groups ({count})',
   'admin.tabAudit': 'Global Audit',
+  'admin.tabWebSettings': 'Web Settings',
   'admin.addUser': 'Add New User',
   'admin.createGroup': 'Create New Group',
   'admin.tileUsers': 'TOTAL USERS',

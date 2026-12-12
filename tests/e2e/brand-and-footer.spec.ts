@@ -27,9 +27,14 @@ test.describe('NextCash Brand, Optional Organization Name, Login Screen & Ray Fo
     // Dashboard should NOT show footer
     await expect(page.locator('footer')).toHaveCount(0);
 
-    // Open Pengaturan -> Umum: brand rename UI is hidden; Web & Login Settings card is visible
+    // Pengaturan -> Umum should NOT show Web & Login Settings anymore
     await page.getByRole('button', { name: /Pengaturan/i }).click();
     await expect(page.getByText('Identitas & Brand Aplikasi')).toHaveCount(0);
+    await expect(page.getByText('Pengaturan Web & Halaman Masuk')).toHaveCount(0);
+
+    // Open Admin -> Pengaturan Web: Web & Login Settings card is visible here
+    await page.locator('button[title="Manajemen Sistem"]').click();
+    await page.getByRole('button', { name: 'Pengaturan Web' }).click();
     await expect(page.getByText('Pengaturan Web & Halaman Masuk')).toBeVisible();
 
     // Set optional organization name
@@ -59,8 +64,9 @@ test.describe('NextCash Brand, Optional Organization Name, Login Screen & Ray Fo
     await expect(nextrayLink).toBeVisible();
     await expect(nextrayLink).toHaveAttribute('href', 'https://nextray.id');
 
-    // Clean up optional organization name back to empty
-    await page.getByRole('button', { name: /Pengaturan/i }).click();
+    // Clean up optional organization name back to empty via Admin -> Pengaturan Web
+    await page.locator('button[title="Manajemen Sistem"]').click();
+    await page.getByRole('button', { name: 'Pengaturan Web' }).click();
     await orgInput.fill('');
     await orgForm.getByRole('button', { name: /Simpan/i }).click();
     await expect(page.getByText('Nama organisasi berhasil diperbarui.')).toBeVisible();

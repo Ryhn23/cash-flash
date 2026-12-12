@@ -16,6 +16,7 @@ export interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, anomalyCount = 0 }) => {
   const {
     user,
+    activeGroup,
     activeTab,
     setActiveTab,
     toggleActivityDrawer,
@@ -35,6 +36,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
     }
     logout();
   };
+
+  const canAccessSettings =
+    user?.systemRole === 'SUPER_ADMIN' ||
+    (!!activeGroup && activeGroup.userRole !== 'VIEWER');
 
   const navItems = [
     {
@@ -62,13 +67,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen, onCloseMobile, a
       title: t('nav.reportsTitle'),
       icon: 'fa-solid fa-file-lines',
     },
-    {
+  ];
+
+  if (canAccessSettings) {
+    navItems.push({
       id: 'settings',
       shortLabel: t('nav.settings'),
       title: t('nav.settingsTitle'),
       icon: 'fa-solid fa-sliders',
-    },
-  ];
+    });
+  }
 
   if (user?.systemRole === 'SUPER_ADMIN') {
     navItems.push({

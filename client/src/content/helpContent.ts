@@ -237,6 +237,7 @@ const idBundle: HelpContentBundle = {
       targetTab: 'admin',
       steps: [
         'Gunakan menu Admin (khusus Super Admin) untuk menambah pengguna baru (kata sandi min. 8 karakter dengan huruf besar, huruf kecil, dan angka) atau membuat grup baru.',
+        'Buka tab Pengaturan Web di menu Admin untuk mengatur nama organisasi/yayasan opsional serta tampilan latar halaman masuk.',
         'Klik Log di bagian bawah sidebar kapan saja untuk melihat riwayat aktivitas grup beserta rincian perubahan.',
       ],
       tip: 'Super Admin tidak dapat menonaktifkan atau menghapus akunnya sendiri demi mencegah kesalahan operasional.',
@@ -518,6 +519,7 @@ const enBundle: HelpContentBundle = {
       targetTab: 'admin',
       steps: [
         'Super Admins use Admin to create users (min. 8 chars with uppercase, lowercase, and a number) or create financial groups.',
+        'Open the Web Settings tab in Admin to configure the optional organization/foundation name and login screen backdrop.',
         'Click Log in the bottom sidebar anytime to inspect recent changes in plain language.',
       ],
       tip: 'Super Admins cannot deactivate or delete their own account to prevent operational lockouts.',
