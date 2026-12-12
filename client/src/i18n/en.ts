@@ -235,7 +235,7 @@ export const enTranslations: Record<TranslationKey, string> = {
   'modal.excelDrop': 'Click or drag an Excel file here',
   'modal.excelFormats': 'Supports .xlsx (max 5MB)',
   'modal.excelDownloadTemplate': 'Download Template (.xlsx)',
-  'modal.excelTemplateHint': 'Use this group template so Category, Account, and Unit columns match automatically.',
+  'modal.excelTemplateHint': 'Use this group template so Program, Funding Source, Category, Account, Unit, and Currency columns match automatically.',
   'modal.excelNewCatBadge': 'New',
   'modal.excelAutoCreateCats': 'Automatically create {count} new categories on import',
   'modal.excelBrowse': 'Browse Files',

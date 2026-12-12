@@ -19,6 +19,7 @@ export interface ExportTransactionData {
   id: string;
   txDate: string;
   type: string;
+  expenseKind?: string | null;
   description: string;
   categoryName: string;
   programName?: string | null;
@@ -67,7 +68,8 @@ export async function generateImportTemplateWorkbook(
   const progNames = (params.programs || []).map((p) => p.name);
   const fundNames = (params.fundingSources || []).map((f) => f.name);
   const accNames = params.accounts.length > 0 ? params.accounts.map((a) => a.name) : ['Kas Utama'];
-  const unitNames = params.units.length > 0 ? params.units : ['Unit', 'Paket', 'Pcs'];
+  const baseUnits = params.units.length > 0 ? params.units : ['Unit', 'Paket', 'Pcs'];
+  const unitNames = Array.from(new Set([...baseUnits, 'Nominal']));
   const currMeta = getCurrencyMeta(params.currency);
 
   // Sheet 1: Transaksi (Main input sheet)
@@ -86,7 +88,7 @@ export async function generateImportTemplateWorkbook(
   const brandLabel = params.organizationName
     ? `NextCash untuk ${params.organizationName}`
     : 'NextCash';
-  subCell.value = `${brandLabel} | Mata Uang Grup: ${currMeta.code} (${currMeta.symbol}) | Isi mulai baris 5 (baris 5-6 adalah contoh). Untuk mata uang asing, isi kolom Mata Uang & Kurs.`;
+  subCell.value = `${brandLabel} | Mata Uang Grup: ${currMeta.code} (${currMeta.symbol}) | Isi mulai baris 5 (baris 5-6 contoh). Tipe: Pengeluaran, Pelunasan Piutang, atau Pemasukan; gunakan Satuan "Nominal" untuk nominal uang langsung.`;
   subCell.font = { name: 'Arial', size: 9, italic: true, color: { argb: 'FF4B5563' } };
   sheet.getRow(2).height = 18;
 
@@ -144,14 +146,14 @@ export async function generateImportTemplateWorkbook(
       2,
       todayStr,
       'Pemasukan',
-      'Contoh: Penerimaan Dana Operasional',
+      'Contoh: Penerimaan Dana Eksternal',
       defaultCat,
       defaultAcc,
       1,
-      'Paket',
+      'Nominal',
       sampleUnit2,
       { formula: `ROUND(G6*I6,${currMeta.decimals})`, result: sampleUnit2 },
-      'Contoh baris pemasukan (boleh dihapus)',
+      'Contoh pemasukan dana eksternal (boleh dihapus)',
       currMeta.code,
       1,
       '',
@@ -183,13 +185,14 @@ export async function generateImportTemplateWorkbook(
   refHeader.values = ['Kategori Grup', 'Rekening Kas', 'Satuan', 'Program Grup', 'Sumber Dana', '', 'Panduan Pengisian', 'Keterangan'];
   styleTableHeaderRow(refHeader);
 
-  const maxRefLen = Math.max(catNames.length, accNames.length, unitNames.length, progNames.length, fundNames.length, 6);
+  const maxRefLen = Math.max(catNames.length, accNames.length, unitNames.length, progNames.length, fundNames.length, 7);
   const guideItems: Array<[string, string]> = [
-    ['Tanggal', 'Gunakan format YYYY-MM-DD (contoh: 2026-12-10)'],
-    ['Tipe', 'Pilih Pengeluaran atau Pemasukan'],
-    ['Kategori', 'Pilih dari daftar atau ketik nama kategori baru'],
-    ['Rekening', 'Pilih rekening grup; jika kosong memakai rekening default'],
-    ['Total Harga', 'Boleh diisi rumus Excel atau angka langsung'],
+    ['Tanggal', 'Format YYYY-MM-DD (contoh: 2026-12-10)'],
+    ['Tipe', 'Pengeluaran, Pelunasan Piutang (wajib isi Program), atau Pemasukan (dana luar grup, kosongkan Program)'],
+    ['Satuan', 'Gunakan "Nominal" (Jumlah 1) untuk transaksi uang langsung tanpa rincian item'],
+    ['Program', 'Pilih program untuk Pagu Program / Pelunasan Piutang; kosongkan untuk Kas Umum atau Pemasukan'],
+    ['Sumber Dana', 'Pilih sumber dana (Donatur, Yayasan, Kas Internal, dll)'],
+    ['Kategori & Rekening', 'Pilih dari daftar grup; kategori baru bisa diketik langsung, rekening kosong = rekening utama'],
     ['Mata Uang & Kurs', `Opsional. Kosong = ${currMeta.code} (Kurs 1). Jika mata uang asing, isi kode & kurs ke ${currMeta.code}`],
   ];
 
@@ -226,7 +229,7 @@ export async function generateImportTemplateWorkbook(
     sheet.getCell(`C${r}`).dataValidation = {
       type: 'list',
       allowBlank: true,
-      formulae: ['"Pengeluaran,Pemasukan"'],
+      formulae: ['"Pengeluaran,Pelunasan Piutang,Pemasukan"'],
     };
     if (catNames.length > 0) {
       sheet.getCell(`E${r}`).dataValidation = {
@@ -310,6 +313,13 @@ export async function generateSafirExcelWorkbook(
       settlementTotal: number;
       remainingBudget: number;
     }>;
+    fundingSources?: Array<{
+      name: string;
+      sourceType: string;
+      inflow: number;
+      outflow: number;
+      net: number;
+    }>;
     accounts?: Array<{
       name: string;
       accountType: string;
@@ -338,14 +348,14 @@ export async function generateSafirExcelWorkbook(
   });
 
   // Title block
-  belanjaSheet.mergeCells('A1:T1');
+  belanjaSheet.mergeCells('A1:U1');
   const titleCell = belanjaSheet.getCell('A1');
   titleCell.value = `BUKU KAS / LEDGER TRANSAKSI - ${groupName.toUpperCase()} (${currMeta.code})`;
   titleCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF1E1B4B' } };
   titleCell.alignment = { horizontal: 'left', vertical: 'middle' };
   belanjaSheet.getRow(1).height = 28;
 
-  belanjaSheet.mergeCells('A2:T2');
+  belanjaSheet.mergeCells('A2:U2');
   const subtitleCell = belanjaSheet.getCell('A2');
   const orgPrefix = options?.organizationName ? `NextCash untuk ${options.organizationName}` : 'NextCash';
   subtitleCell.value = `${orgPrefix} | Mata Uang Grup: ${currMeta.code} (${currMeta.symbol}) | Diekspor pada: ${new Date().toLocaleString('id-ID')}`;
@@ -374,6 +384,7 @@ export async function generateSafirExcelWorkbook(
     'Kurs',
     'Program',
     'Sumber Dana',
+    'Alokasi',
   ];
 
   const headerRow = belanjaSheet.getRow(4);
@@ -404,6 +415,15 @@ export async function generateSafirExcelWorkbook(
     const totalFormula = `ROUND(D${rowNumber}*F${rowNumber},${currMeta.decimals})`;
     const txCurr = normalizeCurrency(tx.currency, currMeta.code);
     const txCurrMeta = getCurrencyMeta(txCurr);
+
+    const allocationLabel =
+      tx.type === 'INCOME'
+        ? 'Dana Eksternal'
+        : tx.expenseKind === 'DEBT_SETTLEMENT'
+          ? 'Pelunasan Piutang'
+          : tx.programName && tx.programName !== '-'
+            ? 'Pagu Program'
+            : 'Kas Umum';
 
     row.values = [
       idx + 1,
@@ -438,6 +458,7 @@ export async function generateSafirExcelWorkbook(
       tx.exchangeRate ?? 1,
       sanitizeFormula(tx.programName || '-'),
       sanitizeFormula(tx.fundingSourceName || '-'),
+      allocationLabel,
     ];
 
     row.height = 22;
@@ -464,7 +485,7 @@ export async function generateSafirExcelWorkbook(
         cell.numFmt = txCurrMeta.excelNumFmt;
         cell.alignment = { horizontal: 'right' };
       }
-      if (colNumber === 9 || colNumber === 11) cell.alignment = { horizontal: 'center' };
+      if (colNumber === 9 || colNumber === 11 || colNumber === 21) cell.alignment = { horizontal: 'center' };
       if (colNumber === 12) {
         cell.alignment = { horizontal: 'center' };
         if (tx.dataStatus === 'POTENTIAL_DUPLICATE') {
@@ -513,6 +534,7 @@ export async function generateSafirExcelWorkbook(
     { width: 12 }, // Kurs
     { width: 22 }, // Program
     { width: 22 }, // Sumber Dana
+    { width: 18 }, // Alokasi
   ];
 
   // ----------------------------------------------------
@@ -520,13 +542,13 @@ export async function generateSafirExcelWorkbook(
   // ----------------------------------------------------
   const ringkasanSheet = workbook.addWorksheet('Ringkasan');
 
-  ringkasanSheet.mergeCells('A1:F1');
+  ringkasanSheet.mergeCells('A1:E1');
   const rTitleCell = ringkasanSheet.getCell('A1');
   rTitleCell.value = `RINGKASAN EKSEKUTIF BELANJA - ${groupName.toUpperCase()}`;
   rTitleCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF1E1B4B' } };
   ringkasanSheet.getRow(1).height = 28;
 
-  const rHeaders = ['No', 'Kategori Pengeluaran', 'Jumlah Transaksi', `Total Belanja (${currMeta.symbol})`, '% dari Total', `Anggaran (${currMeta.symbol})`];
+  const rHeaders = ['No', 'Kategori Transaksi', 'Jumlah Transaksi', `Total Belanja (${currMeta.symbol})`, '% dari Total'];
   const rHeaderRow = ringkasanSheet.getRow(3);
   rHeaderRow.values = rHeaders;
   rHeaderRow.height = 24;
@@ -551,15 +573,12 @@ export async function generateSafirExcelWorkbook(
     const sumFormula = `SUMIFS(Belanja!$G$5:$G$${lastDataRow}, Belanja!$H$5:$H$${lastDataRow}, B${rowNum}, Belanja!$I$5:$I$${lastDataRow}, "Pengeluaran")`;
     const percentFormula = `IF(D$${catNames.length + 4}>0, D${rowNum}/D$${catNames.length + 4}, 0)`;
 
-    const allocation = categoriesList.find((c) => c.name === catName)?.budgetAllocation || 0;
-
     row.values = [
       idx + 1,
       sanitizeFormula(catName),
       { formula: countFormula },
       { formula: sumFormula },
       { formula: percentFormula },
-      allocation,
     ];
 
     row.height = 20;
@@ -576,7 +595,7 @@ export async function generateSafirExcelWorkbook(
         cell.alignment = { horizontal: 'right' };
         cell.numFmt = '#,##0';
       }
-      if (colNumber === 4 || colNumber === 6) {
+      if (colNumber === 4) {
         cell.alignment = { horizontal: 'right' };
         cell.numFmt = currMeta.excelNumFmt;
       }
@@ -596,14 +615,13 @@ export async function generateSafirExcelWorkbook(
     { formula: `SUM(C4:C${summaryRowIndex - 1})` },
     { formula: `SUM(D4:D${summaryRowIndex - 1})` },
     { formula: `SUM(E4:E${summaryRowIndex - 1})` },
-    { formula: `SUM(F4:F${summaryRowIndex - 1})` },
   ];
   totalSummaryRow.height = 24;
   totalSummaryRow.eachCell((cell, colNumber) => {
     cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF1E1B4B' } };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
     if (colNumber === 3) cell.numFmt = '#,##0';
-    if (colNumber === 4 || colNumber === 6) cell.numFmt = currMeta.excelNumFmt;
+    if (colNumber === 4) cell.numFmt = currMeta.excelNumFmt;
     if (colNumber === 5) cell.numFmt = '0.0%';
     cell.border = {
       top: { style: 'medium', color: { argb: 'FF1E1B4B' } },
@@ -638,7 +656,6 @@ export async function generateSafirExcelWorkbook(
     { width: 18 }, // Jumlah Transaksi
     { width: 22 }, // Total Belanja
     { width: 16 }, // % dari Total
-    { width: 22 }, // Anggaran
   ];
 
   // ----------------------------------------------------
@@ -652,26 +669,69 @@ export async function generateSafirExcelWorkbook(
       `Pagu Anggaran (${currMeta.symbol})`,
       `Total Keluar (${currMeta.symbol})`,
       `Sisa Pagu (${currMeta.symbol})`,
+      'Serapan (%)',
     ];
     styleTableHeaderRow(progHeader);
     options.programs.forEach((p, idx) => {
       const r = progSheet.getRow(idx + 2);
+      const netSpent = Math.max(0, p.expenseTotal - p.settlementTotal);
+      const utilPct = p.budgetAllocation > 0 ? Number(((netSpent / p.budgetAllocation) * 100).toFixed(1)) : 0;
       r.values = [
         sanitizeFormula(p.name),
         p.budgetAllocation,
         p.expenseTotal,
         p.remainingBudget,
+        utilPct,
       ];
       r.height = 20;
       r.eachCell((cell, col) => {
         styleDataCell(cell);
-        if (col >= 2) {
+        if (col >= 2 && col <= 4) {
+          cell.numFmt = currMeta.excelNumFmt;
+          cell.alignment = { horizontal: 'right' };
+        }
+        if (col === 5) {
+          cell.numFmt = '0.0';
+          cell.alignment = { horizontal: 'right' };
+        }
+      });
+    });
+    progSheet.columns = [{ width: 28 }, { width: 20 }, { width: 20 }, { width: 20 }, { width: 14 }];
+  }
+
+  // ----------------------------------------------------
+  // SHEET 4: Ringkasan Sumber Dana
+  // ----------------------------------------------------
+  if (options?.fundingSources && options.fundingSources.length > 0) {
+    const fundSheet = workbook.addWorksheet('Ringkasan Sumber Dana');
+    const fundHeader = fundSheet.getRow(1);
+    fundHeader.values = [
+      'Sumber Dana',
+      'Tipe',
+      `Total Masuk (${currMeta.symbol})`,
+      `Total Keluar (${currMeta.symbol})`,
+      `Arus Bersih (${currMeta.symbol})`,
+    ];
+    styleTableHeaderRow(fundHeader);
+    options.fundingSources.forEach((f, idx) => {
+      const r = fundSheet.getRow(idx + 2);
+      r.values = [
+        sanitizeFormula(f.name),
+        f.sourceType,
+        f.inflow,
+        f.outflow,
+        f.net,
+      ];
+      r.height = 20;
+      r.eachCell((cell, col) => {
+        styleDataCell(cell);
+        if (col >= 3) {
           cell.numFmt = currMeta.excelNumFmt;
           cell.alignment = { horizontal: 'right' };
         }
       });
     });
-    progSheet.columns = [{ width: 28 }, { width: 20 }, { width: 20 }, { width: 20 }];
+    fundSheet.columns = [{ width: 26 }, { width: 14 }, { width: 20 }, { width: 20 }, { width: 20 }];
   }
 
   // ----------------------------------------------------
@@ -831,6 +891,7 @@ export async function parseAndValidateExcel(
           if (str.includes('sumber dana') || str.includes('funding')) colMap.fundingSource = colIdx;
           if (str.includes('rekening') || str.includes('account') || str === 'kas') colMap.account = colIdx;
           if (str.includes('tipe')) colMap.type = colIdx;
+          if (str.includes('alokasi') || str === 'jenis' || str.includes('expense kind')) colMap.allocation = colIdx;
           if (str.includes('catatan') || str.includes('keterangan')) colMap.note = colIdx;
           if (str.includes('mata uang') || str === 'currency') colMap.currency = colIdx;
           if (str === 'kurs' || str.includes('exchange rate') || str === 'rate') colMap.exchangeRate = colIdx;
@@ -901,6 +962,7 @@ export async function parseAndValidateExcel(
     originalUnitPrice: number | null;
     originalTotalPrice: number | null;
     type: 'EXPENSE' | 'INCOME';
+    expenseKind: 'REGULAR' | 'DEBT_SETTLEMENT';
     note: string;
     status: 'OK' | 'INCOMPLETE' | 'POTENTIAL_DUPLICATE';
     errors: string[];
@@ -949,8 +1011,9 @@ export async function parseAndValidateExcel(
     const rawCurrency = getVal(colMap.currency);
     const rawExchangeRate = getVal(colMap.exchangeRate);
 
-    // Skip empty rows
+    // Skip empty rows and exported summary rows
     if (!rawDesc && !rawTotal && !rawDate) return;
+    if (!rawDate && String(rawDesc || '').trim().toUpperCase().startsWith('TOTAL')) return;
 
     // Date parsing
     let txDate = '';
@@ -978,13 +1041,20 @@ export async function parseAndValidateExcel(
     const exchangeRate = isForeign ? (Number.isFinite(parsedRate) && parsedRate > 0 ? parsedRate : 0) : 1;
 
     const description = unescapeFormula(String(rawDesc || '').trim());
-    const quantity = Math.max(0, Number(rawQty) || 1);
-    const unit = String(rawUnit || 'Unit').trim();
+    let quantity = Math.max(0, Number(rawQty) || 1);
+    let unit = String(rawUnit || 'Unit').trim();
     let inputUnitPrice = Math.max(0, Number(rawPrice) || 0);
     let inputTotalPrice = roundForCurrency(Math.max(0, Number(rawTotal) || 0), rowCurrency);
 
-    // Auto-calculate if one is missing
-    if (inputTotalPrice === 0 && inputUnitPrice > 0) {
+    if (unit.toLowerCase() === 'nominal') {
+      unit = 'Nominal';
+      quantity = 1;
+      if (inputTotalPrice > 0) {
+        inputUnitPrice = inputTotalPrice;
+      } else if (inputUnitPrice > 0) {
+        inputTotalPrice = roundForCurrency(inputUnitPrice, rowCurrency);
+      }
+    } else if (inputTotalPrice === 0 && inputUnitPrice > 0) {
       inputTotalPrice = roundForCurrency(quantity * inputUnitPrice, rowCurrency);
     } else if (inputUnitPrice === 0 && inputTotalPrice > 0 && quantity > 0) {
       inputUnitPrice = inputTotalPrice / quantity;
@@ -1023,18 +1093,33 @@ export async function parseAndValidateExcel(
     const accountId = resolvedAcc?.id || null;
     const accountName = resolvedAcc?.name || rawAccName || '-';
 
+    const typeStr = String(rawType || '').trim().toLowerCase();
+    const allocStr = String(getVal(colMap.allocation) || '').trim().toLowerCase();
+    const isDebtSettlement =
+      typeStr.includes('pelunasan') ||
+      typeStr.includes('piutang') ||
+      typeStr.includes('debt_settlement') ||
+      allocStr.includes('pelunasan') ||
+      allocStr.includes('piutang') ||
+      allocStr.includes('debt_settlement');
+    const isIncome =
+      !isDebtSettlement &&
+      (typeStr.includes('pemasukan') || typeStr.includes('income') || typeStr === 'masuk');
+
+    const type: 'EXPENSE' | 'INCOME' = isIncome ? 'INCOME' : 'EXPENSE';
+    const expenseKind: 'REGULAR' | 'DEBT_SETTLEMENT' = isDebtSettlement ? 'DEBT_SETTLEMENT' : 'REGULAR';
+
     const rawProgName = String(rawProg || '').trim();
     const matchedProg = rawProgName && rawProgName !== '-' ? programByName.get(rawProgName.toLowerCase()) : undefined;
-    const programId = matchedProg?.id || null;
-    const programName = matchedProg?.name || '';
+    // INCOME is strictly external inflow with no program allocation
+    const programId = type === 'EXPENSE' ? matchedProg?.id || null : null;
+    const programName = type === 'EXPENSE' ? matchedProg?.name || '' : '';
 
     const rawFundName = String(rawFund || '').trim();
     const matchedFund = rawFundName && rawFundName !== '-' ? fundingByName.get(rawFundName.toLowerCase()) : undefined;
     const fundingSourceId = matchedFund?.id || null;
     const fundingSourceName = matchedFund?.name || '';
 
-    const typeStr = String(rawType || '').toLowerCase();
-    const type: 'EXPENSE' | 'INCOME' = typeStr.includes('pemasukan') || typeStr.includes('income') ? 'INCOME' : 'EXPENSE';
     const note = unescapeFormula(String(rawNote || '').trim());
 
     const errors: string[] = [];
@@ -1044,6 +1129,12 @@ export async function parseAndValidateExcel(
     if (hasInvalidCurrency) errors.push(`Mata uang "${rawCurrencyStr}" tidak didukung`);
     if (isForeign && exchangeRate <= 0) errors.push('Kurs konversi harus lebih dari 0 untuk mata uang asing');
     if (isForeign ? (originalTotalPrice || 0) <= 0 : totalPrice <= 0) errors.push('Total harga harus lebih dari 0');
+    if (type === 'EXPENSE' && rawProgName && rawProgName !== '-' && !matchedProg) {
+      errors.push(`Program "${rawProgName}" tidak ditemukan pada grup ini`);
+    }
+    if (expenseKind === 'DEBT_SETTLEMENT' && !programId) {
+      errors.push('Program wajib diisi untuk Pelunasan Piutang');
+    }
 
     let status: 'OK' | 'INCOMPLETE' | 'POTENTIAL_DUPLICATE' = errors.length > 0 ? 'INCOMPLETE' : 'OK';
 
@@ -1083,6 +1174,7 @@ export async function parseAndValidateExcel(
       originalUnitPrice,
       originalTotalPrice,
       type,
+      expenseKind,
       note,
       status,
       errors,
@@ -1126,6 +1218,7 @@ export async function commitImportedRows(
     originalUnitPrice?: number | null;
     originalTotalPrice?: number | null;
     type: 'EXPENSE' | 'INCOME';
+    expenseKind?: 'REGULAR' | 'DEBT_SETTLEMENT';
     note?: string;
   }>,
   options?: {
@@ -1169,7 +1262,7 @@ export async function commitImportedRows(
                 id: newCatId,
                 groupId,
                 name: cleanCatName,
-                type: 'EXPENSE',
+                type: r.type === 'INCOME' ? 'INCOME' : 'EXPENSE',
                 budgetAllocation: 0,
               })
               .run();
@@ -1191,22 +1284,27 @@ export async function commitImportedRows(
               exchangeRate: r.exchangeRate,
             })
           : null;
+      const resolvedExpenseKind =
+        r.type === 'EXPENSE' && r.expenseKind === 'DEBT_SETTLEMENT' ? 'DEBT_SETTLEMENT' : 'REGULAR';
+      const resolvedProgramId = r.type === 'EXPENSE' ? r.programId || null : null;
+
       tx.insert(transactions)
         .values({
           id,
           groupId,
           txDate: r.txDate,
           type: r.type,
+          expenseKind: resolvedExpenseKind,
           description: r.description,
           categoryId: resolvedCategoryId,
-          programId: r.programId || null,
+          programId: resolvedProgramId,
           fundingSourceId: r.fundingSourceId || null,
           accountId: r.accountId || defaultAccountId,
           quantity: r.quantity,
           unit: r.unit || 'Unit',
           unitPrice: r.unitPrice,
           totalPrice: r.totalPrice,
-          currency: r.currency || 'IDR',
+          currency: r.currency || options?.groupCurrency || 'IDR',
           exchangeRate: r.exchangeRate || 1,
           originalUnitPrice: r.originalUnitPrice ?? null,
           originalTotalPrice: r.originalTotalPrice ?? null,
@@ -1394,6 +1492,14 @@ export async function generateMonthlyReportExcelWorkbook(
       variance: number;
       utilizationPct: number;
     }>;
+    fundingSourceSummary?: Array<{
+      name: string;
+      sourceType: string;
+      inflow: number;
+      outflow: number;
+      netFlow?: number;
+      net?: number;
+    }>;
     accountCashflow: Array<{
       name: string;
       accountType: string;
@@ -1410,6 +1516,7 @@ export async function generateMonthlyReportExcelWorkbook(
   txRows: Array<{
     txDate: string;
     type: string;
+    expenseKind?: string | null;
     description: string;
     categoryName: string;
     programName?: string;
@@ -1544,6 +1651,39 @@ export async function generateMonthlyReportExcelWorkbook(
   });
   s3.columns = [{ width: 26 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 14 }];
 
+  // Sheet 3b: Sumber Dana (when present)
+  if (report.fundingSourceSummary && report.fundingSourceSummary.length > 0) {
+    const sFund = workbook.addWorksheet('Sumber Dana');
+    const sFundHeader = sFund.getRow(1);
+    sFundHeader.values = [
+      'Sumber Dana',
+      'Tipe',
+      `Masuk (${currMeta.symbol})`,
+      `Keluar (${currMeta.symbol})`,
+      `Arus Bersih (${currMeta.symbol})`,
+    ];
+    styleTableHeaderRow(sFundHeader);
+    report.fundingSourceSummary.forEach((f, idx) => {
+      const row = sFund.getRow(idx + 2);
+      row.values = [
+        sanitizeFormula(f.name),
+        f.sourceType,
+        f.inflow,
+        f.outflow,
+        f.netFlow ?? f.net ?? f.inflow - f.outflow,
+      ];
+      row.height = 20;
+      row.eachCell((cell, col) => {
+        styleDataCell(cell);
+        if (col >= 3) {
+          cell.numFmt = currMeta.excelNumFmt;
+          cell.alignment = { horizontal: 'right' };
+        }
+      });
+    });
+    sFund.columns = [{ width: 26 }, { width: 14 }, { width: 18 }, { width: 18 }, { width: 18 }];
+  }
+
   // Sheet 4: Transaksi
   const s4 = workbook.addWorksheet('Transaksi', {
     views: [{ state: 'frozen', ySplit: 1 }],
@@ -1553,6 +1693,7 @@ export async function generateMonthlyReportExcelWorkbook(
     'No',
     'Tanggal',
     'Tipe',
+    'Alokasi',
     'Uraian',
     'Program',
     'Kategori',
@@ -1573,10 +1714,22 @@ export async function generateMonthlyReportExcelWorkbook(
     const row = s4.getRow(idx + 2);
     const txCurr = normalizeCurrency(t.currency, currMeta.code);
     const txCurrMeta = getCurrencyMeta(txCurr);
+    const typeLabel = t.type === 'INCOME' ? 'Pemasukan' : t.type === 'TRANSFER' ? 'Transfer' : 'Pengeluaran';
+    const allocLabel =
+      t.type === 'INCOME'
+        ? 'Dana Eksternal'
+        : t.type === 'TRANSFER'
+          ? 'Transfer Internal'
+          : t.expenseKind === 'DEBT_SETTLEMENT'
+            ? 'Pelunasan Piutang'
+            : t.programName && t.programName !== '-'
+              ? 'Pagu Program'
+              : 'Kas Umum';
     row.values = [
       idx + 1,
       t.txDate,
-      t.type,
+      typeLabel,
+      allocLabel,
       sanitizeFormula(t.description),
       sanitizeFormula(t.programName || '-'),
       sanitizeFormula(t.categoryName),
@@ -1595,16 +1748,16 @@ export async function generateMonthlyReportExcelWorkbook(
     row.height = 20;
     row.eachCell((cell, col) => {
       styleDataCell(cell);
-      if (col === 1 || col === 2 || col === 13) cell.alignment = { horizontal: 'center' };
-      if (col === 9 || col === 15) {
+      if (col === 1 || col === 2 || col === 3 || col === 4 || col === 14) cell.alignment = { horizontal: 'center' };
+      if (col === 10 || col === 16) {
         cell.numFmt = '#,##0.##';
         cell.alignment = { horizontal: 'right' };
       }
-      if (col === 11 || col === 12) {
+      if (col === 12 || col === 13) {
         cell.numFmt = currMeta.excelNumFmt;
         cell.alignment = { horizontal: 'right' };
       }
-      if (col === 14) {
+      if (col === 15) {
         cell.numFmt = txCurrMeta.excelNumFmt;
         cell.alignment = { horizontal: 'right' };
       }
@@ -1613,7 +1766,8 @@ export async function generateMonthlyReportExcelWorkbook(
   s4.columns = [
     { width: 6 },
     { width: 13 },
-    { width: 12 },
+    { width: 13 },
+    { width: 18 },
     { width: 32 },
     { width: 22 },
     { width: 20 },

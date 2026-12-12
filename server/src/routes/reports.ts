@@ -421,6 +421,7 @@ reportsRouter.get('/:groupId/reports/export', requireGroupAccess('VIEWER'), asyn
     .map((tx) => ({
       txDate: tx.txDate,
       type: tx.type,
+      expenseKind: tx.expenseKind,
       description: tx.description,
       categoryName: tx.categoryId ? catMap.get(tx.categoryId) || 'Lainnya' : tx.type === 'TRANSFER' ? '-' : 'Belum dikategorikan',
       programName: tx.programId ? progMap.get(tx.programId) || '-' : '-',

@@ -233,7 +233,7 @@ export const idTranslations = {
   'modal.excelDrop': 'Pilih atau tarik berkas Excel ke sini',
   'modal.excelFormats': 'Mendukung .xlsx (maksimal 5MB)',
   'modal.excelDownloadTemplate': 'Unduh Template (.xlsx)',
-  'modal.excelTemplateHint': 'Gunakan template khusus grup ini agar kolom Kategori, Rekening, dan Satuan langsung sesuai.',
+  'modal.excelTemplateHint': 'Gunakan template khusus grup ini agar kolom Program, Sumber Dana, Kategori, Rekening, Satuan, dan Mata Uang langsung sesuai.',
   'modal.excelNewCatBadge': 'Baru',
   'modal.excelAutoCreateCats': 'Buat {count} kategori baru secara otomatis saat impor',
   'modal.excelBrowse': 'Jelajahi Berkas',

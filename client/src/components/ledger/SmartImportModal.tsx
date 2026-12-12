@@ -285,9 +285,10 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
       await onSubmit({
         txDate,
         type,
+        expenseKind: 'REGULAR',
         description: description.trim(),
         categoryId: categoryId || null,
-        programId: programId || null,
+        programId: type === 'EXPENSE' ? programId || null : null,
         fundingSourceId: fundingSourceId || null,
         accountId: accountId || null,
         quantity,
@@ -547,9 +548,9 @@ export const SmartImportModal: React.FC<SmartImportModalProps> = ({
                 )}
               </div>
 
-              {(programs.length > 0 || fundingSources.length > 0) && (
+              {((type === 'EXPENSE' && programs.length > 0) || fundingSources.length > 0) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {programs.length > 0 && (
+                  {type === 'EXPENSE' && programs.length > 0 && (
                     <Select
                       label={t('programs.selectLabel')}
                       value={programId}

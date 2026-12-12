@@ -105,6 +105,8 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         description: r.description,
         categoryId: r.categoryId,
         categoryName: r.categoryName || null,
+        programId: r.type === 'EXPENSE' ? r.programId || null : null,
+        fundingSourceId: r.fundingSourceId || null,
         accountId: r.accountId || null,
         quantity: r.quantity,
         unit: r.unit,
@@ -115,6 +117,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         originalUnitPrice: r.originalUnitPrice,
         originalTotalPrice: r.originalTotalPrice,
         type: r.type,
+        expenseKind: r.type === 'EXPENSE' && r.expenseKind === 'DEBT_SETTLEMENT' ? 'DEBT_SETTLEMENT' : 'REGULAR',
         note: r.note,
       }));
 
@@ -273,10 +276,12 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   <tr className="h-8">
                     <th className="px-3 w-10 text-center label-sm whitespace-nowrap">#</th>
                     <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colDate')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colType')}</th>
                     <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colDesc')}</th>
                     <th className="px-3 label-sm whitespace-nowrap">{t('ledger.colCategory')}</th>
+                    <th className="px-3 label-sm whitespace-nowrap">{t('programs.colProgram')} / {t('funding.title')}</th>
                     <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colAccount')}</th>
-                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colTotal')} (Rp)</th>
+                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colTotal')} ({currency})</th>
                     <th className="px-3 text-center label-sm whitespace-nowrap">{t('ledger.colStatus')}</th>
                   </tr>
                 </thead>
@@ -289,8 +294,20 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                       <td className="px-3 text-center tabular-data text-[#6B7280]">
                         {row.rowNum}
                       </td>
-                      <td className="px-3 tabular-data text-[#374151]">{row.txDate || '-'}</td>
-                      <td className="px-3 font-medium text-[#111827] truncate max-w-xs">{row.description}</td>
+                      <td className="px-3 tabular-data text-[#374151] whitespace-nowrap">{row.txDate || '-'}</td>
+                      <td className="px-3 whitespace-nowrap text-[11px] font-medium text-[#111827]">
+                        {row.type === 'INCOME'
+                          ? t('ledger.typeIncome')
+                          : row.expenseKind === 'DEBT_SETTLEMENT'
+                            ? t('modal.expenseScopeSettlement')
+                            : t('ledger.typeExpense')}
+                      </td>
+                      <td className="px-3 max-w-xs">
+                        <div className="font-medium text-[#111827] truncate">{row.description}</div>
+                        {row.errors?.length > 0 && (
+                          <div className="text-[10px] text-[#B91C1C] truncate">{row.errors.join(', ')}</div>
+                        )}
+                      </td>
                       <td className="px-3 text-[#4B5563]">
                         {row.categoryName ? (
                           <span className="inline-flex items-center gap-1">
@@ -303,6 +320,14 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                           </span>
                         ) : (
                           <span className="italic text-[#9CA3AF]">-</span>
+                        )}
+                      </td>
+                      <td className="px-3 text-[#4B5563] whitespace-nowrap">
+                        <div className="truncate max-w-[140px]">{row.programName || '-'}</div>
+                        {row.fundingSourceName && (
+                          <div className="text-[10px] text-[#6B7280] truncate max-w-[140px]">
+                            {row.fundingSourceName}
+                          </div>
                         )}
                       </td>
                       <td className="px-3 text-[#4B5563] whitespace-nowrap">

@@ -212,10 +212,35 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     docTitlesByTx.set(d.transactionId, arr);
   }
 
+  const sourceList = db
+    .select({ id: fundingSources.id, name: fundingSources.name, sourceType: fundingSources.sourceType })
+    .from(fundingSources)
+    .where(eq(fundingSources.groupId, groupId))
+    .all();
+
+  const fundingSourceSummaries = sourceList.map((s) => {
+    let inflow = 0;
+    let outflow = 0;
+    for (const tx of txList) {
+      if (tx.fundingSourceId === s.id) {
+        if (tx.type === 'INCOME') inflow += tx.totalPrice;
+        else if (tx.type === 'EXPENSE') outflow += tx.totalPrice;
+      }
+    }
+    return {
+      name: s.name,
+      sourceType: s.sourceType,
+      inflow,
+      outflow,
+      net: inflow - outflow,
+    };
+  });
+
   const exportData: ExportTransactionData[] = txList.map((t) => ({
     id: t.id,
     txDate: t.txDate,
     type: t.type,
+    expenseKind: t.expenseKind,
     description: t.description,
     categoryName: t.categoryName || 'Belum dikategorikan',
     programName: t.programName || '-',
@@ -240,6 +265,7 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
     currency: group.currency || 'IDR',
     organizationName: getOrganizationName(),
     programs: programSummaries,
+    fundingSources: fundingSourceSummaries,
     accounts: accountBalances,
   });
 
@@ -317,6 +343,7 @@ excelRouter.post(
             originalUnitPrice: z.number().finite().min(0).nullable().optional(),
             originalTotalPrice: z.number().finite().min(0).nullable().optional(),
             type: z.enum(['EXPENSE', 'INCOME']).default('EXPENSE'),
+            expenseKind: z.enum(['REGULAR', 'DEBT_SETTLEMENT']).optional().default('REGULAR'),
             note: z.string().trim().max(500).transform(stripHtml).optional(),
           })
         )
@@ -379,6 +406,14 @@ excelRouter.post(
       }
       if (r.accountId && !validAccountIds.has(r.accountId)) {
         return c.json({ success: false, error: 'Rekening tidak ditemukan pada grup ini' }, 400);
+      }
+      if (r.expenseKind === 'DEBT_SETTLEMENT') {
+        if (r.type !== 'EXPENSE') {
+          return c.json({ success: false, error: 'Pelunasan piutang hanya berlaku untuk transaksi keluar' }, 400);
+        }
+        if (!r.programId) {
+          return c.json({ success: false, error: 'Program wajib dipilih untuk pelunasan piutang' }, 400);
+        }
       }
       if (isPeriodClosed(groupId, r.txDate)) {
         return c.json(

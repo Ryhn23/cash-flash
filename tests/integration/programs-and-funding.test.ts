@@ -416,5 +416,19 @@ test('Programs, Pagu Anggaran, Funding Sources, IDOR & Admin Create User Fix', a
     const belanja = wb.getWorksheet('Belanja')!;
     assert.equal(belanja.getRow(4).getCell(19).value, 'Program');
     assert.equal(belanja.getRow(4).getCell(20).value, 'Sumber Dana');
+    assert.equal(belanja.getRow(4).getCell(21).value, 'Alokasi');
+    assert.equal(progSheet.getRow(1).getCell(5).value, 'Serapan (%)');
+    assert.ok(wb.getWorksheet('Ringkasan Sumber Dana'));
+
+    const repExpRes = await app.request(`/api/groups/${groupAId}/reports/export?month=2026-12`, {
+      headers: { Cookie: mgrAuth.cookie },
+    });
+    assert.equal(repExpRes.status, 200);
+    const repBuf = Buffer.from(await repExpRes.arrayBuffer());
+    const repWb = new ExcelJS.Workbook();
+    await repWb.xlsx.load(repBuf as any);
+    assert.ok(repWb.getWorksheet('Sumber Dana'));
+    const repTxSheet = repWb.getWorksheet('Transaksi')!;
+    assert.equal(repTxSheet.getRow(1).getCell(4).value, 'Alokasi');
   });
 });

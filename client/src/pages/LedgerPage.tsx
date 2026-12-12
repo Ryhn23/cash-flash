@@ -363,7 +363,10 @@ export const LedgerPage: React.FC = () => {
           queryClient.invalidateQueries({ queryKey: ['transactions', activeGroup.id] });
           queryClient.invalidateQueries({ queryKey: ['analytics', activeGroup.id] });
           queryClient.invalidateQueries({ queryKey: ['group-categories', activeGroup.id] });
+          queryClient.invalidateQueries({ queryKey: ['group-programs', activeGroup.id] });
+          queryClient.invalidateQueries({ queryKey: ['group-funding-sources', activeGroup.id] });
           queryClient.invalidateQueries({ queryKey: ['accounts', activeGroup.id] });
+          queryClient.invalidateQueries({ queryKey: ['reports', activeGroup.id] });
         }}
       />
 

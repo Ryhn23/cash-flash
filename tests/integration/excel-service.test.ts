@@ -9,7 +9,7 @@ import {
   type ExportTransactionData,
 } from '../../server/src/services/excel.js';
 import { db } from '../../server/src/db/index.js';
-import { users, financialGroups, groupCategories, cashAccounts, transactions } from '../../server/src/db/schema.js';
+import { users, financialGroups, groupCategories, groupPrograms, fundingSources, cashAccounts, transactions } from '../../server/src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -55,6 +55,9 @@ test('Tahap 3: Excel Engine Integration (Export, Import Preview & Commit)', asyn
   await t.test('generateSafirExcelWorkbook produces valid multi-sheet workbook with live formulas and accounts sheet', async () => {
     generatedBuffer = await generateSafirExcelWorkbook('Grup Test Safir', sampleTransactions, sampleCategories, {
       organizationName: 'Yayasan Test',
+      fundingSources: [
+        { name: 'Donatur A', sourceType: 'DONOR', inflow: 1000000, outflow: 550000, net: 450000 },
+      ],
       accounts: [
         {
           name: 'Kas Utama',
@@ -81,6 +84,14 @@ test('Tahap 3: Excel Engine Integration (Export, Import Preview & Commit)', asyn
 
     const accountsSheet = wb.getWorksheet('Saldo Rekening');
     assert.ok(accountsSheet, 'Sheet "Saldo Rekening" must exist');
+
+    const fundingSheet = wb.getWorksheet('Ringkasan Sumber Dana');
+    assert.ok(fundingSheet, 'Sheet "Ringkasan Sumber Dana" must exist');
+
+    // Verify Belanja col 21 is Alokasi & Ringkasan has 5 cols (no obsolete Anggaran column)
+    assert.strictEqual(belanjaSheet.getRow(4).getCell(21).value, 'Alokasi');
+    assert.strictEqual(ringkasanSheet.getRow(3).getCell(5).value, '% dari Total');
+    assert.strictEqual(ringkasanSheet.getRow(3).getCell(6).value, null);
 
     // Verify Belanja header & formulas
     const row5 = belanjaSheet.getRow(5);
@@ -263,6 +274,199 @@ test('Tahap 3: Excel Engine Integration (Export, Import Preview & Commit)', asyn
       .where(eq(groupCategories.groupId, testGroupId))
       .all();
     assert.ok(catsAfter.some((c) => c.name === 'Peralatan Khusus'));
+
+    db.delete(financialGroups).where(eq(financialGroups.id, testGroupId)).run();
+    db.delete(users).where(eq(users.id, testUserId)).run();
+  });
+
+  await t.test('Template, preview & commit handle Pelunasan Piutang, Nominal LUMP_SUM, and pure INCOME rules', async () => {
+    const testGroupId = uuidv4();
+    const testUserId = uuidv4();
+    const testCatId = uuidv4();
+    const testProgId = uuidv4();
+    const testFundId = uuidv4();
+    const testAccId = uuidv4();
+
+    db.insert(users)
+      .values({
+        id: testUserId,
+        name: 'Schema Sync User',
+        email: `schema_sync_${Date.now()}@example.com`,
+        passwordHash: 'dummy',
+        systemRole: 'USER',
+      })
+      .run();
+
+    db.insert(financialGroups)
+      .values({
+        id: testGroupId,
+        name: 'Schema Sync Group',
+        slug: `schema-sync-${Date.now()}`,
+        createdBy: testUserId,
+      })
+      .run();
+
+    db.insert(groupCategories)
+      .values({ id: testCatId, groupId: testGroupId, name: 'Operasional', type: 'EXPENSE' })
+      .run();
+
+    db.insert(groupPrograms)
+      .values({ id: testProgId, groupId: testGroupId, name: 'Program Pendidikan', budgetAllocation: 5000000 })
+      .run();
+
+    db.insert(fundingSources)
+      .values({ id: testFundId, groupId: testGroupId, name: 'Donatur Tetap', sourceType: 'DONOR' })
+      .run();
+
+    db.insert(cashAccounts)
+      .values({
+        id: testAccId,
+        groupId: testGroupId,
+        name: 'Kas Utama',
+        accountType: 'CASH',
+        initialBalance: 0,
+        isDefault: 1,
+      })
+      .run();
+
+    const tplBuf = await generateImportTemplateWorkbook({
+      groupName: 'Schema Sync Group',
+      categories: [{ name: 'Operasional' }],
+      programs: [{ name: 'Program Pendidikan', budgetAllocation: 5000000 }],
+      fundingSources: [{ name: 'Donatur Tetap', sourceType: 'DONOR' }],
+      accounts: [{ name: 'Kas Utama', accountType: 'CASH', isDefault: 1 }],
+      units: ['Unit', 'Paket'],
+    });
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(tplBuf as any);
+    const txSheet = wb.getWorksheet('Transaksi')!;
+    const refSheet = wb.getWorksheet('Referensi')!;
+
+    assert.strictEqual(
+      txSheet.getCell('C5').dataValidation?.formulae?.[0],
+      '"Pengeluaran,Pelunasan Piutang,Pemasukan"'
+    );
+    const refUnits = [2, 3, 4].map((r) => refSheet.getRow(r).getCell(3).value);
+    assert.ok(refUnits.includes('Nominal'));
+
+    // Row 7: Valid EXPENSE with Program & Funding Source
+    txSheet.getRow(7).values = [
+      3,
+      '2026-12-11',
+      'Pengeluaran',
+      'Beli Buku Paket',
+      'Operasional',
+      'Kas Utama',
+      10,
+      'Paket',
+      50000,
+      500000,
+      '',
+      'IDR',
+      1,
+      'Program Pendidikan',
+      'Donatur Tetap',
+    ];
+    // Row 8: Valid Pelunasan Piutang (DEBT_SETTLEMENT) with Program
+    txSheet.getRow(8).values = [
+      4,
+      '2026-12-11',
+      'Pelunasan Piutang',
+      'Lunasi Defisit Pendidikan',
+      'Operasional',
+      'Kas Utama',
+      1,
+      'Nominal',
+      100000,
+      100000,
+      '',
+      'IDR',
+      1,
+      'Program Pendidikan',
+      'Donatur Tetap',
+    ];
+    // Row 9: Valid Pemasukan (Nominal LUMP_SUM, Program stripped even if filled)
+    txSheet.getRow(9).values = [
+      5,
+      '2026-12-11',
+      'Pemasukan',
+      'Donasi Eksternal',
+      'Operasional',
+      'Kas Utama',
+      3,
+      'Nominal',
+      0,
+      2000000,
+      '',
+      'IDR',
+      1,
+      'Program Pendidikan',
+      'Donatur Tetap',
+    ];
+    // Row 10: Invalid Pelunasan Piutang without Program
+    txSheet.getRow(10).values = [
+      6,
+      '2026-12-11',
+      'Pelunasan Piutang',
+      'Pelunasan Tanpa Program',
+      'Operasional',
+      'Kas Utama',
+      1,
+      'Nominal',
+      50000,
+      50000,
+      '',
+      'IDR',
+      1,
+      '',
+      '',
+    ];
+
+    const editedBuf = Buffer.from(await wb.xlsx.writeBuffer());
+    const preview = await parseAndValidateExcel(
+      editedBuf,
+      testGroupId,
+      [{ id: testCatId, name: 'Operasional' }],
+      [{ id: testAccId, name: 'Kas Utama', isDefault: 1 }]
+    );
+
+    const rowExp = preview.rows.find((r) => r.description === 'Beli Buku Paket')!;
+    const rowSettle = preview.rows.find((r) => r.description === 'Lunasi Defisit Pendidikan')!;
+    const rowInc = preview.rows.find((r) => r.description === 'Donasi Eksternal')!;
+    const rowInvalid = preview.rows.find((r) => r.description === 'Pelunasan Tanpa Program')!;
+
+    assert.strictEqual(rowExp.status, 'OK');
+    assert.strictEqual(rowExp.expenseKind, 'REGULAR');
+    assert.strictEqual(rowExp.programId, testProgId);
+    assert.strictEqual(rowExp.fundingSourceId, testFundId);
+
+    assert.strictEqual(rowSettle.status, 'OK');
+    assert.strictEqual(rowSettle.type, 'EXPENSE');
+    assert.strictEqual(rowSettle.expenseKind, 'DEBT_SETTLEMENT');
+    assert.strictEqual(rowSettle.programId, testProgId);
+    assert.strictEqual(rowSettle.unit, 'Nominal');
+
+    assert.strictEqual(rowInc.status, 'OK');
+    assert.strictEqual(rowInc.type, 'INCOME');
+    assert.strictEqual(rowInc.programId, null);
+    assert.strictEqual(rowInc.quantity, 1);
+    assert.strictEqual(rowInc.unit, 'Nominal');
+
+    assert.strictEqual(rowInvalid.status, 'INCOMPLETE');
+    assert.ok(rowInvalid.errors.some((e) => e.includes('Program wajib diisi')));
+
+    const committed = await commitImportedRows(testGroupId, testUserId, [rowExp, rowSettle, rowInc]);
+    assert.strictEqual(committed, 3);
+
+    const dbTxs = db.select().from(transactions).where(eq(transactions.groupId, testGroupId)).all();
+    const dbSettle = dbTxs.find((x) => x.description === 'Lunasi Defisit Pendidikan')!;
+    const dbInc = dbTxs.find((x) => x.description === 'Donasi Eksternal')!;
+    assert.strictEqual(dbSettle.expenseKind, 'DEBT_SETTLEMENT');
+    assert.strictEqual(dbSettle.programId, testProgId);
+    assert.strictEqual(dbInc.type, 'INCOME');
+    assert.strictEqual(dbInc.programId, null);
+    assert.strictEqual(dbInc.fundingSourceId, testFundId);
 
     db.delete(financialGroups).where(eq(financialGroups.id, testGroupId)).run();
     db.delete(users).where(eq(users.id, testUserId)).run();
