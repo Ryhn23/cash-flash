@@ -146,7 +146,7 @@ const idBundle: HelpContentBundle = {
       targetTab: 'dashboard',
       steps: [
         'Pilih grup keuangan aktif di dropdown header atas dan filter rentang waktu (Semua, 7H, 30H, 90H, Bulan Ini).',
-        'Periksa strip Rekening Kas (tersedia tombol cepat Dana Masuk & Transfer) serta tabel Program & Pagu.',
+        'Periksa strip Rekening Kas (monitoring saldo tiap rekening secara real-time) serta tabel Program & Pagu.',
         'Gunakan grafik Per Program, Per Kategori, dan Arus Kas Harian untuk memantau serapan anggaran.',
       ],
       tip: 'Program dengan sisa pagu minus (piutang) ditandai merah agar segera ditindaklanjuti.',
@@ -185,7 +185,7 @@ const idBundle: HelpContentBundle = {
       targetTab: 'settings',
       steps: [
         'Kelola daftar Sumber Dana di Pengaturan Grup > Sumber Dana dan pilih pada setiap transaksi masuk/keluar.',
-        'Tambahkan rekening kas lengkap dengan nama Bank (tersimpan otomatis untuk dipakai ulang), saldo awal, tanggal, dan kurs jika mata uang berbeda.',
+        'Tambahkan rekening kas sebagai master data (nama rekening, bank tersimpan otomatis, nomor rekening, dan mata uang); pencatatan dana masuk dilakukan sepenuhnya di menu Transaksi.',
         'Saat bertransaksi dengan mata uang asing, pilih mata uang dan masukkan kurs manual; sistem menyimpan nominal asal, kurs, dan catatan konversinya.',
       ],
       tip: 'Catatan konversi mata uang otomatis tampil di tabel transaksi, laporan bulanan, dan ekspor Excel.',
@@ -197,7 +197,7 @@ const idBundle: HelpContentBundle = {
       summary: 'Pindahkan saldo antar rekening internal (misalnya Bank ke Kas Tunai) tanpa mengacaukan total pemasukan, pengeluaran, atau pagu program.',
       targetTab: 'ledger',
       steps: [
-        'Buka menu Transaksi atau strip Rekening Kas di Ringkasan lalu pilih Transfer.',
+        'Buka menu Transaksi lalu klik Tambah Transaksi > Transfer.',
         'Pilih Rekening Asal, Rekening Tujuan, Nominal (mendukung mata uang asing & kurs manual), dan keterangan.',
         'Simpan untuk mencatat mutasi berpasangan secara otomatis.',
       ],
@@ -275,7 +275,7 @@ const idBundle: HelpContentBundle = {
       actor: 'Bendahara / Staf (Editor)',
       scenario: 'Grup ber-mata uang IDR menerima donasi USD 1.000 dari yayasan mitra atau bantuan barang dari donatur luar.',
       steps: [
-        'Klik Tambah Transaksi > Masuk (atau tombol + Dana Masuk pada strip Rekening Kas).',
+        'Buka menu Transaksi lalu klik Tambah Transaksi > Masuk.',
         'Pilih Sumber Dana (mis. Yayasan Mitra), Rekening tujuan, lalu pilih mode Nominal Uang (untuk dana tunai) atau Rincian Item (untuk bantuan barang).',
         'Untuk USD 1.000, pilih mata uang USD dan isi kurs manual (mis. 16.000) agar tersimpan setara Rp 16.000.000 beserta catatan konversinya.',
       ],
@@ -288,7 +288,7 @@ const idBundle: HelpContentBundle = {
       actor: 'Bendahara (Group Manager)',
       scenario: 'Menarik Rp 5.000.000 dari Bank Operasional ke Kas Tunai tanpa terhitung sebagai pengeluaran baru.',
       steps: [
-        'Buka menu Transaksi (atau strip Rekening Kas) dan klik Transfer.',
+        'Buka menu Transaksi lalu klik Tambah Transaksi > Transfer.',
         'Pilih Dari Rekening: Bank Operasional, Ke Rekening: Kas Tunai, Nominal: 5000000.',
         'Simpan mutasi dan verifikasi saldo akhir kedua rekening di Ringkasan atau Laporan.',
       ],
@@ -427,7 +427,7 @@ const enBundle: HelpContentBundle = {
       targetTab: 'dashboard',
       steps: [
         'Select your active cash group from the top header switcher and choose a period filter.',
-        'Review the Cash Accounts strip (with quick Cash In & Transfer actions) and the Programs & Budgets table.',
+        'Review the Cash Accounts strip (real-time read-only account balances) and the Programs & Budgets table.',
         'Use By Program, By Category, and Daily Cash Flow charts to spot variance early.',
       ],
       tip: 'Programs with negative remaining caps (deficits) are highlighted in red for quick follow-up.',
@@ -466,7 +466,7 @@ const enBundle: HelpContentBundle = {
       targetTab: 'settings',
       steps: [
         'Manage Funding Sources in Group Settings > Funding Sources and select them on inflows/outflows.',
-        'Create cash accounts with reusable Bank names, opening date, and manual exchange rate if foreign currency.',
+        'Create cash accounts as master data (account name, reusable Bank name, account number, and currency); record all cash inflows exclusively in Transactions.',
         'For foreign-currency transactions, enter the manual exchange rate; original amounts and conversion notes are saved.',
       ],
       tip: 'Conversion notes automatically appear in ledger rows, monthly reports, and Excel exports.',
@@ -478,7 +478,7 @@ const enBundle: HelpContentBundle = {
       summary: 'Move funds between internal accounts (e.g., Bank to Petty Cash) without affecting expenses, income, or program caps.',
       targetTab: 'ledger',
       steps: [
-        'Open Transactions or the Cash Accounts strip and click Transfer.',
+        'Open Transactions and click Add Transaction > Transfer.',
         'Select Source Account, Destination Account, Amount (supports foreign currency), and memo.',
         'Save to record paired debit/credit ledger movements automatically.',
       ],
@@ -556,7 +556,7 @@ const enBundle: HelpContentBundle = {
       actor: 'Treasurer / Staff (Editor)',
       scenario: 'An IDR group receives a USD 1,000 external grant or donated goods from an outside donor.',
       steps: [
-        'Click Add Transaction > Income (or + Cash In on the Cash Accounts strip).',
+        'Open Transactions and click Add Transaction > Income.',
         'Select Funding Source, destination Account, and choose Cash Amount (for money) or Itemized (for donated goods).',
         'For USD 1,000, select USD and enter the manual rate (e.g., 16000) to store Rp 16,000,000 with its conversion note.',
       ],
@@ -569,7 +569,7 @@ const enBundle: HelpContentBundle = {
       actor: 'Treasurer (Group Manager)',
       scenario: 'Withdrawing Rp 5,000,000 from Operational Bank to Petty Cash without recording a false expense.',
       steps: [
-        'Open Transactions (or the Cash Accounts strip) and click Transfer.',
+        'Open Transactions and click Add Transaction > Transfer.',
         'Select From Account: Operational Bank, To Account: Petty Cash, Amount: 5000000.',
         'Save the transfer and verify both ending balances in Overview or Reports.',
       ],

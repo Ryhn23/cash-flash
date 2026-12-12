@@ -4,14 +4,11 @@ import { api } from '../../api/client.js';
 import { Button } from '../ui/Button.js';
 import { Input } from '../ui/Input.js';
 import { Modal } from '../ui/Modal.js';
-import { TransactionModal } from '../ledger/TransactionModal.js';
 import {
   SUPPORTED_CURRENCIES,
   formatCurrency,
-  getCurrencyDecimals,
   getCurrencyPlaceholder,
   parseCurrencyInput,
-  roundForCurrency,
 } from '../../utils/format.js';
 import { useTranslation } from '../../i18n/index.js';
 import { SectionFade } from '../../utils/motion.js';
@@ -97,11 +94,6 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   const [isSavingBank, setIsSavingBank] = useState(false);
   const [newAccNumber, setNewAccNumber] = useState('');
   const [newAccCurrency, setNewAccCurrency] = useState<string>('');
-  const [newAccBalance, setNewAccBalance] = useState(0);
-  const [newAccBalanceText, setNewAccBalanceText] = useState('');
-  const [newAccRate, setNewAccRate] = useState('');
-  const [newAccDate, setNewAccDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [newAccRecordAsIncome, setNewAccRecordAsIncome] = useState(true);
   const [isAddingAcc, setIsAddingAcc] = useState(false);
 
   // Edit Cash Account Modal State
@@ -114,14 +106,6 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
   const [editAccNumber, setEditAccNumber] = useState('');
   const [editAccCurrency, setEditAccCurrency] = useState<string>('');
   const [isSavingEditAcc, setIsSavingEditAcc] = useState(false);
-
-  // Quick Cash-In / Transfer modal from Accounts tab
-  const [txModalInitial, setTxModalInitial] = useState<{
-    type: 'EXPENSE' | 'INCOME' | 'TRANSFER';
-    accountId?: string;
-    currency?: CurrencyCode;
-    entryMode?: 'ITEMIZED' | 'LUMP_SUM';
-  } | null>(null);
 
   // Period Lock State
   const [closeMonth, setCloseMonth] = useState(() => {
@@ -632,19 +616,9 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
     }
   };
 
-  const canEditCashflow =
-    canManage || group.userRole === 'EDITOR' || user?.systemRole === 'SUPER_ADMIN';
-
   const handleAddAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAccName.trim()) return;
-    const accInputCurrency = (newAccCurrency || activeCurrency) as CurrencyCode;
-    const isForeignOpening = accInputCurrency !== activeCurrency && newAccBalance > 0;
-    const parsedAccRate = parseFloat(newAccRate);
-    if (isForeignOpening && (!Number.isFinite(parsedAccRate) || parsedAccRate <= 0)) {
-      alert(t('currency.errRatePositive'));
-      return;
-    }
 
     setIsAddingAcc(true);
     try {
@@ -654,22 +628,14 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
         bankName: newAccBank.trim() || null,
         accountNumber: newAccNumber.trim() || null,
         currency: newAccCurrency ? (newAccCurrency as CurrencyCode) : null,
-        initialBalance: newAccBalance,
-        ...(isForeignOpening ? { exchangeRate: parsedAccRate } : {}),
-        ...(newAccBalance > 0
-          ? { openingDate: newAccDate, recordAsIncome: newAccRecordAsIncome }
-          : {}),
+        initialBalance: 0,
       });
       setNewAccName('');
       setNewAccBank('');
       setNewAccNumber('');
       setNewAccCurrency('');
-      setNewAccBalance(0);
-      setNewAccBalanceText('');
-      setNewAccRate('');
       queryClient.invalidateQueries({ queryKey: ['accounts', group.id] });
       queryClient.invalidateQueries({ queryKey: ['banks'] });
-      queryClient.invalidateQueries({ queryKey: ['transactions', group.id] });
       queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
       queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
     } catch (err: any) {
@@ -745,15 +711,6 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
     } finally {
       setIsSavingEditAcc(false);
     }
-  };
-
-  const handleQuickAccountTxSubmit = async (data: any) => {
-    await api.post(`/api/groups/${group.id}/transactions`, data);
-    queryClient.invalidateQueries({ queryKey: ['accounts', group.id] });
-    queryClient.invalidateQueries({ queryKey: ['transactions', group.id] });
-    queryClient.invalidateQueries({ queryKey: ['analytics', group.id] });
-    queryClient.invalidateQueries({ queryKey: ['periods', group.id] });
-    queryClient.invalidateQueries({ queryKey: ['reports', group.id] });
   };
 
   const handleSetDefaultAccount = async (accountId: string) => {
@@ -1359,18 +1316,13 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                       onChange={(e) => setNewAccNumber(e.target.value)}
                     />
                   </div>
-                  <div className="sm:col-span-1">
+                  <div className="sm:col-span-2">
                     <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
                       {t('currency.label')}
                     </label>
                     <select
                       value={newAccCurrency}
-                      onChange={(e) => {
-                        setNewAccCurrency(e.target.value);
-                        setNewAccBalance(0);
-                        setNewAccBalanceText('');
-                        setNewAccRate('');
-                      }}
+                      onChange={(e) => setNewAccCurrency(e.target.value)}
                       className="w-full input-base"
                     >
                       <option value="">{activeCurrency}</option>
@@ -1380,28 +1332,6 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                         </option>
                       ))}
                     </select>
-                  </div>
-                  <div className="sm:col-span-1">
-                    <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1 truncate">
-                      {t('accounts.colInitial')}
-                    </label>
-                    <input
-                      type="text"
-                      className="w-full input-base tabular-data"
-                      value={
-                        getCurrencyDecimals(newAccCurrency || activeCurrency) === 0
-                          ? newAccBalance
-                            ? formatCurrency(newAccBalance, newAccCurrency || activeCurrency, lang)
-                            : ''
-                          : newAccBalanceText
-                      }
-                      onChange={(e) => {
-                        const targetCurr = newAccCurrency || activeCurrency;
-                        setNewAccBalance(parseCurrencyInput(e.target.value, targetCurr));
-                        setNewAccBalanceText(e.target.value.replace(/[^0-9.,]/g, ''));
-                      }}
-                      placeholder={getCurrencyPlaceholder(newAccCurrency || activeCurrency)}
-                    />
                   </div>
                   <div className="sm:col-span-1">
                     <Button type="submit" variant="primary" size="sm" isLoading={isAddingAcc} icon="fa-solid fa-plus" className="w-full">
@@ -1445,54 +1375,6 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                     ))}
                   </div>
                 )}
-
-                {newAccBalance > 0 && (
-                  <div className="pt-2 border-t border-[#ECEFF2] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                    <div className="sm:col-span-3">
-                      <Input
-                        label={t('accounts.openingDate')}
-                        type="date"
-                        value={newAccDate}
-                        onChange={(e) => setNewAccDate(e.target.value)}
-                      />
-                    </div>
-                    {newAccCurrency && newAccCurrency !== activeCurrency && (
-                      <div className="sm:col-span-4">
-                        <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-                          1 {newAccCurrency} = ({activeCurrency}) <span className="text-[#C92A2A]">*</span>
-                        </label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            step="any"
-                            min="0.000001"
-                            value={newAccRate}
-                            onChange={(e) => setNewAccRate(e.target.value)}
-                            placeholder="0"
-                            className="w-28 input-base tabular-data font-semibold"
-                            required
-                          />
-                          <span className="text-[11px] text-[#6B7280] tabular-data truncate">
-                            {parseFloat(newAccRate) > 0
-                              ? formatCurrency(roundForCurrency(newAccBalance * parseFloat(newAccRate), activeCurrency), activeCurrency, lang)
-                              : '-'}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                    <div className={newAccCurrency && newAccCurrency !== activeCurrency ? 'sm:col-span-5' : 'sm:col-span-9'}>
-                      <label className="flex items-center gap-2 text-xs text-[#374151] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={newAccRecordAsIncome}
-                          onChange={(e) => setNewAccRecordAsIncome(e.target.checked)}
-                          className="rounded-[2px] border-[#C4CBD4]"
-                        />
-                        <span>{t('accounts.recordAsIncome')}</span>
-                      </label>
-                    </div>
-                  </div>
-                )}
               </form>
             )}
 
@@ -1504,42 +1386,6 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                   </h2>
                   <span className="text-xs text-[#6B7280] tabular-data">{accounts.length}</span>
                 </div>
-                {canEditCashflow && accounts.length > 0 && (
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      icon="fa-solid fa-plus"
-                      onClick={() =>
-                        setTxModalInitial({
-                          type: 'INCOME',
-                          accountId: accounts.find((a) => a.isDefault === 1)?.id || accounts[0]?.id,
-                          entryMode: 'LUMP_SUM',
-                        })
-                      }
-                    >
-                      {t('accounts.cashInBtn')}
-                    </Button>
-                    {accounts.length >= 2 && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        icon="fa-solid fa-right-left"
-                        onClick={() =>
-                          setTxModalInitial({
-                            type: 'TRANSFER',
-                            accountId: accounts.find((a) => a.isDefault === 1)?.id || accounts[0]?.id,
-                            entryMode: 'LUMP_SUM',
-                          })
-                        }
-                      >
-                        {t('accounts.transferBtn')}
-                      </Button>
-                    )}
-                  </div>
-                )}
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
@@ -1554,7 +1400,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                       <th className="px-3 text-right label-sm whitespace-nowrap">{t('accounts.colOut')}</th>
                       <th className="px-3 text-right label-sm whitespace-nowrap">{t('accounts.colCurrent')}</th>
                       <th className="px-3 label-sm whitespace-nowrap">{t('accounts.colDefault')}</th>
-                      {(canManage || canEditCashflow) && (
+                      {canManage && (
                         <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>
                       )}
                     </tr>
@@ -1607,37 +1453,17 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                             '-'
                           )}
                         </td>
-                        {(canManage || canEditCashflow) && (
+                        {canManage && (
                           <td className="py-2 px-3 text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1">
-                              {canEditCashflow && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setTxModalInitial({
-                                      type: 'INCOME',
-                                      accountId: acc.id,
-                                      currency: (acc.currency as CurrencyCode) || activeCurrency,
-                                      entryMode: 'LUMP_SUM',
-                                    })
-                                  }
-                                  className="px-2 h-6 rounded-[3px] border border-[#C4CBD4] bg-white hover:bg-[#ECEEF2] text-[11px] font-medium text-[#111827] inline-flex items-center gap-1"
-                                  title={t('accounts.cashInBtn')}
-                                >
-                                  <i className="fa-solid fa-plus text-[9px]" />
-                                  <span>{t('accounts.cashInBtn')}</span>
-                                </button>
-                              )}
-                              {canManage && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEditAccount(acc)}
-                                  className="w-6 h-6 rounded-[3px] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
-                                  title={t('accounts.editAccountBtn')}
-                                >
-                                  <i className="fa-solid fa-pen text-[10px]" />
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditAccount(acc)}
+                                className="w-6 h-6 rounded-[3px] text-[#6B7280] hover:text-[#111827] hover:bg-[#ECEEF2] inline-flex items-center justify-center"
+                                title={t('accounts.editAccountBtn')}
+                              >
+                                <i className="fa-solid fa-pen text-[10px]" />
+                              </button>
                               {canManage && (
                                 <button
                                   type="button"
@@ -2611,55 +2437,6 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
           </form>
         )}
       </Modal>
-
-      <TransactionModal
-        isOpen={!!txModalInitial}
-        onClose={() => setTxModalInitial(null)}
-        onSubmit={handleQuickAccountTxSubmit}
-        categories={categories}
-        programs={programs}
-        fundingSources={fundingSources}
-        accounts={accounts}
-        units={units}
-        currency={activeCurrency}
-        initialValues={txModalInitial || undefined}
-        onCreateCategory={
-          canManage
-            ? async (catName: string, txType?: 'EXPENSE' | 'INCOME') => {
-                const res = await api.post<{ success: boolean; category: GroupCategory }>(
-                  `/api/groups/${group.id}/categories`,
-                  { name: catName, type: txType || 'EXPENSE', budgetAllocation: 0 }
-                );
-                queryClient.invalidateQueries({ queryKey: ['group-categories', group.id] });
-                return res.category || null;
-              }
-            : undefined
-        }
-        onCreateProgram={
-          canManage
-            ? async (progName: string) => {
-                const res = await api.post<{ success: boolean; program: GroupProgram }>(
-                  `/api/groups/${group.id}/programs`,
-                  { name: progName, budgetAllocation: 0 }
-                );
-                queryClient.invalidateQueries({ queryKey: ['group-programs', group.id] });
-                return res.program || null;
-              }
-            : undefined
-        }
-        onCreateFundingSource={
-          canManage
-            ? async (fundName: string) => {
-                const res = await api.post<{ success: boolean; fundingSource: FundingSource }>(
-                  `/api/groups/${group.id}/funding-sources`,
-                  { name: fundName, sourceType: 'DONOR' }
-                );
-                queryClient.invalidateQueries({ queryKey: ['group-funding-sources', group.id] });
-                return res.fundingSource || null;
-              }
-            : undefined
-        }
-      />
     </div>
   );
 };
