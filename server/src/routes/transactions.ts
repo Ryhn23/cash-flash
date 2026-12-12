@@ -113,6 +113,7 @@ function validateGroupReceiptPath(
 const transactionBaseSchema = z.object({
   txDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal harus YYYY-MM-DD'),
   type: z.enum(['EXPENSE', 'INCOME', 'TRANSFER']).default('EXPENSE'),
+  expenseKind: z.enum(['REGULAR', 'DEBT_SETTLEMENT']).default('REGULAR'),
   description: z.string().trim().min(1, 'Uraian wajib diisi').max(500, 'Uraian maksimal 500 karakter').transform(stripHtml),
   categoryId: z.string().uuid().nullable().optional(),
   programId: z.string().uuid().nullable().optional(),
@@ -146,6 +147,22 @@ const transactionInputSchema = transactionBaseSchema.superRefine((data, ctx) => 
     }
     if ((!data.totalPrice || data.totalPrice <= 0) && (!data.originalTotalPrice || data.originalTotalPrice <= 0)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Nominal transfer harus lebih dari 0', path: ['totalPrice'] });
+    }
+  }
+  if (data.expenseKind === 'DEBT_SETTLEMENT') {
+    if (data.type !== 'EXPENSE') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Pelunasan piutang pagu hanya berlaku untuk transaksi keluar',
+        path: ['expenseKind'],
+      });
+    }
+    if (!data.programId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Program wajib dipilih untuk pelunasan piutang pagu',
+        path: ['programId'],
+      });
     }
   }
 });
@@ -380,6 +397,7 @@ transactionsRouter.get('/:groupId/transactions', requireGroupAccess('VIEWER'), a
       groupId: transactions.groupId,
       txDate: transactions.txDate,
       type: transactions.type,
+      expenseKind: transactions.expenseKind,
       description: transactions.description,
       categoryId: transactions.categoryId,
       categoryName: groupCategories.name,
@@ -551,7 +569,8 @@ transactionsRouter.post(
       conversionNote,
     } = computed;
     const categoryId = body.type === 'TRANSFER' ? null : (body.categoryId || null);
-    const programId = body.type === 'TRANSFER' ? null : (body.programId || null);
+    const expenseKind = body.type === 'EXPENSE' ? (body.expenseKind || 'REGULAR') : 'REGULAR';
+    const programId = body.type === 'EXPENSE' ? (body.programId || null) : null;
     const fundingSourceId = body.type === 'TRANSFER' ? null : (body.fundingSourceId || null);
 
     // Approval status assignment
@@ -570,6 +589,7 @@ transactionsRouter.post(
         groupId,
         txDate: body.txDate,
         type: body.type,
+        expenseKind,
         description: body.description,
         categoryId,
         programId,
@@ -626,6 +646,7 @@ transactionsRouter.post(
         categoryId: body.categoryId,
         programId,
         fundingSourceId,
+        ...(expenseKind === 'DEBT_SETTLEMENT' ? { expenseKind } : {}),
       },
     });
 
@@ -725,6 +746,19 @@ transactionsRouter.patch(
     }
 
     const nextType = (body.type || currentTx.type) as 'EXPENSE' | 'INCOME' | 'TRANSFER';
+    const nextExpenseKind =
+      nextType === 'EXPENSE'
+        ? ((body.expenseKind ?? currentTx.expenseKind ?? 'REGULAR') as 'REGULAR' | 'DEBT_SETTLEMENT')
+        : 'REGULAR';
+    const nextProgramId =
+      nextType === 'EXPENSE'
+        ? (body.programId !== undefined ? body.programId : currentTx.programId)
+        : null;
+
+    if (nextExpenseKind === 'DEBT_SETTLEMENT' && !nextProgramId) {
+      return c.json({ success: false, error: 'Program wajib dipilih untuk pelunasan piutang pagu' }, 400);
+    }
+
     const nextGroupCurrency = normalizeCurrency(group.currency);
     const nextCurrency = normalizeCurrency(body.currency || currentTx.currency, nextGroupCurrency);
     const nextCalcMode = body.calcMode || 'FORWARD';
@@ -787,9 +821,14 @@ transactionsRouter.patch(
 
     if (body.txDate) setValues.txDate = body.txDate;
     if (body.type) setValues.type = body.type;
+    setValues.expenseKind = nextExpenseKind;
     if (body.description) setValues.description = body.description;
     if (body.categoryId !== undefined) setValues.categoryId = nextType === 'TRANSFER' ? null : body.categoryId;
-    if (body.programId !== undefined) setValues.programId = nextType === 'TRANSFER' ? null : body.programId;
+    if (nextType !== 'EXPENSE') {
+      setValues.programId = null;
+    } else if (body.programId !== undefined) {
+      setValues.programId = body.programId;
+    }
     if (body.fundingSourceId !== undefined) setValues.fundingSourceId = nextType === 'TRANSFER' ? null : body.fundingSourceId;
     if (body.accountId !== undefined) setValues.accountId = body.accountId;
     if (body.transferAccountId !== undefined) setValues.transferAccountId = nextType === 'TRANSFER' ? body.transferAccountId : null;

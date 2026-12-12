@@ -50,6 +50,7 @@ const FIELD_LABELS: Record<LocaleLang, Record<string, string>> = {
     unit: 'Satuan',
     txDate: 'Tanggal',
     type: 'Tipe',
+    expenseKind: 'Jenis Pengeluaran',
     verificationNote: 'Catatan',
     receiptPath: 'Bukti Transaksi',
     rowCount: 'Jumlah Baris',
@@ -90,6 +91,7 @@ const FIELD_LABELS: Record<LocaleLang, Record<string, string>> = {
     unit: 'Unit',
     txDate: 'Date',
     type: 'Type',
+    expenseKind: 'Expense Kind',
     verificationNote: 'Notes',
     receiptPath: 'Receipt File',
     rowCount: 'Row Count',
@@ -178,6 +180,13 @@ function formatFieldValue(
   if (key === 'type') {
     if (val === 'EXPENSE') return lang === 'en' ? 'Expense' : 'Pengeluaran';
     if (val === 'INCOME') return lang === 'en' ? 'Income' : 'Pemasukan';
+  }
+
+  if (key === 'expenseKind') {
+    if (val === 'DEBT_SETTLEMENT') {
+      return lang === 'en' ? 'Program Deficit Settlement' : 'Pelunasan Piutang Pagu';
+    }
+    return lang === 'en' ? 'Regular' : 'Belanja';
   }
 
   if (key === 'systemRole' || key === 'groupRole') {

@@ -580,4 +580,13 @@ export const enTranslations: Record<TranslationKey, string> = {
   'funding.typeINTERNAL': 'Internal Cash',
   'funding.typeOTHER': 'Other',
   'funding.reportTitle': 'Summary by Funding Source',
+  'modal.expenseScopeLabel': 'Expense Allocation',
+  'modal.expenseScopeProgram': 'Program Budget',
+  'modal.expenseScopeGeneral': 'General Cash',
+  'modal.expenseScopeSettlement': 'Deficit Settlement',
+  'modal.settlementProgramLabel': 'Program to Settle',
+  'modal.settlementFillDeficit': 'Fill deficit ({amount})',
+  'modal.incomeExternalHint': 'External inflow into the group (donations, grants, or donated goods).',
+  'programs.settledNote': 'Settled {amount}',
+  'ledger.settlementBadge': 'Settlement',
 };

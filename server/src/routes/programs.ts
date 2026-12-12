@@ -50,8 +50,8 @@ programsRouter.get('/:groupId/programs', requireGroupAccess('VIEWER'), async (c)
   const aggRows = db
     .select({
       programId: transactions.programId,
-      expenseTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
-      incomeTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'INCOME' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+      expenseTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.expenseKind} != 'DEBT_SETTLEMENT' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+      settlementTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.expenseKind} = 'DEBT_SETTLEMENT' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
       txCount: sql<number>`COUNT(*)`,
     })
     .from(transactions)
@@ -59,35 +59,35 @@ programsRouter.get('/:groupId/programs', requireGroupAccess('VIEWER'), async (c)
       and(
         eq(transactions.groupId, groupId),
         ne(transactions.approvalStatus, 'REJECTED'),
-        ne(transactions.type, 'TRANSFER')
+        eq(transactions.type, 'EXPENSE')
       )
     )
     .groupBy(transactions.programId)
     .all();
 
-  const aggMap = new Map<string, { expenseTotal: number; incomeTotal: number; txCount: number }>();
+  const aggMap = new Map<string, { expenseTotal: number; settlementTotal: number; txCount: number }>();
   for (const r of aggRows) {
     if (r.programId) {
       aggMap.set(r.programId, {
         expenseTotal: Number(r.expenseTotal || 0),
-        incomeTotal: Number(r.incomeTotal || 0),
+        settlementTotal: Number(r.settlementTotal || 0),
         txCount: Number(r.txCount || 0),
       });
     }
   }
 
   const programs = rows.map((p) => {
-    const agg = aggMap.get(p.id) || { expenseTotal: 0, incomeTotal: 0, txCount: 0 };
-    const netSpent = agg.expenseTotal - agg.incomeTotal;
-    const remainingBudget = p.budgetAllocation + agg.incomeTotal - agg.expenseTotal;
+    const agg = aggMap.get(p.id) || { expenseTotal: 0, settlementTotal: 0, txCount: 0 };
+    const netSpent = Math.max(0, agg.expenseTotal - agg.settlementTotal);
+    const remainingBudget = p.budgetAllocation - agg.expenseTotal + agg.settlementTotal;
     const utilizationPct =
       p.budgetAllocation > 0
-        ? Number(((Math.max(0, netSpent) / p.budgetAllocation) * 100).toFixed(1))
+        ? Number(((netSpent / p.budgetAllocation) * 100).toFixed(1))
         : 0;
     return {
       ...p,
       expenseTotal: agg.expenseTotal,
-      incomeTotal: agg.incomeTotal,
+      settlementTotal: agg.settlementTotal,
       netSpent,
       remainingBudget,
       utilizationPct,
@@ -150,7 +150,7 @@ programsRouter.post(
       program: {
         ...fullRow,
         expenseTotal: 0,
-        incomeTotal: 0,
+        settlementTotal: 0,
         netSpent: 0,
         remainingBudget: roundedAllocation,
         utilizationPct: 0,

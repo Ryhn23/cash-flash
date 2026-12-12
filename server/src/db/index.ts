@@ -153,6 +153,7 @@ export function initDb() {
       group_id TEXT NOT NULL REFERENCES financial_groups(id) ON DELETE CASCADE,
       tx_date TEXT NOT NULL,
       type TEXT NOT NULL DEFAULT 'EXPENSE' CHECK(type IN ('EXPENSE', 'INCOME', 'TRANSFER')),
+      expense_kind TEXT NOT NULL DEFAULT 'REGULAR' CHECK(expense_kind IN ('REGULAR', 'DEBT_SETTLEMENT')),
       description TEXT NOT NULL,
       category_id TEXT REFERENCES group_categories(id) ON DELETE SET NULL,
       program_id TEXT REFERENCES group_programs(id) ON DELETE SET NULL,
@@ -377,6 +378,9 @@ export function initDb() {
   }
   if (!txColNames.has('funding_source_id')) {
     sqlite.exec(`ALTER TABLE transactions ADD COLUMN funding_source_id TEXT REFERENCES funding_sources(id) ON DELETE SET NULL`);
+  }
+  if (!txColNames.has('expense_kind')) {
+    sqlite.exec(`ALTER TABLE transactions ADD COLUMN expense_kind TEXT NOT NULL DEFAULT 'REGULAR'`);
   }
 
   sqlite.exec(`

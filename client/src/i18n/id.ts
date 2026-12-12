@@ -578,6 +578,15 @@ export const idTranslations = {
   'funding.typeINTERNAL': 'Kas Internal',
   'funding.typeOTHER': 'Lainnya',
   'funding.reportTitle': 'Ringkasan per Sumber Dana',
+  'modal.expenseScopeLabel': 'Alokasi Pengeluaran',
+  'modal.expenseScopeProgram': 'Pagu Program',
+  'modal.expenseScopeGeneral': 'Kas Umum',
+  'modal.expenseScopeSettlement': 'Pelunasan Piutang',
+  'modal.settlementProgramLabel': 'Program yang Dilunasi',
+  'modal.settlementFillDeficit': 'Isi sesuai defisit ({amount})',
+  'modal.incomeExternalHint': 'Pemasukan murni dari luar grup (donasi, hibah, atau bantuan barang).',
+  'programs.settledNote': 'Dilunasi {amount}',
+  'ledger.settlementBadge': 'Pelunasan',
 } as const;
 
 export type TranslationKey = keyof typeof idTranslations;

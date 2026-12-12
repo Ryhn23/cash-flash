@@ -19,10 +19,10 @@ export const ProgramBudgetTable: React.FC<ProgramBudgetTableProps> = ({
 
   const totalBudget = programs.reduce((sum, p) => sum + p.budgetAllocation, 0);
   const totalExpense = programs.reduce((sum, p) => sum + p.expenseTotal, 0);
-  const totalIncome = programs.reduce((sum, p) => sum + p.incomeTotal, 0);
-  const totalRemaining = totalBudget + totalIncome - totalExpense;
+  const totalSettlement = programs.reduce((sum, p) => sum + (p.settlementTotal || 0), 0);
+  const totalRemaining = totalBudget - totalExpense + totalSettlement;
   const totalUtil =
-    totalBudget > 0 ? Number(((Math.max(0, totalExpense - totalIncome) / totalBudget) * 100).toFixed(1)) : 0;
+    totalBudget > 0 ? Number(((Math.max(0, totalExpense - totalSettlement) / totalBudget) * 100).toFixed(1)) : 0;
 
   return (
     <div className="bg-white border border-[#DFE3E8] rounded-[4px] overflow-hidden">
@@ -41,7 +41,6 @@ export const ProgramBudgetTable: React.FC<ProgramBudgetTableProps> = ({
               <th className="px-3 label-sm whitespace-nowrap">{t('programs.colProgram')}</th>
               <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colBudget')}</th>
               <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colSpent')}</th>
-              <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colIncome')}</th>
               <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colRemaining')}</th>
               <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colUtil')}</th>
             </tr>
@@ -65,10 +64,14 @@ export const ProgramBudgetTable: React.FC<ProgramBudgetTableProps> = ({
                     {prog.budgetAllocation > 0 ? formatCurrency(prog.budgetAllocation, currency, lang) : '-'}
                   </td>
                   <td className="px-3 text-right tabular-data text-[#111827]">
-                    {formatCurrency(prog.expenseTotal, currency, lang)}
-                  </td>
-                  <td className="px-3 text-right tabular-data text-[#15803D]">
-                    {prog.incomeTotal > 0 ? `+${formatCurrency(prog.incomeTotal, currency, lang)}` : '-'}
+                    <div>{formatCurrency(prog.expenseTotal, currency, lang)}</div>
+                    {(prog.settlementTotal || 0) > 0 && (
+                      <div className="text-[10px] text-[#6B7280]">
+                        {t('programs.settledNote', {
+                          amount: formatCurrency(prog.settlementTotal || 0, currency, lang),
+                        })}
+                      </div>
+                    )}
                   </td>
                   <td
                     className={clsx(
@@ -95,9 +98,6 @@ export const ProgramBudgetTable: React.FC<ProgramBudgetTableProps> = ({
               </td>
               <td className="px-3 text-right tabular-data text-xs">
                 {formatCurrency(totalExpense, currency, lang)}
-              </td>
-              <td className="px-3 text-right tabular-data text-xs text-[#15803D]">
-                {totalIncome > 0 ? `+${formatCurrency(totalIncome, currency, lang)}` : '-'}
               </td>
               <td
                 className={clsx(

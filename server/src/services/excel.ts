@@ -307,7 +307,7 @@ export async function generateSafirExcelWorkbook(
       name: string;
       budgetAllocation: number;
       expenseTotal: number;
-      incomeTotal: number;
+      settlementTotal: number;
       remainingBudget: number;
     }>;
     accounts?: Array<{
@@ -651,7 +651,6 @@ export async function generateSafirExcelWorkbook(
       'Program',
       `Pagu Anggaran (${currMeta.symbol})`,
       `Total Keluar (${currMeta.symbol})`,
-      `Masuk / Pelunasan (${currMeta.symbol})`,
       `Sisa Pagu (${currMeta.symbol})`,
     ];
     styleTableHeaderRow(progHeader);
@@ -661,7 +660,6 @@ export async function generateSafirExcelWorkbook(
         sanitizeFormula(p.name),
         p.budgetAllocation,
         p.expenseTotal,
-        p.incomeTotal,
         p.remainingBudget,
       ];
       r.height = 20;
@@ -673,7 +671,7 @@ export async function generateSafirExcelWorkbook(
         }
       });
     });
-    progSheet.columns = [{ width: 28 }, { width: 20 }, { width: 20 }, { width: 20 }, { width: 20 }];
+    progSheet.columns = [{ width: 28 }, { width: 20 }, { width: 20 }, { width: 20 }];
   }
 
   // ----------------------------------------------------
@@ -1391,7 +1389,7 @@ export async function generateMonthlyReportExcelWorkbook(
       name: string;
       budgetAllocation: number;
       actual: number;
-      incomeOffset?: number;
+      settlementTotal?: number;
       prevActual: number;
       variance: number;
       utilizationPct: number;
@@ -1515,8 +1513,7 @@ export async function generateMonthlyReportExcelWorkbook(
   s3Header.values = [
     'Program',
     `Pagu Anggaran (${currMeta.symbol})`,
-    `Realisasi Keluar (${currMeta.symbol})`,
-    `Masuk / Pelunasan (${currMeta.symbol})`,
+    `Realisasi (${currMeta.symbol})`,
     `Bulan Lalu (${currMeta.symbol})`,
     `Sisa Pagu (${currMeta.symbol})`,
     'Serapan (%)',
@@ -1528,7 +1525,6 @@ export async function generateMonthlyReportExcelWorkbook(
       sanitizeFormula(b.name),
       b.budgetAllocation,
       b.actual,
-      b.incomeOffset || 0,
       b.prevActual,
       b.variance,
       b.utilizationPct,
@@ -1536,17 +1532,17 @@ export async function generateMonthlyReportExcelWorkbook(
     row.height = 20;
     row.eachCell((cell, col) => {
       styleDataCell(cell);
-      if (col >= 2 && col <= 6) {
+      if (col >= 2 && col <= 5) {
         cell.numFmt = currMeta.excelNumFmt;
         cell.alignment = { horizontal: 'right' };
       }
-      if (col === 7) {
+      if (col === 6) {
         cell.numFmt = '0.0';
         cell.alignment = { horizontal: 'right' };
       }
     });
   });
-  s3.columns = [{ width: 26 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 14 }];
+  s3.columns = [{ width: 26 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 14 }];
 
   // Sheet 4: Transaksi
   const s4 = workbook.addWorksheet('Transaksi', {

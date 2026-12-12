@@ -2,6 +2,7 @@ export type SystemRole = 'SUPER_ADMIN' | 'USER';
 export type GroupRole = 'GROUP_MANAGER' | 'EDITOR' | 'VIEWER';
 export type CurrencyCode = 'IDR' | 'USD' | 'EUR' | 'SGD' | 'MYR' | 'SAR' | 'AUD' | 'GBP' | 'JPY' | 'CNY';
 export type TransactionType = 'EXPENSE' | 'INCOME' | 'TRANSFER';
+export type ExpenseKind = 'REGULAR' | 'DEBT_SETTLEMENT';
 export type DataStatus = 'OK' | 'INCOMPLETE' | 'POTENTIAL_DUPLICATE' | 'VERIFIED_DUPLICATE_OK';
 export type ApprovalStatus = 'APPROVED' | 'PENDING' | 'REJECTED';
 export type AccountType = 'CASH' | 'BANK' | 'EWALLET' | 'PETTY_CASH';
@@ -64,7 +65,7 @@ export interface GroupProgram {
   isActive: number;
   createdAt?: string;
   expenseTotal?: number;
-  incomeTotal?: number;
+  settlementTotal?: number;
   netSpent?: number;
   remainingBudget?: number;
   utilizationPct?: number;
@@ -197,7 +198,7 @@ export interface FinancialReport {
     name: string;
     budgetAllocation: number;
     actual: number;
-    incomeOffset?: number;
+    settlementTotal?: number;
     prevActual: number;
     variance: number;
     utilizationPct: number;
@@ -240,6 +241,7 @@ export interface Transaction {
   groupId: string;
   txDate: string;
   type: TransactionType;
+  expenseKind?: ExpenseKind;
   description: string;
   categoryId: string | null;
   categoryName?: string | null;
@@ -341,7 +343,7 @@ export interface ProgramBreakdownItem {
   isActive: number;
   count: number;
   expenseTotal: number;
-  incomeTotal: number;
+  settlementTotal: number;
   netSpent: number;
   remainingBudget: number;
   utilizationPct: number;

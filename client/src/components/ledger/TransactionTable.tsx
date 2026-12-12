@@ -255,7 +255,16 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
           if (type === 'TRANSFER') {
             return <span className="text-xs font-medium text-[#4B5563] whitespace-nowrap">{t('accounts.typeTransfer')}</span>;
           }
-          return <span className="text-xs text-[#4B5563] whitespace-nowrap">{t('ledger.typeOutShort')}</span>;
+          return (
+            <span className="text-xs text-[#4B5563] whitespace-nowrap">
+              {t('ledger.typeOutShort')}
+              {info.row.original.expenseKind === 'DEBT_SETTLEMENT' && (
+                <span className="ml-1 text-[10px] font-medium text-[#111827] border border-[#C4CBD4] rounded-[2px] px-1 py-0.2">
+                  {t('ledger.settlementBadge')}
+                </span>
+              )}
+            </span>
+          );
         },
       }),
       columnHelper.accessor('description', {
@@ -668,6 +677,11 @@ export const TransactionTable: React.FC<TransactionTableProps> = ({
                 ? t('ledger.typeIncome')
                 : t('ledger.typeExpense')}
             </span>
+            {!isTransfer && !isIncome && tx.expenseKind === 'DEBT_SETTLEMENT' && (
+              <span className="px-1 py-0.2 rounded-[2px] border border-[#C4CBD4] text-[10px] font-medium text-[#111827]">
+                {t('ledger.settlementBadge')}
+              </span>
+            )}
             <span>&bull;</span>
             <span className="inline-flex items-center gap-1 text-[#374151]">
               <span className={clsx('w-1.5 h-1.5 rounded-full', statusDotColor)} />

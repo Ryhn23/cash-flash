@@ -135,12 +135,12 @@ export const ReportsPage: React.FC = () => {
   // Totals across all programs for Budget vs Actual tfoot
   const totalCatBudget = data.budgetVsActual.reduce((s, r) => s + r.budgetAllocation, 0);
   const totalCatActual = data.budgetVsActual.reduce((s, r) => s + r.actual, 0);
-  const totalCatIncomeOffset = data.budgetVsActual.reduce((s, r) => s + (r.incomeOffset || 0), 0);
+  const totalCatSettlement = data.budgetVsActual.reduce((s, r) => s + (r.settlementTotal || 0), 0);
   const totalCatPrev = data.budgetVsActual.reduce((s, r) => s + r.prevActual, 0);
-  const totalCatVariance = totalCatBudget + totalCatIncomeOffset - totalCatActual;
+  const totalCatVariance = totalCatBudget - totalCatActual + totalCatSettlement;
   const totalCatUtil =
     totalCatBudget > 0
-      ? Number(((Math.max(0, totalCatActual - totalCatIncomeOffset) / totalCatBudget) * 100).toFixed(1))
+      ? Number(((Math.max(0, totalCatActual - totalCatSettlement) / totalCatBudget) * 100).toFixed(1))
       : 0;
 
   return (
@@ -426,8 +426,7 @@ export const ReportsPage: React.FC = () => {
                 <tr className="h-8 bg-[#F7F8FA] border-b border-[#DFE3E8]">
                   <th className="px-3 label-sm whitespace-nowrap">{t('programs.colProgram')}</th>
                   <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colBudget')}</th>
-                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colSpent')}</th>
-                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colIncome')}</th>
+                  <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colActual')}</th>
                   <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colPrev')}</th>
                   <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colRemaining')}</th>
                   <th className="px-3 text-right label-sm whitespace-nowrap">{t('reports.colUtil')}</th>
@@ -443,10 +442,14 @@ export const ReportsPage: React.FC = () => {
                         {formatCurrency(row.budgetAllocation, currency, lang)}
                       </td>
                       <td className="px-3 text-right tabular-data font-medium text-[#111827]">
-                        {formatCurrency(row.actual, currency, lang)}
-                      </td>
-                      <td className="px-3 text-right tabular-data text-[#15803D]">
-                        {(row.incomeOffset || 0) > 0 ? `+${formatCurrency(row.incomeOffset || 0, currency, lang)}` : '-'}
+                        <div>{formatCurrency(row.actual, currency, lang)}</div>
+                        {(row.settlementTotal || 0) > 0 && (
+                          <div className="text-[10px] font-normal text-[#6B7280]">
+                            {t('programs.settledNote', {
+                              amount: formatCurrency(row.settlementTotal || 0, currency, lang),
+                            })}
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 text-right tabular-data text-[#6B7280]">
                         {formatCurrency(row.prevActual, currency, lang)}
@@ -468,9 +471,6 @@ export const ReportsPage: React.FC = () => {
                     {formatCurrency(totalCatBudget, currency, lang)}
                   </td>
                   <td className="px-3 text-right tabular-data text-xs">{formatCurrency(totalCatActual, currency, lang)}</td>
-                  <td className="px-3 text-right tabular-data text-xs text-[#15803D]">
-                    {totalCatIncomeOffset > 0 ? `+${formatCurrency(totalCatIncomeOffset, currency, lang)}` : '-'}
-                  </td>
                   <td className="px-3 text-right tabular-data text-xs text-[#6B7280]">
                     {formatCurrency(totalCatPrev, currency, lang)}
                   </td>

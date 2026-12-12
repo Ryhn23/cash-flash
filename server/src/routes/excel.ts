@@ -127,6 +127,7 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
       id: transactions.id,
       txDate: transactions.txDate,
       type: transactions.type,
+      expenseKind: transactions.expenseKind,
       description: transactions.description,
       categoryId: transactions.categoryId,
       categoryName: groupCategories.name,
@@ -171,19 +172,19 @@ excelRouter.get('/:groupId/export', requireGroupAccess('VIEWER'), async (c) => {
 
   const programSummaries = programList.map((p) => {
     let expenseTotal = 0;
-    let incomeTotal = 0;
+    let settlementTotal = 0;
     for (const tx of txList) {
-      if (tx.programId === p.id) {
-        if (tx.type === 'EXPENSE') expenseTotal += tx.totalPrice;
-        else if (tx.type === 'INCOME') incomeTotal += tx.totalPrice;
+      if (tx.programId === p.id && tx.type === 'EXPENSE') {
+        if (tx.expenseKind === 'DEBT_SETTLEMENT') settlementTotal += tx.totalPrice;
+        else expenseTotal += tx.totalPrice;
       }
     }
     return {
       name: p.name,
       budgetAllocation: p.budgetAllocation,
       expenseTotal,
-      incomeTotal,
-      remainingBudget: p.budgetAllocation + incomeTotal - expenseTotal,
+      settlementTotal,
+      remainingBudget: p.budgetAllocation - expenseTotal + settlementTotal,
     };
   });
   const catList = db

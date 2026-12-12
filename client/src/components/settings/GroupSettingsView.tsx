@@ -1722,7 +1722,6 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                     <th className="px-3 label-sm whitespace-nowrap">{t('programs.colProgram')}</th>
                     <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colBudget')}</th>
                     <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colSpent')}</th>
-                    <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colIncome')}</th>
                     <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colRemaining')}</th>
                     <th className="px-3 text-right label-sm whitespace-nowrap">{t('programs.colUtil')}</th>
                     {canManage && <th className="px-3 text-right label-sm whitespace-nowrap">{t('ledger.colAction')}</th>}
@@ -1731,7 +1730,7 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                 <tbody>
                   {programs.length === 0 ? (
                     <tr>
-                      <td colSpan={canManage ? 8 : 7} className="px-4 py-8 text-center text-xs text-[#6B7280]">
+                      <td colSpan={canManage ? 7 : 6} className="px-4 py-8 text-center text-xs text-[#6B7280]">
                         {t('programs.empty')}
                       </td>
                     </tr>
@@ -1780,10 +1779,14 @@ export const GroupSettingsView: React.FC<GroupSettingsViewProps> = ({ group, can
                             )}
                           </td>
                           <td className="px-3 text-right tabular-data text-[#374151] whitespace-nowrap">
-                            {formatCurrency(p.expenseTotal || 0, activeCurrency, lang)}
-                          </td>
-                          <td className="px-3 text-right tabular-data text-[#15803D] whitespace-nowrap">
-                            {(p.incomeTotal || 0) > 0 ? `+${formatCurrency(p.incomeTotal || 0, activeCurrency, lang)}` : '-'}
+                            <div>{formatCurrency(p.expenseTotal || 0, activeCurrency, lang)}</div>
+                            {(p.settlementTotal || 0) > 0 && (
+                              <div className="text-[10px] text-[#6B7280]">
+                                {t('programs.settledNote', {
+                                  amount: formatCurrency(p.settlementTotal || 0, activeCurrency, lang),
+                                })}
+                              </div>
+                            )}
                           </td>
                           <td className={clsx('px-3 text-right tabular-data font-semibold whitespace-nowrap', isNegative ? 'text-[#B91C1C]' : 'text-[#111827]')}>
                             {formatCurrency(remaining, activeCurrency, lang)}

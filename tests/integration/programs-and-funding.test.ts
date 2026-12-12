@@ -191,7 +191,7 @@ test('Programs, Pagu Anggaran, Funding Sources, IDOR & Admin Create User Fix', a
     assert.equal(listBody.fundingSources[0].name, 'Yayasan Mitra');
   });
 
-  await t.test('3. Programs & Pagu CRUD, Negative Balance (Piutang) & Income Offset', async () => {
+  await t.test('3. Programs & Pagu CRUD, Negative Balance (Piutang), Debt Settlement Expense & Pure External Income', async () => {
     const forbidden = await app.request(`/api/groups/${groupAId}/programs`, {
       method: 'POST',
       headers: headersFor(edtAuth),
@@ -215,6 +215,44 @@ test('Programs, Pagu Anggaran, Funding Sources, IDOR & Admin Create User Fix', a
     assert.equal(createB.status, 200);
     progBId = ((await createB.json()) as any).programId;
 
+    // External INCOME (even if programId is sent, server strips programId and keeps Program Pagu untouched!)
+    const extIncRes = await app.request(`/api/groups/${groupAId}/transactions`, {
+      method: 'POST',
+      headers: headersFor(mgrAuth),
+      body: JSON.stringify({
+        txDate: '2026-12-04',
+        type: 'INCOME',
+        description: 'Donasi Eksternal Yayasan',
+        programId: progAId,
+        fundingSourceId: fundAId,
+        quantity: 1,
+        unit: 'Nominal',
+        totalPrice: 2000000,
+        entryMode: 'LUMP_SUM',
+      }),
+    });
+    assert.equal(extIncRes.status, 200);
+    assert.equal(((await extIncRes.json()) as any).transaction.programId, null);
+
+    // Kas Umum EXPENSE (programId: null) does not touch Program Pagu
+    const genExpRes = await app.request(`/api/groups/${groupAId}/transactions`, {
+      method: 'POST',
+      headers: headersFor(edtAuth),
+      body: JSON.stringify({
+        txDate: '2026-12-04',
+        type: 'EXPENSE',
+        expenseKind: 'REGULAR',
+        description: 'Biaya Admin Bank Umum',
+        categoryId: catAId,
+        programId: null,
+        quantity: 1,
+        unit: 'Nominal',
+        totalPrice: 50000,
+        entryMode: 'LUMP_SUM',
+      }),
+    });
+    assert.equal(genExpRes.status, 200);
+
     // Expense exceeding pagu (1,400,000 > 1,000,000 -> remainingBudget = -400,000 piutang)
     const expRes = await app.request(`/api/groups/${groupAId}/transactions`, {
       method: 'POST',
@@ -222,6 +260,7 @@ test('Programs, Pagu Anggaran, Funding Sources, IDOR & Admin Create User Fix', a
       body: JSON.stringify({
         txDate: '2026-12-05',
         type: 'EXPENSE',
+        expenseKind: 'REGULAR',
         description: 'Pembelian Buku Beasiswa',
         categoryId: catAId,
         programId: progAId,
@@ -239,15 +278,34 @@ test('Programs, Pagu Anggaran, Funding Sources, IDOR & Admin Create User Fix', a
     });
     const pData1 = ((await progAfterExp.json()) as any).programs.find((p: any) => p.id === progAId);
     assert.equal(pData1.expenseTotal, 1400000);
+    assert.equal(pData1.settlementTotal, 0);
     assert.equal(pData1.remainingBudget, -400000);
 
-    // Income linked to same program pays down the -400,000 deficit
-    const incRes = await app.request(`/api/groups/${groupAId}/transactions`, {
+    // DEBT_SETTLEMENT without programId must be rejected with 400
+    const badSettle = await app.request(`/api/groups/${groupAId}/transactions`, {
       method: 'POST',
       headers: headersFor(mgrAuth),
       body: JSON.stringify({
         txDate: '2026-12-06',
-        type: 'INCOME',
+        type: 'EXPENSE',
+        expenseKind: 'DEBT_SETTLEMENT',
+        description: 'Pelunasan Tanpa Program',
+        quantity: 1,
+        unit: 'Nominal',
+        totalPrice: 400000,
+        entryMode: 'LUMP_SUM',
+      }),
+    });
+    assert.equal(badSettle.status, 400);
+
+    // DEBT_SETTLEMENT EXPENSE linked to same program pays down the -400,000 deficit from group cash
+    const settleRes = await app.request(`/api/groups/${groupAId}/transactions`, {
+      method: 'POST',
+      headers: headersFor(mgrAuth),
+      body: JSON.stringify({
+        txDate: '2026-12-06',
+        type: 'EXPENSE',
+        expenseKind: 'DEBT_SETTLEMENT',
         description: 'Pelunasan Piutang Program Pendidikan',
         programId: progAId,
         fundingSourceId: fundAId,
@@ -257,13 +315,15 @@ test('Programs, Pagu Anggaran, Funding Sources, IDOR & Admin Create User Fix', a
         entryMode: 'LUMP_SUM',
       }),
     });
-    assert.equal(incRes.status, 200);
+    assert.equal(settleRes.status, 200);
+    assert.equal(((await settleRes.json()) as any).transaction.expenseKind, 'DEBT_SETTLEMENT');
 
-    const progAfterInc = await app.request(`/api/groups/${groupAId}/programs`, {
+    const progAfterSettle = await app.request(`/api/groups/${groupAId}/programs`, {
       headers: { Cookie: mgrAuth.cookie },
     });
-    const pData2 = ((await progAfterInc.json()) as any).programs.find((p: any) => p.id === progAId);
-    assert.equal(pData2.incomeTotal, 400000);
+    const pData2 = ((await progAfterSettle.json()) as any).programs.find((p: any) => p.id === progAId);
+    assert.equal(pData2.expenseTotal, 1400000);
+    assert.equal(pData2.settlementTotal, 400000);
     assert.equal(pData2.remainingBudget, 0);
   });
 
@@ -337,11 +397,11 @@ test('Programs, Pagu Anggaran, Funding Sources, IDOR & Admin Create User Fix', a
     const rep = (await repRes.json()) as any;
     const repProg = rep.budgetVsActual.find((b: any) => b.id === progAId);
     assert.equal(repProg.actual, 1400000);
-    assert.equal(repProg.incomeOffset, 400000);
+    assert.equal(repProg.settlementTotal, 400000);
     assert.equal(repProg.variance, 0);
     assert.equal(rep.fundingSourceSummary.length, 1);
-    assert.equal(rep.fundingSourceSummary[0].inflow, 400000);
-    assert.equal(rep.fundingSourceSummary[0].outflow, 1400000);
+    assert.equal(rep.fundingSourceSummary[0].inflow, 2000000);
+    assert.equal(rep.fundingSourceSummary[0].outflow, 1800000);
 
     const expRes = await app.request(`/api/groups/${groupAId}/export`, {
       headers: { Cookie: mgrAuth.cookie },
@@ -350,7 +410,9 @@ test('Programs, Pagu Anggaran, Funding Sources, IDOR & Admin Create User Fix', a
     const buf = Buffer.from(await expRes.arrayBuffer());
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buf as any);
-    assert.ok(wb.getWorksheet('Ringkasan Program'));
+    const progSheet = wb.getWorksheet('Ringkasan Program')!;
+    assert.ok(progSheet);
+    assert.equal(progSheet.getRow(1).getCell(4).value?.toString().startsWith('Sisa Pagu'), true);
     const belanja = wb.getWorksheet('Belanja')!;
     assert.equal(belanja.getRow(4).getCell(19).value, 'Program');
     assert.equal(belanja.getRow(4).getCell(20).value, 'Sumber Dana');

@@ -194,25 +194,25 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       ? 'OK - Sama'
       : 'Selisih';
 
-  // 4b. Program Breakdown aggregated via SQL GROUP BY
+  // 4b. Program Breakdown aggregated directly via SQL GROUP BY (EXPENSE only)
   const progAggRows = db
     .select({
       programId: transactions.programId,
       count: sql<number>`COUNT(*)`,
-      expenseTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'EXPENSE' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
-      incomeTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.type} = 'INCOME' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+      expenseTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.expenseKind} != 'DEBT_SETTLEMENT' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
+      settlementTotal: sql<number>`COALESCE(SUM(CASE WHEN ${transactions.expenseKind} = 'DEBT_SETTLEMENT' THEN ${transactions.totalPrice} ELSE 0 END), 0)`,
     })
     .from(transactions)
-    .where(and(...baseFilters, ne(transactions.type, 'TRANSFER')))
+    .where(and(...baseFilters, eq(transactions.type, 'EXPENSE')))
     .groupBy(transactions.programId)
     .all();
 
-  const progAggMap = new Map<string | null, { count: number; expenseTotal: number; incomeTotal: number }>();
+  const progAggMap = new Map<string | null, { count: number; expenseTotal: number; settlementTotal: number }>();
   for (const row of progAggRows) {
     progAggMap.set(row.programId, {
       count: Number(row.count),
       expenseTotal: Number(row.expenseTotal),
-      incomeTotal: Number(row.incomeTotal),
+      settlementTotal: Number(row.settlementTotal),
     });
   }
 
@@ -224,15 +224,15 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
     isActive: number;
     count: number;
     expenseTotal: number;
-    incomeTotal: number;
+    settlementTotal: number;
     netSpent: number;
     remainingBudget: number;
     utilizationPct: number;
     percentage: number;
   }> = programs.map((p) => {
-    const agg = progAggMap.get(p.id) || { count: 0, expenseTotal: 0, incomeTotal: 0 };
-    const netSpent = agg.expenseTotal - agg.incomeTotal;
-    const remainingBudget = p.budgetAllocation + agg.incomeTotal - agg.expenseTotal;
+    const agg = progAggMap.get(p.id) || { count: 0, expenseTotal: 0, settlementTotal: 0 };
+    const netSpent = Math.max(0, agg.expenseTotal - agg.settlementTotal);
+    const remainingBudget = p.budgetAllocation - agg.expenseTotal + agg.settlementTotal;
     return {
       id: p.id,
       name: p.name,
@@ -241,19 +241,19 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       isActive: p.isActive,
       count: agg.count,
       expenseTotal: agg.expenseTotal,
-      incomeTotal: agg.incomeTotal,
+      settlementTotal: agg.settlementTotal,
       netSpent,
       remainingBudget,
       utilizationPct:
         p.budgetAllocation > 0
-          ? Number(((Math.max(0, netSpent) / p.budgetAllocation) * 100).toFixed(1))
+          ? Number(((netSpent / p.budgetAllocation) * 100).toFixed(1))
           : 0,
       percentage: totalExpense > 0 ? Number(((agg.expenseTotal / totalExpense) * 100).toFixed(1)) : 0,
     };
   });
 
   const unassignedProg = progAggMap.get(null);
-  if (unassignedProg && (unassignedProg.expenseTotal > 0 || unassignedProg.incomeTotal > 0)) {
+  if (unassignedProg && unassignedProg.expenseTotal > 0) {
     programBreakdown.push({
       id: null,
       name: 'Tanpa Program',
@@ -262,9 +262,9 @@ analyticsRouter.get('/:groupId/analytics', requireGroupAccess('VIEWER'), async (
       isActive: 1,
       count: unassignedProg.count,
       expenseTotal: unassignedProg.expenseTotal,
-      incomeTotal: unassignedProg.incomeTotal,
-      netSpent: unassignedProg.expenseTotal - unassignedProg.incomeTotal,
-      remainingBudget: unassignedProg.incomeTotal - unassignedProg.expenseTotal,
+      settlementTotal: unassignedProg.settlementTotal,
+      netSpent: unassignedProg.expenseTotal,
+      remainingBudget: -unassignedProg.expenseTotal,
       utilizationPct: 0,
       percentage: totalExpense > 0 ? Number(((unassignedProg.expenseTotal / totalExpense) * 100).toFixed(1)) : 0,
     });

@@ -70,6 +70,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
   const [txDate, setTxDate] = useState('');
   const [type, setType] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>('EXPENSE');
+  const [expenseScope, setExpenseScope] = useState<'PROGRAM' | 'GENERAL' | 'SETTLEMENT'>('PROGRAM');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState<string>('');
   const [programId, setProgramId] = useState<string>('');
@@ -117,6 +118,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
       setTxDate(transaction.txDate);
       setType(transaction.type);
+      setExpenseScope(
+        transaction.expenseKind === 'DEBT_SETTLEMENT'
+          ? 'SETTLEMENT'
+          : transaction.programId
+            ? 'PROGRAM'
+            : 'GENERAL'
+      );
       setDescription(transaction.description);
       setCategoryId(transaction.categoryId || '');
       setProgramId(transaction.programId || '');
@@ -161,6 +169,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
       setTxDate(new Date().toISOString().split('T')[0]);
       setType(initialType);
+      setExpenseScope(activeProgs.length > 0 ? 'PROGRAM' : 'GENERAL');
       setDescription(initialValues?.description || '');
       setCategoryId(preferredCat);
       setProgramId(preferredProg);
@@ -407,14 +416,22 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         return;
       }
       const baseTotal = isForeignCurrency ? convertedBaseTotal : roundForCurrency(totalPrice, groupCurrency);
+      const resolvedExpenseKind = type === 'EXPENSE' && expenseScope === 'SETTLEMENT' ? 'DEBT_SETTLEMENT' : 'REGULAR';
+      const resolvedProgramId =
+        type === 'EXPENSE' && expenseScope !== 'GENERAL' ? programId || null : null;
+      if (resolvedExpenseKind === 'DEBT_SETTLEMENT' && !resolvedProgramId) {
+        setError('Program wajib dipilih untuk pelunasan piutang pagu');
+        return;
+      }
       setIsSubmitting(true);
       try {
         await onSubmit({
           txDate,
           type,
+          expenseKind: resolvedExpenseKind,
           description: description.trim(),
           categoryId: categoryId || null,
-          programId: programId || null,
+          programId: resolvedProgramId,
           fundingSourceId: fundingSourceId || null,
           accountId: accountId || null,
           quantity: 1,
@@ -452,15 +469,23 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     const finalUnit = isCustomUnit ? customUnit.trim() || 'Unit' : unit;
     const baseTotal = isForeignCurrency ? convertedBaseTotal : roundForCurrency(totalPrice, groupCurrency);
     const baseUnitPrice = quantity > 0 ? baseTotal / quantity : baseTotal;
+    const resolvedExpenseKind = type === 'EXPENSE' && expenseScope === 'SETTLEMENT' ? 'DEBT_SETTLEMENT' : 'REGULAR';
+    const resolvedProgramId =
+      type === 'EXPENSE' && expenseScope !== 'GENERAL' ? programId || null : null;
+    if (resolvedExpenseKind === 'DEBT_SETTLEMENT' && !resolvedProgramId) {
+      setError('Program wajib dipilih untuk pelunasan piutang pagu');
+      return;
+    }
 
     setIsSubmitting(true);
     try {
       await onSubmit({
         txDate,
         type,
+        expenseKind: resolvedExpenseKind,
         description: description.trim(),
         categoryId: categoryId || null,
-        programId: programId || null,
+        programId: resolvedProgramId,
         fundingSourceId: fundingSourceId || null,
         accountId: accountId || null,
         quantity,
@@ -519,8 +544,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                 onClick={() => {
                   setType('EXPENSE');
                   if (!isEditing) {
-                    setEntryMode('ITEMIZED');
-                    if (!programId && programs.length > 0) {
+                    setEntryMode(expenseScope === 'SETTLEMENT' ? 'LUMP_SUM' : 'ITEMIZED');
+                    if (expenseScope === 'PROGRAM' && !programId && programs.length > 0) {
                       setProgramId(programs.find((p) => p.isActive !== 0)?.id || programs[0].id);
                     }
                   }
@@ -654,82 +679,175 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           </div>
         ) : (
           <>
-            {/* Row 3a: Program & Kategori Transaksi (EXPENSE) or Sumber Dana & Program (INCOME) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {type === 'EXPENSE' ? (
-                <>
-                  {/* Program (EXPENSE) */}
-                  {!isAddingProgram ? (
-                    <Select
-                      label={t('programs.selectLabel')}
-                      value={programId}
-                      onChange={(e) => {
-                        if (e.target.value === '__CREATE_NEW__') {
-                          setIsAddingProgram(true);
-                          setNewProgramName('');
-                        } else {
-                          setProgramId(e.target.value);
-                        }
-                      }}
-                      required={programs.some((p) => p.isActive !== 0)}
-                    >
-                      <option value="">{t('programs.selectPlaceholder')}</option>
-                      {programs.map((p) => {
-                        const rem = p.remainingBudget ?? p.budgetAllocation;
-                        const statusNote =
-                          p.budgetAllocation > 0 || rem < 0
-                            ? ` (${rem < 0 ? `${t('programs.piutangLabel')} ` : ''}${formatCurrency(rem, groupCurrency, lang)})`
-                            : '';
-                        return (
-                          <option key={p.id} value={p.id}>
-                            {p.name}{statusNote}
-                          </option>
-                        );
-                      })}
-                      {onCreateProgram && (
-                        <option value="__CREATE_NEW__">{t('programs.customOption')}</option>
-                      )}
-                    </Select>
-                  ) : (
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-                        {t('programs.selectLabel')}
-                      </label>
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="text"
-                          placeholder={t('programs.customPlaceholder')}
-                          className="w-full input-base"
-                          value={newProgramName}
-                          onChange={(e) => setNewProgramName(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleQuickCreateProgram();
+            {type === 'EXPENSE' ? (
+              <>
+                {/* Alokasi Pengeluaran: Pagu Program | Kas Umum | Pelunasan Piutang */}
+                {programs.length > 0 && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                      {t('modal.expenseScopeLabel')}
+                    </label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpenseScope('PROGRAM');
+                          if (!programId && programs.length > 0) {
+                            setProgramId(programs.find((p) => p.isActive !== 0)?.id || programs[0].id);
+                          }
+                          if (!isEditing) setEntryMode('ITEMIZED');
+                        }}
+                        className={clsx(
+                          'h-8 px-2 text-xs font-medium rounded-[3px] border transition-colors truncate',
+                          expenseScope === 'PROGRAM'
+                            ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
+                            : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
+                        )}
+                      >
+                        {t('modal.expenseScopeProgram')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpenseScope('GENERAL');
+                          setProgramId('');
+                        }}
+                        className={clsx(
+                          'h-8 px-2 text-xs font-medium rounded-[3px] border transition-colors truncate',
+                          expenseScope === 'GENERAL'
+                            ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
+                            : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
+                        )}
+                      >
+                        {t('modal.expenseScopeGeneral')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpenseScope('SETTLEMENT');
+                          setEntryMode('LUMP_SUM');
+                          const deficitProg = programs.find((p) => (p.remainingBudget ?? 0) < 0);
+                          if (deficitProg) {
+                            setProgramId(deficitProg.id);
+                          } else if (!programId && programs.length > 0) {
+                            setProgramId(programs[0].id);
+                          }
+                        }}
+                        className={clsx(
+                          'h-8 px-2 text-xs font-medium rounded-[3px] border transition-colors truncate',
+                          expenseScope === 'SETTLEMENT'
+                            ? 'bg-[#1F2937] border-[#1F2937] text-white font-semibold'
+                            : 'bg-white border-[#C4CBD4] text-[#4B5563] hover:bg-[#F7F8FA]'
+                        )}
+                      >
+                        {t('modal.expenseScopeSettlement')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Row 3a: Program (if PROGRAM/SETTLEMENT) + Kategori Transaksi */}
+                <div className={clsx('grid gap-3', expenseScope !== 'GENERAL' && programs.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
+                  {expenseScope !== 'GENERAL' && programs.length > 0 && (
+                    !isAddingProgram ? (
+                      <div>
+                        <Select
+                          label={expenseScope === 'SETTLEMENT' ? t('modal.settlementProgramLabel') : t('programs.selectLabel')}
+                          value={programId}
+                          onChange={(e) => {
+                            if (e.target.value === '__CREATE_NEW__') {
+                              setIsAddingProgram(true);
+                              setNewProgramName('');
+                            } else {
+                              setProgramId(e.target.value);
                             }
                           }}
-                          autoFocus
-                        />
-                        <button
-                          type="button"
-                          disabled={isCreatingProgram || !newProgramName.trim()}
-                          onClick={handleQuickCreateProgram}
-                          className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
+                          required
                         >
-                          <i className={clsx(isCreatingProgram ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsAddingProgram(false);
-                            setNewProgramName('');
-                          }}
-                          className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
-                        >
-                          <i className="fa-solid fa-xmark" />
-                        </button>
+                          <option value="">{t('programs.selectPlaceholder')}</option>
+                          {programs.map((p) => {
+                            const rem = p.remainingBudget ?? p.budgetAllocation;
+                            const statusNote =
+                              p.budgetAllocation > 0 || rem < 0
+                                ? ` (${rem < 0 ? `${t('programs.piutangLabel')} ` : ''}${formatCurrency(rem, groupCurrency, lang)})`
+                                : '';
+                            return (
+                              <option key={p.id} value={p.id}>
+                                {p.name}{statusNote}
+                              </option>
+                            );
+                          })}
+                          {expenseScope === 'PROGRAM' && onCreateProgram && (
+                            <option value="__CREATE_NEW__">{t('programs.customOption')}</option>
+                          )}
+                        </Select>
+                        {expenseScope === 'SETTLEMENT' && (() => {
+                          const selProg = programs.find((p) => p.id === programId);
+                          const rem = selProg?.remainingBudget ?? 0;
+                          if (selProg && rem < 0) {
+                            const deficit = Math.abs(rem);
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEntryMode('LUMP_SUM');
+                                  setTxCurrency(groupCurrency);
+                                  setRateInput('');
+                                  setTotalPrice(deficit);
+                                  setTotalPriceText(String(deficit));
+                                }}
+                                className="mt-1 text-[11px] font-medium text-[#1F2937] hover:underline tabular-data"
+                              >
+                                {t('modal.settlementFillDeficit', {
+                                  amount: formatCurrency(deficit, groupCurrency, lang),
+                                })}
+                              </button>
+                            );
+                          }
+                          return null;
+                        })()}
                       </div>
-                    </div>
+                    ) : (
+                      <div>
+                        <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                          {t('programs.selectLabel')}
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="text"
+                            placeholder={t('programs.customPlaceholder')}
+                            className="w-full input-base"
+                            value={newProgramName}
+                            onChange={(e) => setNewProgramName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleQuickCreateProgram();
+                              }
+                            }}
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            disabled={isCreatingProgram || !newProgramName.trim()}
+                            onClick={handleQuickCreateProgram}
+                            className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
+                          >
+                            <i className={clsx(isCreatingProgram ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsAddingProgram(false);
+                              setNewProgramName('');
+                            }}
+                            className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
+                          >
+                            <i className="fa-solid fa-xmark" />
+                          </button>
+                        </div>
+                      </div>
+                    )
                   )}
 
                   {/* Kategori Transaksi */}
@@ -745,7 +863,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                           setCategoryId(e.target.value);
                         }
                       }}
-                      required={categories.length > 0}
+                      required={expenseScope !== 'SETTLEMENT' && categories.length > 0}
                     >
                       <option value="">{t('modal.txCategorySelect')}</option>
                       {categories.map((c) => (
@@ -800,10 +918,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                       </div>
                     </div>
                   )}
-                </>
-              ) : (
-                <>
-                  {/* Sumber Dana (INCOME primary) */}
+                </div>
+
+                {/* Row 3b: Sumber Dana + Rekening Kas */}
+                <div className={clsx('grid gap-3', accounts.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
                   {!isAddingFunding ? (
                     <Select
                       label={t('funding.selectLabel')}
@@ -869,96 +987,108 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     </div>
                   )}
 
-                  {/* Program Opsional (INCOME — mis. Pelunasan Piutang Pagu) */}
-                  <Select
-                    label={t('programs.selectOptional')}
-                    value={programId}
-                    onChange={(e) => setProgramId(e.target.value)}
-                  >
-                    <option value="">{t('programs.selectNone')}</option>
-                    {programs.map((p) => {
-                      const rem = p.remainingBudget ?? p.budgetAllocation;
-                      const note = rem < 0 ? ` (${t('programs.piutangLabel')} ${formatCurrency(rem, groupCurrency, lang)})` : '';
-                      return (
-                        <option key={p.id} value={p.id}>
-                          {p.name}{note}
+                  {accounts.length > 0 && (
+                    <Select
+                      label={t('accounts.selectAccount')}
+                      value={accountId}
+                      onChange={(e) => handleAccountSelect(e.target.value)}
+                    >
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}{a.bankName ? ` — ${a.bankName}` : ''}{a.currency && a.currency !== groupCurrency ? ` (${a.currency})` : ''}
                         </option>
-                      );
-                    })}
-                  </Select>
-                </>
-              )}
-            </div>
+                      ))}
+                    </Select>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                {/* INCOME: Pure external inflow (Sumber Dana, Kategori Opsional, Rekening Kas) */}
+                <p className="text-[11px] text-[#6B7280]">{t('modal.incomeExternalHint')}</p>
 
-            {/* Row 3b: Sumber Dana (EXPENSE) / Kategori (INCOME) + Rekening Kas */}
-            <div className={clsx('grid gap-3', accounts.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
-              {type === 'EXPENSE' ? (
-                !isAddingFunding ? (
-                  <Select
-                    label={t('funding.selectLabel')}
-                    value={fundingSourceId}
-                    onChange={(e) => {
-                      if (e.target.value === '__CREATE_NEW__') {
-                        setIsAddingFunding(true);
-                        setNewFundingName('');
-                      } else {
-                        setFundingSourceId(e.target.value);
-                      }
-                    }}
-                  >
-                    <option value="">{t('funding.selectPlaceholder')}</option>
-                    {fundingSources.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                    {onCreateFundingSource && (
-                      <option value="__CREATE_NEW__">{t('funding.customOption')}</option>
-                    )}
-                  </Select>
-                ) : (
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
-                      {t('funding.selectLabel')}
-                    </label>
-                    <div className="flex items-center gap-1">
-                      <input
-                        type="text"
-                        placeholder={t('funding.customPlaceholder')}
-                        className="w-full input-base"
-                        value={newFundingName}
-                        onChange={(e) => setNewFundingName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleQuickCreateFunding();
-                          }
-                        }}
-                        autoFocus
-                      />
-                      <button
-                        type="button"
-                        disabled={isCreatingFunding || !newFundingName.trim()}
-                        onClick={handleQuickCreateFunding}
-                        className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
-                      >
-                        <i className={clsx(isCreatingFunding ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsAddingFunding(false);
+                <div className={clsx('grid gap-3', accounts.length > 0 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1')}>
+                  {!isAddingFunding ? (
+                    <Select
+                      label={t('funding.selectLabel')}
+                      value={fundingSourceId}
+                      onChange={(e) => {
+                        if (e.target.value === '__CREATE_NEW__') {
+                          setIsAddingFunding(true);
                           setNewFundingName('');
-                        }}
-                        className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
-                      >
-                        <i className="fa-solid fa-xmark" />
-                      </button>
+                        } else {
+                          setFundingSourceId(e.target.value);
+                        }
+                      }}
+                    >
+                      <option value="">{t('funding.selectPlaceholder')}</option>
+                      {fundingSources.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                      {onCreateFundingSource && (
+                        <option value="__CREATE_NEW__">{t('funding.customOption')}</option>
+                      )}
+                    </Select>
+                  ) : (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#374151] uppercase tracking-[0.03em] mb-1">
+                        {t('funding.selectLabel')}
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          placeholder={t('funding.customPlaceholder')}
+                          className="w-full input-base"
+                          value={newFundingName}
+                          onChange={(e) => setNewFundingName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleQuickCreateFunding();
+                            }
+                          }}
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          disabled={isCreatingFunding || !newFundingName.trim()}
+                          onClick={handleQuickCreateFunding}
+                          className="px-2.5 h-9 bg-[#1F2937] text-white hover:bg-[#111827] rounded-[3px] text-xs font-medium disabled:opacity-40"
+                        >
+                          <i className={clsx(isCreatingFunding ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-check')} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAddingFunding(false);
+                            setNewFundingName('');
+                          }}
+                          className="px-2.5 h-9 text-[#4B5563] hover:text-[#111827] border border-[#C4CBD4] rounded-[3px] text-xs font-medium"
+                        >
+                          <i className="fa-solid fa-xmark" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )
-              ) : (
-                !isAddingCategory ? (
+                  )}
+
+                  {accounts.length > 0 && (
+                    <Select
+                      label={t('accounts.selectAccount')}
+                      value={accountId}
+                      onChange={(e) => handleAccountSelect(e.target.value)}
+                    >
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}{a.bankName ? ` — ${a.bankName}` : ''}{a.currency && a.currency !== groupCurrency ? ` (${a.currency})` : ''}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </div>
+
+                {!isAddingCategory ? (
                   <Select
                     label={t('modal.txCategory')}
                     value={categoryId}
@@ -1023,23 +1153,9 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                       </button>
                     </div>
                   </div>
-                )
-              )}
-
-              {accounts.length > 0 && (
-                <Select
-                  label={t('accounts.selectAccount')}
-                  value={accountId}
-                  onChange={(e) => handleAccountSelect(e.target.value)}
-                >
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}{a.bankName ? ` — ${a.bankName}` : ''}{a.currency && a.currency !== groupCurrency ? ` (${a.currency})` : ''}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </div>
+                )}
+              </>
+            )}
 
             {/* Entry Mode (Nominal Uang vs Rincian Item), Calc Mode & Currency Selector */}
             <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-[#F7F8FA] border border-[#DFE3E8] rounded-[3px]">

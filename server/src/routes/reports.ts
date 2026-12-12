@@ -67,6 +67,7 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       id: transactions.id,
       txDate: transactions.txDate,
       type: transactions.type,
+      expenseKind: transactions.expenseKind,
       description: transactions.description,
       categoryId: transactions.categoryId,
       programId: transactions.programId,
@@ -139,7 +140,7 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
   }
 
   const currProgExpenseMap = new Map<string, number>();
-  const currProgIncomeMap = new Map<string, number>();
+  const currProgSettlementMap = new Map<string, number>();
   const prevProgExpenseMap = new Map<string, number>();
   const currFundMap = new Map<string, { inflow: number; outflow: number; txCount: number }>();
 
@@ -184,12 +185,16 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
         current.totalExpense += tx.totalPrice;
         currPeriodExpenseTxs.push(tx);
         const progKey = tx.programId || '__UNASSIGNED__';
-        currProgExpenseMap.set(progKey, (currProgExpenseMap.get(progKey) || 0) + tx.totalPrice);
+        if (tx.expenseKind === 'DEBT_SETTLEMENT' && tx.programId) {
+          currProgSettlementMap.set(
+            tx.programId,
+            (currProgSettlementMap.get(tx.programId) || 0) + tx.totalPrice
+          );
+        } else {
+          currProgExpenseMap.set(progKey, (currProgExpenseMap.get(progKey) || 0) + tx.totalPrice);
+        }
       } else if (tx.type === 'INCOME') {
         current.totalIncome += tx.totalPrice;
-        if (tx.programId) {
-          currProgIncomeMap.set(tx.programId, (currProgIncomeMap.get(tx.programId) || 0) + tx.totalPrice);
-        }
       } else if (tx.type === 'TRANSFER') {
         current.totalTransfer += tx.totalPrice;
       }
@@ -205,8 +210,10 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       previous.txCount += 1;
       if (tx.type === 'EXPENSE') {
         previous.totalExpense += tx.totalPrice;
-        const progKey = tx.programId || '__UNASSIGNED__';
-        prevProgExpenseMap.set(progKey, (prevProgExpenseMap.get(progKey) || 0) + tx.totalPrice);
+        if (tx.expenseKind !== 'DEBT_SETTLEMENT') {
+          const progKey = tx.programId || '__UNASSIGNED__';
+          prevProgExpenseMap.set(progKey, (prevProgExpenseMap.get(progKey) || 0) + tx.totalPrice);
+        }
       } else if (tx.type === 'INCOME') {
         previous.totalIncome += tx.totalPrice;
       }
@@ -254,10 +261,10 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
 
   const budgetVsActual = programs.map((prog) => {
     const actual = currProgExpenseMap.get(prog.id) || 0;
-    const incomeOffset = currProgIncomeMap.get(prog.id) || 0;
+    const settlementTotal = currProgSettlementMap.get(prog.id) || 0;
     const prevActual = prevProgExpenseMap.get(prog.id) || 0;
-    const variance = prog.budgetAllocation + incomeOffset - actual;
-    const netSpent = Math.max(0, actual - incomeOffset);
+    const variance = prog.budgetAllocation - actual + settlementTotal;
+    const netSpent = Math.max(0, actual - settlementTotal);
     const utilizationPct =
       prog.budgetAllocation > 0 ? Number(((netSpent / prog.budgetAllocation) * 100).toFixed(1)) : 0;
     return {
@@ -265,7 +272,7 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       name: prog.name,
       budgetAllocation: prog.budgetAllocation,
       actual,
-      incomeOffset,
+      settlementTotal,
       prevActual,
       variance,
       utilizationPct,
@@ -281,7 +288,7 @@ function buildMonthlyReportData(groupId: string, group: FinancialGroup, rawMonth
       name: 'Tanpa Program',
       budgetAllocation: 0,
       actual: uncatActual,
-      incomeOffset: 0,
+      settlementTotal: 0,
       prevActual: uncatPrev,
       variance: -uncatActual,
       utilizationPct: 0,

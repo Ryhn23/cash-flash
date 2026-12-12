@@ -141,6 +141,7 @@ export const transactions = sqliteTable('transactions', {
   groupId: text('group_id').notNull().references(() => financialGroups.id, { onDelete: 'cascade' }),
   txDate: text('tx_date').notNull(), // ISO YYYY-MM-DD
   type: text('type', { enum: ['EXPENSE', 'INCOME', 'TRANSFER'] }).notNull().default('EXPENSE'),
+  expenseKind: text('expense_kind', { enum: ['REGULAR', 'DEBT_SETTLEMENT'] }).notNull().default('REGULAR'),
   description: text('description').notNull(),
   categoryId: text('category_id').references(() => groupCategories.id, { onDelete: 'set null' }),
   programId: text('program_id').references(() => groupPrograms.id, { onDelete: 'set null' }),
